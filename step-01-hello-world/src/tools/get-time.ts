@@ -36,8 +36,7 @@ export function registerGetTime(server: McpServer): void {
         iso: z.string().describe("The current instant as an ISO 8601 timestamp in UTC."),
         local: z.string().describe("The current date and time in that zone, for people to read."),
       }),
-      // Read-only and closed-world. Not idempotent in spirit (the answer changes
-      // every second), but idempotentHint only applies to tools that write.
+      // Read-only and closed-world: it changes nothing and calls no outside service.
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
     async ({ timezone = "UTC" }) => {
