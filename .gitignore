@@ -15,5 +15,8 @@ coverage/
 .env.*
 !.env.example
 
+# Personal learning notes (kept local, never committed)
+learning/
+
 # OS and editor clutter
 .DS_Store
