@@ -41,8 +41,9 @@ export function registerListCompanyMembers(server: McpServer, identity: Identity
       }),
       outputSchema: z.object({
         members: z.array(
+          // No user IDs: nothing takes one as input, so the model has no use
+          // for them, and a result should carry only what it needs.
           z.object({
-            userId: z.string(),
             name: z.string(),
             email: z.string(),
             role: z.enum(ROLES),
@@ -73,18 +74,17 @@ export function registerListCompanyMembers(server: McpServer, identity: Identity
       // to know whether another page exists.
       const offset = cursor ? Number(cursor) : 0;
       const { results } = await env.AUTH_DB.prepare(
-        `SELECT u.id AS userId, u.name, u.email, m.role, m.createdAt
+        `SELECT u.name, u.email, m.role, m.createdAt
            FROM member m JOIN user u ON u.id = m.userId
           WHERE m.organizationId = ?
           ORDER BY m.createdAt, m.id
           LIMIT ? OFFSET ?`,
       )
         .bind(identity.orgId, limit + 1, offset)
-        .all<{ userId: string; name: string; email: string; role: string; createdAt: string }>();
+        .all<{ name: string; email: string; role: string; createdAt: string }>();
 
       const page = results.slice(0, limit);
       const members = page.map((row) => ({
-        userId: row.userId,
         name: row.name,
         email: row.email,
         // A role outside admin/member (added by hand in the database) is

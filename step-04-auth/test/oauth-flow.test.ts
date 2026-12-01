@@ -11,6 +11,7 @@ import {
   BASE,
   Browser,
   call,
+  createCompany,
   exchangeCode,
   jwtPayload,
   pkce,
@@ -84,10 +85,7 @@ describe("connecting a client", () => {
     const browser = new Browser();
     const clientId = await registerClient();
     const userId = await signUp(browser, "two@example.com");
-    const { id: secondCompany } = await browser.postJson<{ id: string }>("/api/auth/organization/create", {
-      name: "Second Co",
-      slug: `second-${userId.toLowerCase()}`,
-    });
+    const secondCompany = await createCompany(userId, "Second Co");
 
     const { verifier, challenge } = await pkce();
     const pickerUrl = await authorize(browser, clientId, challenge);

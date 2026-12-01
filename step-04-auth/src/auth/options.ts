@@ -51,6 +51,33 @@ const roles = {
   member: ac.newRole({ ...memberAc.statements }),
 };
 
+// Companies (tenants), their members and each member's role.
+const companiesPlugin = organization({
+  ac,
+  roles,
+  // Whoever creates a company is its admin.
+  creatorRole: "admin",
+});
+
+// The organization plugin adds about 30 HTTP endpoints under
+// /api/auth/organization/ (list members, invite, change roles, remove people
+// and more), each with its own access rules. For example, list-members
+// answers any member, not only admins. Company data must be reachable only
+// through our MCP tools, where the rules are ours (src/tools/), so every one
+// of those endpoints is turned off except this allow-list.
+//
+// The list of what to turn off is built from the plugin's own endpoints, so
+// an endpoint added by a future Better Auth version is off until we allow it.
+// Turning a path off only affects HTTP requests: our server code still calls
+// auth.api.createOrganization directly to make a user's personal company.
+const ORGANIZATION_PATHS_ALLOWED = new Set([
+  // The company picker (/select-company) sets the company to connect with.
+  "/organization/set-active",
+]);
+export const ORGANIZATION_PATHS_DISABLED = Object.values(companiesPlugin.endpoints)
+  .map((endpoint) => endpoint.path)
+  .filter((path) => !ORGANIZATION_PATHS_ALLOWED.has(path));
+
 export function authOptions(settings: AuthSettings, companies?: CompanyRules) {
   return {
     // Better Auth builds every URL it publishes (issuer, endpoints, metadata)
@@ -63,10 +90,12 @@ export function authOptions(settings: AuthSettings, companies?: CompanyRules) {
     // can be added later with @better-auth/sso without changing anything else.
     emailAndPassword: { enabled: true },
 
-    // The OAuth token endpoint lives under /oauth2/token. Better Auth's
-    // unrelated session-to-JWT endpoint is turned off so there is only one
-    // way to get a token: the OAuth flow.
-    disabledPaths: ["/token"],
+    // HTTP paths that answer 404:
+    // - /token: the OAuth token endpoint lives under /oauth2/token. Better
+    //   Auth's unrelated session-to-JWT endpoint is turned off so there is only
+    //   one way to get a token: the OAuth flow.
+    // - the organization endpoints our pages don't use (see above).
+    disabledPaths: ["/token", ...ORGANIZATION_PATHS_DISABLED],
 
     // Runs after Better Auth writes a row. Here: give every user a company,
     // and pick the company a new session starts in.
@@ -127,13 +156,7 @@ export function authOptions(settings: AuthSettings, companies?: CompanyRules) {
         metadataProfile: "mcp-2026-07-28",
       }),
 
-      // Companies (tenants), their members and each member's role.
-      organization({
-        ac,
-        roles,
-        // Whoever creates a company is its admin.
-        creatorRole: "admin",
-      }),
+      companiesPlugin,
     ],
   } satisfies BetterAuthOptions;
 }

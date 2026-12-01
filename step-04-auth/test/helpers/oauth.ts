@@ -179,6 +179,17 @@ export async function addMember(orgId: string, userId: string, role: "admin" | "
     .run();
 }
 
+// Creates another company with `userId` as its admin. Written straight to D1,
+// because the HTTP endpoint for creating companies is turned off (options.ts).
+export async function createCompany(userId: string, name: string): Promise<string> {
+  const id = crypto.randomUUID();
+  await env.AUTH_DB.prepare("INSERT INTO organization (id, name, slug, createdAt) VALUES (?, ?, ?, ?)")
+    .bind(id, name, `company-${id}`, new Date().toISOString())
+    .run();
+  await addMember(id, userId, "admin");
+  return id;
+}
+
 // A brand-new user who is also a plain member of `orgId`, connected to it.
 export async function connectMemberOf(orgId: string): Promise<Connection> {
   const browser = new Browser();
