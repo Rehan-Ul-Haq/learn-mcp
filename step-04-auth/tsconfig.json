@@ -12,12 +12,14 @@
     "skipLibCheck": true,
     "types": [
       "./worker-configuration.d.ts",
-      "node"
+      "node",
+      "@cloudflare/vitest-plugin/types"
     ]
   },
   "include": [
     "src",
     "test",
-    "vitest.config.ts"
+    "vitest.config.ts",
+    "auth.cli.ts"
   ]
 }
