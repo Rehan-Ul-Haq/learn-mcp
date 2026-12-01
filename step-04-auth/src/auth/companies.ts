@@ -1,0 +1,111 @@
+// Every user belongs to at least one company (a tenant), and every access
+// token carries exactly one company: the one the user chose when they
+// connected. These rules make that true. They plug into Better Auth through
+// options.ts.
+//
+// The lookups are plain SQL on Better Auth's own tables in D1 (member,
+// organization, user), so you can read exactly what is checked.
+
+import { APIError } from "better-auth/api";
+import type { CompanyRules } from "./options";
+
+// The access-token claim that carries the company ID. Tools read the company
+// only from this verified claim, never from a tool argument (step 5 wires it).
+export const ORG_CLAIM = "org_id";
+
+export interface Company {
+  id: string;
+  name: string;
+  role: string;
+}
+
+// Creates a company with the user as its admin. auth.ts passes in Better
+// Auth's own createOrganization, so the organization plugin's checks and
+// hooks still run.
+export type CreateCompany = (input: { userId: string; name: string; slug: string }) => Promise<void>;
+
+export async function listCompanies(db: D1Database, userId: string): Promise<Company[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT o.id, o.name, m.role
+         FROM member m JOIN organization o ON o.id = m.organizationId
+        WHERE m.userId = ?
+        ORDER BY m.createdAt`,
+    )
+    .bind(userId)
+    .all<Company>();
+  return results;
+}
+
+export async function isMember(db: D1Database, userId: string, orgId: string): Promise<boolean> {
+  const row = await db
+    .prepare("SELECT 1 FROM member WHERE userId = ? AND organizationId = ?")
+    .bind(userId, orgId)
+    .first();
+  return row !== null;
+}
+
+export function companyRules(db: D1Database, createCompany: CreateCompany): CompanyRules {
+  // The company a new session starts in: the user's first company, after
+  // creating their personal one if they have none yet (their first sign-in).
+  async function startingCompany(userId: string): Promise<string> {
+    const existing = await listCompanies(db, userId);
+    if (existing.length > 0) return existing[0].id;
+
+    const user = await db.prepare("SELECT name, email FROM user WHERE id = ?").bind(userId).first<{ name: string; email: string }>();
+    await createCompany({
+      userId,
+      name: `${user?.name || user?.email || "My"}'s company`,
+      // Slugs must be unique across all companies; the user ID already is.
+      slug: `personal-${userId.toLowerCase()}`,
+    });
+    const created = await listCompanies(db, userId);
+    if (created.length === 0) throw new APIError("INTERNAL_SERVER_ERROR", { message: "Could not create a company for this user" });
+    return created[0].id;
+  }
+
+  return {
+    databaseHooks: {
+      session: {
+        create: {
+          // Runs on every sign-in (and sign-up, which signs the user in),
+          // before the session row is written.
+          before: async (session) => ({
+            data: { ...session, activeOrganizationId: await startingCompany(session.userId) },
+          }),
+        },
+      },
+    },
+
+    // Runs during the authorize step, after sign-in and before consent.
+    postLogin: {
+      page: "/select-company",
+      // true: send the user to the company picker first.
+      shouldRedirect: async ({ user, session, isContinuation }) => {
+        const active = session.activeOrganizationId;
+        // No company, or one they've since been removed from: they must pick.
+        if (typeof active !== "string" || !(await isMember(db, user.id, active))) return true;
+        // Back from the picker with a valid company: carry on to consent.
+        if (isContinuation) return false;
+        // Otherwise ask only if there is a real choice to make.
+        return (await listCompanies(db, user.id)).length > 1;
+      },
+      // The company this authorization (and its consent) belongs to. Better
+      // Auth stores it with the consent and hands it to the token claims below.
+      consentReferenceId: async ({ user, session }) => {
+        const active = session.activeOrganizationId;
+        if (typeof active !== "string" || !(await isMember(db, user.id, active))) {
+          throw new APIError("FORBIDDEN", { message: "Choose a company you belong to before connecting" });
+        }
+        return active;
+      },
+    },
+
+    // Seals the chosen company into every access token (including refreshed
+    // ones). No company means no token.
+    customAccessTokenClaims: ({ referenceId }) => {
+      if (!referenceId) throw new APIError("FORBIDDEN", { message: "This authorization has no company" });
+      return { [ORG_CLAIM]: referenceId };
+    },
+  };
+}

@@ -1,0 +1,11 @@
+# Copy this file to .dev.vars (git-ignored) for `wrangler dev`.
+# Values here override the production `vars` in wrangler.jsonc.
+
+# Signs sessions and encrypts the token-signing keys stored in D1.
+# Make one with: openssl rand -base64 32
+# In production, set it with: npx wrangler secret put BETTER_AUTH_SECRET
+BETTER_AUTH_SECRET=replace-with-a-random-32-byte-value
+
+# Your local Worker's origin and its MCP endpoint.
+BETTER_AUTH_URL=http://localhost:8787
+MCP_RESOURCE_URL=http://localhost:8787/mcp

@@ -13,7 +13,16 @@ export default defineConfig(async () => {
     plugins: [
       cloudflareTest({
         wrangler: { configPath: "./wrangler.jsonc" },
-        miniflare: { bindings: { TEST_MIGRATIONS: migrations } },
+        miniflare: {
+          bindings: {
+            TEST_MIGRATIONS: migrations,
+            // Test-only values, so tests never depend on your .dev.vars or the
+            // production URLs in wrangler.jsonc. This "secret" protects nothing.
+            BETTER_AUTH_SECRET: "test-only-secret-at-least-32-characters-long",
+            BETTER_AUTH_URL: "http://localhost:8787",
+            MCP_RESOURCE_URL: "http://localhost:8787/mcp",
+          },
+        },
       }),
     ],
     test: {
