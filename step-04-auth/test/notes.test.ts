@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
-import { connectClient } from "./helpers/oauth";
+import { connectClient, connectNewUser, mcpClient } from "./helpers/oauth";
 
 // Every test connects as a fresh signed-in user (test/helpers/oauth.ts runs
 // the real OAuth flow), on the SDK client's default (2025) protocol.
@@ -9,11 +9,18 @@ type NoteResult = { id: string; title: string; body: string; kind: string; accou
 type ListResult = { notes: { id: string; title: string; tags: string[] }[]; nextCursor: string | null };
 
 describe("notes tools", () => {
-  it("lists exactly the four notes tools and whoami", async () => {
+  it("lists exactly the four notes tools, whoami and list_company_members", async () => {
     const client = await connectClient();
     try {
       const { tools } = await client.listTools();
-      expect(tools.map((t) => t.name).sort()).toEqual(["create_note", "delete_note", "get_note", "list_notes", "whoami"]);
+      expect(tools.map((t) => t.name).sort()).toEqual([
+        "create_note",
+        "delete_note",
+        "get_note",
+        "list_company_members",
+        "list_notes",
+        "whoami",
+      ]);
     } finally {
       await client.close();
     }
@@ -186,12 +193,16 @@ describe("notes tools", () => {
   });
 
   it("reads a note saved before tags existed as having no tags", async () => {
-    // Written the way step 2 stored notes: no `tags` in the value or metadata.
+    // Written the way step 2 stored notes: no `tags` in the value or metadata
+    // (under this user's key, since step 4 scopes every note to its owner).
+    const { accessToken, userId, orgId } = await connectNewUser();
     const id = "8000000000000-0abc1234";
     const metadata = { title: "Old note", kind: "general", account: null, createdAt: "2026-11-30T10:00:00.000Z" };
-    await env.NOTES.put(`note:${id}`, JSON.stringify({ id, body: "From step 2.", ...metadata }), { metadata });
+    await env.NOTES.put(`org:${orgId}:user:${userId}:note:${id}`, JSON.stringify({ id, body: "From step 2.", ...metadata }), {
+      metadata,
+    });
 
-    const client = await connectClient();
+    const client = await mcpClient(accessToken);
     try {
       const read = await client.callTool({ name: "get_note", arguments: { id } });
       expect(read.isError).toBeFalsy();

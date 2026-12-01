@@ -8,17 +8,17 @@ import {
   noteTagsSchema,
   noteTitleSchema,
 } from "../notes/schemas";
-import { createNote } from "../notes/store";
+import { createNote, type UserNotes } from "../notes/store";
 
 // onNotesChanged tells clients that the note:// resource list has changed.
-export function registerCreateNote(server: McpServer, kv: KVNamespace, onNotesChanged: () => void): void {
+export function registerCreateNote(server: McpServer, notes: UserNotes, onNotesChanged: () => void): void {
   server.registerTool(
     "create_note",
     {
       title: "Create an account note",
       description:
-        "Save a new account note for the sales team, such as a summary of a call, a meeting, " +
-        "an email or a follow-up to do later. " +
+        "Save a new account note for the signed-in user, such as a summary of a call, a meeting, " +
+        "an email or a follow-up to do later. Notes are private: only the user who saved a note can see it. " +
         "Use this when the user asks to record, save, log or write down something about a customer or account. " +
         "Each call creates one new note; it never changes an existing note. " +
         "Returns the new note's ID, title, kind, account, tags and creation time.",
@@ -36,7 +36,7 @@ export function registerCreateNote(server: McpServer, kv: KVNamespace, onNotesCh
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
     async (input) => {
-      const { body: _body, ...summary } = await createNote(kv, input);
+      const { body: _body, ...summary } = await createNote(notes, input);
       // Only after the note is saved, so clients never re-list too early.
       onNotesChanged();
       return {

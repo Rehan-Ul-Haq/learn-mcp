@@ -1,6 +1,6 @@
 import { type McpServer, ResourceNotFoundError, ResourceTemplate } from "@modelcontextprotocol/server";
 import { formatNoteText } from "../notes/format";
-import { getNote, listNotes, NOTE_ID_PATTERN } from "../notes/store";
+import { getNote, listNotes, NOTE_ID_PATTERN, type UserNotes } from "../notes/store";
 
 // Each note is also a resource at note://<id>. A resource is read, not called:
 // the host app (usually because the user picked it) decides which notes to
@@ -13,15 +13,15 @@ const MIME_TYPE = "text/markdown";
 // newest notes. Older notes can still be read by URI, or found with list_notes.
 const RESOURCE_LIST_LIMIT = 50;
 
-export function registerNoteResources(server: McpServer, kv: KVNamespace): void {
+export function registerNoteResources(server: McpServer, notes: UserNotes): void {
   server.registerResource(
     "note",
     new ResourceTemplate("note://{id}", {
       list: async () => {
         // Reads only KV metadata (one KV call), never each note's body.
-        const { notes } = await listNotes(kv, RESOURCE_LIST_LIMIT);
+        const page = await listNotes(notes, RESOURCE_LIST_LIMIT);
         return {
-          resources: notes.map((note) => ({
+          resources: page.notes.map((note) => ({
             uri: `note://${note.id}`,
             name: `note-${note.id}`,
             title: note.title,
@@ -37,18 +37,18 @@ export function registerNoteResources(server: McpServer, kv: KVNamespace): void 
     {
       title: "Account note",
       description:
-        "One saved account note from the sales team (a call, meeting, email, follow-up or general note), " +
+        "One of the signed-in user's own saved account notes (a call, meeting, email, follow-up or general note), " +
         "as Markdown: a heading with its title, kind, account, creation time and tags, then the full note text.",
       mimeType: MIME_TYPE,
       // Not cacheable, and never shared between callers: notes change at any
-      // time, and from step 4 each user sees only their own.
+      // time, and each user sees only their own (step 4).
       cacheHint: { ttlMs: 0, cacheScope: "private" },
     },
     async (uri, { id }) => {
       // The spec says servers MUST validate resource URIs. A template variable
       // can arrive as a list, so accept only a single, well-formed note ID.
       const noteId = typeof id === "string" ? id : undefined;
-      const note = noteId && NOTE_ID_PATTERN.test(noteId) ? await getNote(kv, noteId) : null;
+      const note = noteId && NOTE_ID_PATTERN.test(noteId) ? await getNote(notes, noteId) : null;
       if (note === null) {
         // Answers JSON-RPC -32602, as the spec requires for a missing resource.
         throw new ResourceNotFoundError(

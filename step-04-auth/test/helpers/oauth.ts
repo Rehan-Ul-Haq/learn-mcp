@@ -4,7 +4,7 @@
 // shortcut, so the tests prove the same path production uses.
 
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
-import { exports } from "cloudflare:workers";
+import { env, exports } from "cloudflare:workers";
 import { expect } from "vitest";
 
 export const BASE = "http://localhost:8787";
@@ -140,19 +140,51 @@ export interface Connection {
   browser: Browser;
 }
 
-// A brand-new user (with their personal company) connects a client.
-export async function connectNewUser(email = `user-${crypto.randomUUID()}@example.com`): Promise<Connection> {
-  const browser = new Browser();
+// A signed-in browser connects a new client. If the user belongs to more than
+// one company they get the picker, and choose `company` there, as a person
+// would on /select-company.
+async function connectBrowser(browser: Browser, userId: string, company?: string): Promise<Connection> {
   const clientId = await registerClient();
-  const userId = await signUp(browser, email);
   const { verifier, challenge } = await pkce();
-  const consentUrl = await authorize(browser, clientId, challenge);
+  let consentUrl = await authorize(browser, clientId, challenge);
+  if (consentUrl.pathname === "/select-company") {
+    if (!company) throw new Error("This user belongs to several companies: say which one to choose");
+    await browser.postJson("/api/auth/organization/set-active", { organizationId: company });
+    const next = await browser.postJson<{ url: string }>("/api/auth/oauth2/continue", {
+      postLogin: true,
+      oauth_query: signedQuery(consentUrl),
+    });
+    consentUrl = new URL(next.url, BASE);
+  }
   const { url } = await browser.postJson<{ url: string }>("/api/auth/oauth2/consent", {
     accept: true,
     oauth_query: signedQuery(consentUrl),
   });
   const { access_token } = await exchangeCode(clientId, new URL(url), verifier);
   return { accessToken: access_token, userId, orgId: String(jwtPayload(access_token).org_id), browser };
+}
+
+// A brand-new user (with their personal company) connects a client.
+export async function connectNewUser(email = `user-${crypto.randomUUID()}@example.com`): Promise<Connection> {
+  const browser = new Browser();
+  const userId = await signUp(browser, email);
+  return connectBrowser(browser, userId);
+}
+
+// Adds an existing user to a company with a role, the way an admin's invite
+// would end up (written straight to the member table, to keep tests short).
+export async function addMember(orgId: string, userId: string, role: "admin" | "member"): Promise<void> {
+  await env.AUTH_DB.prepare("INSERT INTO member (id, organizationId, userId, role, createdAt) VALUES (?, ?, ?, ?, ?)")
+    .bind(crypto.randomUUID(), orgId, userId, role, new Date().toISOString()) // ISO text, as Better Auth writes it
+    .run();
+}
+
+// A brand-new user who is also a plain member of `orgId`, connected to it.
+export async function connectMemberOf(orgId: string): Promise<Connection> {
+  const browser = new Browser();
+  const userId = await signUp(browser, `member-${crypto.randomUUID()}@example.com`);
+  await addMember(orgId, userId, "member");
+  return connectBrowser(browser, userId, orgId);
 }
 
 // A real MCP client that sends the token on every request, the way Claude

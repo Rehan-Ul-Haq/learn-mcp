@@ -1,10 +1,10 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { noteIdSchema } from "../notes/schemas";
-import { deleteNote } from "../notes/store";
+import { deleteNote, type UserNotes } from "../notes/store";
 
 // onNotesChanged tells clients that the note:// resource list has changed.
-export function registerDeleteNote(server: McpServer, kv: KVNamespace, onNotesChanged: () => void): void {
+export function registerDeleteNote(server: McpServer, notes: UserNotes, onNotesChanged: () => void): void {
   server.registerTool(
     "delete_note",
     {
@@ -24,7 +24,7 @@ export function registerDeleteNote(server: McpServer, kv: KVNamespace, onNotesCh
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
     async ({ id }) => {
-      const deleted = await deleteNote(kv, id);
+      const deleted = await deleteNote(notes, id);
       if (deleted === null) {
         return {
           isError: true,

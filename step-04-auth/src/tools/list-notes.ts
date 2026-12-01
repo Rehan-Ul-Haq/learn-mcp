@@ -2,15 +2,15 @@ import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { formatNoteHeading } from "../notes/format";
 import { noteSummaryOutput } from "../notes/schemas";
-import { listNotes } from "../notes/store";
+import { listNotes, type UserNotes } from "../notes/store";
 
-export function registerListNotes(server: McpServer, kv: KVNamespace): void {
+export function registerListNotes(server: McpServer, notes: UserNotes): void {
   server.registerTool(
     "list_notes",
     {
       title: "List account notes",
       description:
-        "List the sales team's saved account notes, newest first. " +
+        "List the signed-in user's own saved account notes, newest first (never other people's notes). " +
         "Use this to browse notes, to see what was recorded recently, or to find a note's ID " +
         "when you only know its title or account. " +
         "Returns each note's ID, title, kind, account, tags and creation time, but not the note text: " +
@@ -40,7 +40,7 @@ export function registerListNotes(server: McpServer, kv: KVNamespace): void {
     async ({ limit, cursor }) => {
       let page;
       try {
-        page = await listNotes(kv, limit, cursor);
+        page = await listNotes(notes, limit, cursor);
       } catch {
         // KV rejects a cursor it did not issue (or one that has expired).
         return {

@@ -16,7 +16,7 @@ export function buildSummarizeNotesText(tag?: string): string {
   const filterStep = tag ? `   Keep only notes whose tags include "${tag}".\n` : "";
 
   return (
-    `Summarize the sales team's account notes from the last ${SUMMARY_WINDOW_DAYS} days${scope}.\n\n` +
+    `Summarize my account notes from the last ${SUMMARY_WINDOW_DAYS} days${scope}.\n\n` +
     "How to gather the notes:\n" +
     "1. If note:// resources are attached to this conversation, start with those.\n" +
     "2. Call list_notes. It returns the newest notes first, with each note's tags, so keep passing " +
@@ -38,7 +38,7 @@ export function registerSummarizeNotes(server: McpServer): void {
     {
       title: "Summarize this week's notes",
       description:
-        `Summarize the sales team's account notes from the last ${SUMMARY_WINDOW_DAYS} days, ` +
+        `Summarize your own account notes from the last ${SUMMARY_WINDOW_DAYS} days, ` +
         "grouped by account, with next steps and open follow-ups. Optionally only notes with one tag.",
       argsSchema: z.object({
         tag: noteTagSchema

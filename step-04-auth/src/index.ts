@@ -26,6 +26,11 @@ const handler = createMcpHandler(
       // changes. Clients connected to other copies don't hear it; they see the
       // change on their next resources/list. That's fine: the notification is
       // only a hint to re-list early, and KV (not memory) holds the notes.
+      //
+      // It also reaches other users' clients: the SDK's event bus has no
+      // per-user filter. It names no note and no user, and a re-list shows
+      // each client only its own user's notes, so nothing leaks; another
+      // user's client just re-lists for nothing.
       onNotesChanged: () => handler.notify.resourcesChanged(),
     }),
   { route: "/mcp" },

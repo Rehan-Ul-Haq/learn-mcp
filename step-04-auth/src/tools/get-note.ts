@@ -2,9 +2,9 @@ import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { formatNoteText } from "../notes/format";
 import { noteIdSchema, noteOutput } from "../notes/schemas";
-import { getNote } from "../notes/store";
+import { getNote, type UserNotes } from "../notes/store";
 
-export function registerGetNote(server: McpServer, kv: KVNamespace): void {
+export function registerGetNote(server: McpServer, notes: UserNotes): void {
   server.registerTool(
     "get_note",
     {
@@ -19,7 +19,7 @@ export function registerGetNote(server: McpServer, kv: KVNamespace): void {
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     async ({ id }) => {
-      const note = await getNote(kv, id);
+      const note = await getNote(notes, id);
       if (note === null) {
         // A wrong or stale ID is the model's to fix, so say how.
         return {

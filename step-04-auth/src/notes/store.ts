@@ -1,6 +1,12 @@
 // All reads and writes of notes go through this file, so the tools never
 // touch KV keys directly.
 //
+// Every note belongs to one user in one company, and its key says so:
+//   org:<orgId>:user:<userId>:note:<noteId>
+// The tools never build keys themselves. They get a UserNotes handle, made
+// from the verified identity, and every read, list and delete stays inside
+// that handle's prefix. Another user's note simply isn't there to find.
+//
 // Notes live in Workers KV, never in the Worker's memory: Cloudflare runs many
 // copies of this Worker in many places, and any copy may answer the next call.
 // KV is shared by all of them. It is eventually consistent (a change can take
@@ -36,8 +42,24 @@ export type NoteSummary = Omit<Note, "body">;
 type NoteMetadata = Omit<NoteSummary, "id" | "tags"> & { tags?: string[] };
 type StoredNote = Omit<Note, "tags"> & { tags?: string[] };
 
-const KEY_PREFIX = "note:";
-const keyFor = (id: string) => `${KEY_PREFIX}${id}`;
+// One user's notes: the KV namespace plus the key prefix every one of their
+// notes shares. Make it with userNotes(); never by hand.
+export interface UserNotes {
+  kv: KVNamespace;
+  prefix: string;
+}
+
+// Takes the IDs from the verified identity (never from a tool argument).
+// Better Auth's IDs are letters and digits; refusing a ':' means no ID can
+// end one part of the key early and reach into someone else's prefix.
+export function userNotes(kv: KVNamespace, owner: { orgId: string; userId: string }): UserNotes {
+  for (const id of [owner.orgId, owner.userId]) {
+    if (id.length === 0 || id.includes(":")) throw new Error(`Unsafe ID for a KV key: ${JSON.stringify(id)}`);
+  }
+  return { kv, prefix: `org:${owner.orgId}:user:${owner.userId}:note:` };
+}
+
+const keyFor = (notes: UserNotes, id: string) => `${notes.prefix}${id}`;
 
 // KV lists keys in alphabetical order. Starting each ID with the milliseconds
 // left until a far-future moment makes newer notes sort first, so list_notes
@@ -53,26 +75,30 @@ function newNoteId(nowMs: number): string {
 }
 
 export async function listNotes(
-  kv: KVNamespace,
+  notes: UserNotes,
   limit: number,
   cursor?: string,
 ): Promise<{ notes: NoteSummary[]; nextCursor: string | null }> {
-  const page = await kv.list<NoteMetadata>({ prefix: KEY_PREFIX, limit, cursor });
-  const notes = page.keys.flatMap((key) =>
+  // Only this user's prefix. A cursor is tied to the prefix it was issued
+  // for, so a cursor from another user's listing can't widen this one.
+  const page = await notes.kv.list<NoteMetadata>({ prefix: notes.prefix, limit, cursor });
+  const summaries = page.keys.flatMap((key) =>
     // Every note is written with metadata by createNote, so a key without it
     // is not one of ours; skip it rather than show a half-empty note.
-    key.metadata ? [{ id: key.name.slice(KEY_PREFIX.length), ...key.metadata, tags: key.metadata.tags ?? [] }] : [],
+    key.metadata ? [{ id: key.name.slice(notes.prefix.length), ...key.metadata, tags: key.metadata.tags ?? [] }] : [],
   );
-  return { notes, nextCursor: page.list_complete ? null : page.cursor };
+  return { notes: summaries, nextCursor: page.list_complete ? null : page.cursor };
 }
 
-export async function getNote(kv: KVNamespace, id: string): Promise<Note | null> {
-  const stored = await kv.get<StoredNote>(keyFor(id), "json");
+// Looks only under this user's prefix, so another user's note ID finds
+// nothing: the same answer as an ID that never existed.
+export async function getNote(notes: UserNotes, id: string): Promise<Note | null> {
+  const stored = await notes.kv.get<StoredNote>(keyFor(notes, id), "json");
   return stored === null ? null : { ...stored, tags: stored.tags ?? [] };
 }
 
 export async function createNote(
-  kv: KVNamespace,
+  notes: UserNotes,
   input: { title: string; body: string; kind: NoteKind; account?: string; tags?: string[] },
 ): Promise<Note> {
   const now = Date.now();
@@ -93,16 +119,16 @@ export async function createNote(
     tags: note.tags,
     createdAt: note.createdAt,
   };
-  await kv.put(keyFor(note.id), JSON.stringify(note), { metadata });
+  await notes.kv.put(keyFor(notes, note.id), JSON.stringify(note), { metadata });
   return note;
 }
 
 // Returns the deleted note, or null if there was no note with that ID.
 // KV's delete succeeds even for a missing key, so we read first to be able
 // to tell the model that the ID was wrong.
-export async function deleteNote(kv: KVNamespace, id: string): Promise<Note | null> {
-  const note = await getNote(kv, id);
+export async function deleteNote(notes: UserNotes, id: string): Promise<Note | null> {
+  const note = await getNote(notes, id);
   if (note === null) return null;
-  await kv.delete(keyFor(id));
+  await notes.kv.delete(keyFor(notes, id));
   return note;
 }
