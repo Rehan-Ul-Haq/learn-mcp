@@ -1,0 +1,45 @@
+import { env } from "cloudflare:workers";
+import { McpServer } from "@modelcontextprotocol/server";
+import { registerSummarizeNotes } from "./prompts/summarize-notes";
+import { registerNoteResources } from "./resources/notes";
+import { registerCreateNote } from "./tools/create-note";
+import { registerDeleteNote } from "./tools/delete-note";
+import { registerGetNote } from "./tools/get-note";
+import { registerListNotes } from "./tools/list-notes";
+
+export interface ServerOptions {
+  // Called after a note is created or deleted, to tell clients that the
+  // note:// resource list changed. index.ts wires it to the handler's notify.
+  onNotesChanged: () => void;
+}
+
+// The factory that createMcpHandler calls once for every request.
+// It builds a brand-new McpServer each time, so no state can leak from one
+// request (or one user) to the next. Anything that must outlast a request
+// belongs in a store (KV, D1, Neon, a Durable Object), never in memory.
+export function createServer({ onNotesChanged }: ServerOptions): McpServer {
+  const server = new McpServer({
+    name: "learn-mcp-step-03",
+    version: "0.3.0",
+  });
+
+  // createMcpHandler doesn't pass env to this factory, so the bindings come
+  // from the "cloudflare:workers" module. NOTES is the KV namespace bound in
+  // wrangler.jsonc; the tools get it as an argument, which keeps them easy
+  // to test and easy to scope per user later (step 4).
+  const notes = env.NOTES;
+
+  // Tools: the model decides when to call them.
+  registerListNotes(server, notes);
+  registerGetNote(server, notes);
+  registerCreateNote(server, notes, onNotesChanged);
+  registerDeleteNote(server, notes, onNotesChanged);
+
+  // Resources: the host app (or the user) decides which notes to attach.
+  registerNoteResources(server, notes);
+
+  // Prompts: the user picks them, e.g. from a slash menu.
+  registerSummarizeNotes(server);
+
+  return server;
+}
