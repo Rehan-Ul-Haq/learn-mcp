@@ -1,5 +1,5 @@
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
-import { exports } from "cloudflare:workers";
+import { env, exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 
 // Connects a real MCP SDK v2 client to the Worker under test. The transport's
@@ -14,8 +14,8 @@ async function connectClient(): Promise<Client> {
   return client;
 }
 
-type NoteResult = { id: string; title: string; body: string; kind: string; account: string | null };
-type ListResult = { notes: { id: string; title: string }[]; nextCursor: string | null };
+type NoteResult = { id: string; title: string; body: string; kind: string; account: string | null; tags: string[] };
+type ListResult = { notes: { id: string; title: string; tags: string[] }[]; nextCursor: string | null };
 
 describe("notes tools", () => {
   it("lists exactly the four notes tools", async () => {
@@ -157,6 +157,8 @@ describe("notes tools", () => {
         { name: "create_note", arguments: { title: "", body: "Empty title" } },
         { name: "create_note", arguments: { title: "Two\nlines", body: "Title has a line break" } },
         { name: "create_note", arguments: { title: "Bad kind", body: "x", kind: "lunch" } },
+        { name: "create_note", arguments: { title: "Bad tag", body: "x", tags: ["two words"] } },
+        { name: "create_note", arguments: { title: "Too many tags", body: "x", tags: ["a", "b", "c", "d", "e", "f"] } },
         { name: "get_note", arguments: { id: "not-a-note-id" } },
         { name: "list_notes", arguments: { limit: 500 } },
       ];
@@ -164,6 +166,48 @@ describe("notes tools", () => {
         const result = await client.callTool(call);
         expect(result.isError, JSON.stringify(call)).toBe(true);
       }
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("saves tags lowercased and without repeats, and shows them everywhere", async () => {
+    const client = await connectClient();
+    try {
+      const created = await client.callTool({
+        name: "create_note",
+        arguments: { title: "Tagged note", body: "Renewal talk.", tags: ["Pricing", "renewal", "pricing"] },
+      });
+      expect(created.isError).toBeFalsy();
+      const { id, tags } = created.structuredContent as NoteResult;
+      expect(tags).toEqual(["pricing", "renewal"]);
+
+      const read = await client.callTool({ name: "get_note", arguments: { id } });
+      expect((read.structuredContent as NoteResult).tags).toEqual(["pricing", "renewal"]);
+      expect(JSON.stringify(read.content)).toContain("[tags: pricing, renewal]");
+
+      const listed = await client.callTool({ name: "list_notes", arguments: {} });
+      const summary = (listed.structuredContent as ListResult).notes.find((n) => n.id === id);
+      expect(summary?.tags).toEqual(["pricing", "renewal"]);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("reads a note saved before tags existed as having no tags", async () => {
+    // Written the way step 2 stored notes: no `tags` in the value or metadata.
+    const id = "8000000000000-0abc1234";
+    const metadata = { title: "Old note", kind: "general", account: null, createdAt: "2026-11-30T10:00:00.000Z" };
+    await env.NOTES.put(`note:${id}`, JSON.stringify({ id, body: "From step 2.", ...metadata }), { metadata });
+
+    const client = await connectClient();
+    try {
+      const read = await client.callTool({ name: "get_note", arguments: { id } });
+      expect(read.isError).toBeFalsy();
+      expect((read.structuredContent as NoteResult).tags).toEqual([]);
+
+      const listed = await client.callTool({ name: "list_notes", arguments: { limit: 50 } });
+      expect((listed.structuredContent as ListResult).notes.find((n) => n.id === id)?.tags).toEqual([]);
     } finally {
       await client.close();
     }

@@ -9,13 +9,14 @@
   "compatibility_date": "2026-11-30",
   // The notes live in Workers KV, which every copy of the Worker shares,
   // never in the Worker's memory, which belongs to one copy.
-  // Created with: npx wrangler kv namespace create learn-mcp-step-02-notes
+  // Its own namespace, so step 3's notes (now with tags) never mix with step 2's.
+  // Created with: npx wrangler kv namespace create learn-mcp-step-03-notes
   // The code reads it as env.NOTES, so the binding name must stay NOTES.
   // `wrangler dev` and the tests use a local copy of KV, not this namespace.
   "kv_namespaces": [
     {
       "binding": "NOTES",
-      "id": "e04abe305ebd43928bef4a15eadfa1d0"
+      "id": "ec28732ea04a4cc4b558cc63f9503749"
     }
   ]
 }

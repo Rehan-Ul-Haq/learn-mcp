@@ -9,12 +9,19 @@
 export const NOTE_KINDS = ["call", "meeting", "email", "follow_up", "general"] as const;
 export type NoteKind = (typeof NOTE_KINDS)[number];
 
+// Tags are short lowercase labels such as "pricing" or "q4-renewal", used to
+// group notes across accounts (summarize_notes can filter by one). They are
+// plain ASCII and capped, so they fit in the KV metadata (see below).
+export const MAX_TAGS = 5;
+export const TAG_PATTERN = /^[a-z0-9][a-z0-9-]{0,23}$/;
+
 export interface Note {
   id: string;
   title: string;
   body: string;
   kind: NoteKind;
   account: string | null;
+  tags: string[]; // lowercase, no duplicates; empty if none
   createdAt: string; // ISO 8601, UTC
 }
 
@@ -23,8 +30,11 @@ export type NoteSummary = Omit<Note, "body">;
 
 // Stored as KV metadata next to each note, so listing notes needs one KV
 // call instead of one read per note. KV caps metadata at 1,024 bytes, which
-// the length limits in schemas.ts keep us well under.
-type NoteMetadata = Omit<NoteSummary, "id">;
+// the length limits in schemas.ts keep us under, even with tags.
+// Notes saved before tags existed (step 2) have no `tags` field, so it's
+// optional here and read back as [].
+type NoteMetadata = Omit<NoteSummary, "id" | "tags"> & { tags?: string[] };
+type StoredNote = Omit<Note, "tags"> & { tags?: string[] };
 
 const KEY_PREFIX = "note:";
 const keyFor = (id: string) => `${KEY_PREFIX}${id}`;
@@ -51,18 +61,19 @@ export async function listNotes(
   const notes = page.keys.flatMap((key) =>
     // Every note is written with metadata by createNote, so a key without it
     // is not one of ours; skip it rather than show a half-empty note.
-    key.metadata ? [{ id: key.name.slice(KEY_PREFIX.length), ...key.metadata }] : [],
+    key.metadata ? [{ id: key.name.slice(KEY_PREFIX.length), ...key.metadata, tags: key.metadata.tags ?? [] }] : [],
   );
   return { notes, nextCursor: page.list_complete ? null : page.cursor };
 }
 
 export async function getNote(kv: KVNamespace, id: string): Promise<Note | null> {
-  return kv.get<Note>(keyFor(id), "json");
+  const stored = await kv.get<StoredNote>(keyFor(id), "json");
+  return stored === null ? null : { ...stored, tags: stored.tags ?? [] };
 }
 
 export async function createNote(
   kv: KVNamespace,
-  input: { title: string; body: string; kind: NoteKind; account?: string },
+  input: { title: string; body: string; kind: NoteKind; account?: string; tags?: string[] },
 ): Promise<Note> {
   const now = Date.now();
   const note: Note = {
@@ -71,12 +82,15 @@ export async function createNote(
     body: input.body,
     kind: input.kind,
     account: input.account ?? null,
+    // The schema already lowercases each tag; drop repeats like ["vip", "VIP"].
+    tags: [...new Set(input.tags ?? [])],
     createdAt: new Date(now).toISOString(),
   };
   const metadata: NoteMetadata = {
     title: note.title,
     kind: note.kind,
     account: note.account,
+    tags: note.tags,
     createdAt: note.createdAt,
   };
   await kv.put(keyFor(note.id), JSON.stringify(note), { metadata });

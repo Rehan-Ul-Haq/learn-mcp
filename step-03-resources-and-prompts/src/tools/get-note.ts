@@ -1,5 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { formatNoteText } from "../notes/format";
 import { noteIdSchema, noteOutput } from "../notes/schemas";
 import { getNote } from "../notes/store";
 
@@ -12,7 +13,7 @@ export function registerGetNote(server: McpServer, kv: KVNamespace): void {
         "Read one account note in full, including its text. " +
         "Use this when the user wants the details of a specific note and you have its ID. " +
         "If you only know the note's title or account, use list_notes to find the ID. " +
-        "Returns the note's title, text, kind, account and creation time.",
+        "Returns the note's title, text, kind, account, tags and creation time.",
       inputSchema: z.object({ id: noteIdSchema }),
       outputSchema: noteOutput,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -32,9 +33,8 @@ export function registerGetNote(server: McpServer, kv: KVNamespace): void {
         };
       }
 
-      const heading = `${note.title} (${note.kind}${note.account ? `, ${note.account}` : ""}, ${note.createdAt})`;
       return {
-        content: [{ type: "text", text: `${heading}\n\n${note.body}` }],
+        content: [{ type: "text", text: formatNoteText(note) }],
         structuredContent: { ...note },
       };
     },

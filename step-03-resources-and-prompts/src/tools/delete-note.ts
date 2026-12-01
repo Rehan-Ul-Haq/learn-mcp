@@ -3,7 +3,8 @@ import { z } from "zod";
 import { noteIdSchema } from "../notes/schemas";
 import { deleteNote } from "../notes/store";
 
-export function registerDeleteNote(server: McpServer, kv: KVNamespace): void {
+// onNotesChanged tells clients that the note:// resource list has changed.
+export function registerDeleteNote(server: McpServer, kv: KVNamespace, onNotesChanged: () => void): void {
   server.registerTool(
     "delete_note",
     {
@@ -35,6 +36,8 @@ export function registerDeleteNote(server: McpServer, kv: KVNamespace): void {
           ],
         };
       }
+      // Only when a note was really deleted: a wrong ID changed nothing.
+      onNotesChanged();
       return {
         content: [{ type: "text", text: `Deleted note ${deleted.id}: ${deleted.title}` }],
         structuredContent: { id: deleted.id, title: deleted.title },

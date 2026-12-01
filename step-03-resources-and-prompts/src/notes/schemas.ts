@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { NOTE_ID_PATTERN, NOTE_KINDS } from "./store";
+import { MAX_TAGS, NOTE_ID_PATTERN, NOTE_KINDS, TAG_PATTERN } from "./store";
 
 // Shared Zod schemas for the notes tools. The model reads every .describe()
 // text, so these double as instructions for how to fill each field.
@@ -45,12 +45,29 @@ export const noteAccountSchema = z
   .regex(SINGLE_LINE, "The account name must be a single line.")
   .describe("The customer account the note is about, e.g. 'Karachi Foods'. Omit it if the note is not about one account.");
 
+// Lowercased before checking, so "Pricing" and "pricing" are the same tag.
+export const noteTagSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .regex(TAG_PATTERN, "A tag is 1 to 24 lowercase letters, digits or hyphens, starting with a letter or digit, e.g. 'pricing'.")
+  .describe("A short label, e.g. 'pricing', 'renewal' or 'q4-target': lowercase letters, digits and hyphens, up to 24 characters.");
+
+export const noteTagsSchema = z
+  .array(noteTagSchema)
+  .max(MAX_TAGS)
+  .describe(
+    `Up to ${MAX_TAGS} short labels that group related notes across accounts, e.g. ["pricing", "renewal"]. ` +
+      "Reuse tags already seen in list_notes rather than inventing near-duplicates. Omit it if no tag fits.",
+  );
+
 // Output shapes, shared by the tools' outputSchema declarations.
 export const noteSummaryOutput = z.object({
   id: z.string().describe("The note's ID, for get_note or delete_note."),
   title: z.string(),
   kind: z.enum(NOTE_KINDS),
   account: z.string().nullable().describe("The customer account, or null if none."),
+  tags: z.array(z.string()).describe("The note's tags; empty if it has none."),
   createdAt: z.string().describe("When the note was created, as an ISO 8601 timestamp in UTC."),
 });
 

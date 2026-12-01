@@ -12,7 +12,8 @@ import { z } from "zod";
 //
 // It is NOT registered in src/server.ts and nothing in src/index.ts imports
 // it, so it is never deployed. Only test/bad-tool.test.ts registers it, on a
-// throwaway server, to show what goes wrong. See ../../bad-vs-good-tool.md.
+// throwaway server, to show what goes wrong. See the step 2 write-up,
+// ../../../step-02-tool-design/bad-vs-good-tool.md.
 export function registerBadSave(server: McpServer, kv: KVNamespace): void {
   server.registerTool(
     "save",

@@ -1,5 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { formatNoteHeading } from "../notes/format";
 import { noteSummaryOutput } from "../notes/schemas";
 import { listNotes } from "../notes/store";
 
@@ -12,7 +13,7 @@ export function registerListNotes(server: McpServer, kv: KVNamespace): void {
         "List the sales team's saved account notes, newest first. " +
         "Use this to browse notes, to see what was recorded recently, or to find a note's ID " +
         "when you only know its title or account. " +
-        "Returns each note's ID, title, kind, account and creation time, but not the note text: " +
+        "Returns each note's ID, title, kind, account, tags and creation time, but not the note text: " +
         "use get_note with an ID to read a note in full. " +
         "Returns at most `limit` notes; if `nextCursor` is not null, pass it as `cursor` to get the next page.",
       inputSchema: z.object({
@@ -53,9 +54,7 @@ export function registerListNotes(server: McpServer, kv: KVNamespace): void {
         };
       }
 
-      const lines = page.notes.map(
-        (n) => `- ${n.id}: ${n.title} (${n.kind}${n.account ? `, ${n.account}` : ""}, ${n.createdAt})`,
-      );
+      const lines = page.notes.map((n) => `- ${n.id}: ${formatNoteHeading(n)}`);
       const text =
         page.notes.length === 0
           ? "No notes found."
