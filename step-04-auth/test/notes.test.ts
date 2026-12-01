@@ -1,28 +1,19 @@
-import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
-import { env, exports } from "cloudflare:workers";
+import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
+import { connectClient } from "./helpers/oauth";
 
-// Connects a real MCP SDK v2 client to the Worker under test. The transport's
-// fetch hands every HTTP request straight to our Worker's fetch handler, so
-// nothing goes over the network. KV is the local simulation from wrangler.jsonc.
-async function connectClient(): Promise<Client> {
-  const transport = new StreamableHTTPClientTransport(new URL("http://example.com/mcp"), {
-    fetch: (input, init) => exports.default.fetch(new Request(input, init)),
-  });
-  const client = new Client({ name: "notes-test", version: "1.0.0" });
-  await client.connect(transport);
-  return client;
-}
+// Every test connects as a fresh signed-in user (test/helpers/oauth.ts runs
+// the real OAuth flow), on the SDK client's default (2025) protocol.
 
 type NoteResult = { id: string; title: string; body: string; kind: string; account: string | null; tags: string[] };
 type ListResult = { notes: { id: string; title: string; tags: string[] }[]; nextCursor: string | null };
 
 describe("notes tools", () => {
-  it("lists exactly the four notes tools", async () => {
+  it("lists exactly the four notes tools and whoami", async () => {
     const client = await connectClient();
     try {
       const { tools } = await client.listTools();
-      expect(tools.map((t) => t.name).sort()).toEqual(["create_note", "delete_note", "get_note", "list_notes"]);
+      expect(tools.map((t) => t.name).sort()).toEqual(["create_note", "delete_note", "get_note", "list_notes", "whoami"]);
     } finally {
       await client.close();
     }

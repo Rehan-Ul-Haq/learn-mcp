@@ -1,23 +1,12 @@
-import { Client, InMemoryTransport, ProtocolError, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
-import { exports } from "cloudflare:workers";
+import { Client, InMemoryTransport, ProtocolError } from "@modelcontextprotocol/client";
 import { describe, expect, it } from "vitest";
 import { createServer } from "../src/server";
+import { connectClient } from "./helpers/oauth";
 
-// Same in-process client as notes.test.ts: requests go straight to the
-// Worker's fetch handler, and KV is the local simulation. This client is
-// pinned to the current 2026-07-28 protocol, so these tests cover it while
-// notes.test.ts keeps covering the SDK client's default (2025) protocol.
-async function connectClient(): Promise<Client> {
-  const transport = new StreamableHTTPClientTransport(new URL("http://example.com/mcp"), {
-    fetch: (input, init) => exports.default.fetch(new Request(input, init)),
-  });
-  const client = new Client(
-    { name: "resources-test", version: "1.0.0" },
-    { versionNegotiation: { mode: { pin: "2026-07-28" } } },
-  );
-  await client.connect(transport);
-  return client;
-}
+// A fresh signed-in user (real OAuth flow, see test/helpers/oauth.ts). This
+// client is pinned to the current 2026-07-28 protocol, so these tests cover it
+// while notes.test.ts keeps covering the SDK client's default (2025) protocol.
+const connect = () => connectClient({ versionNegotiation: { mode: { pin: "2026-07-28" } } });
 
 async function createNote(client: Client, args: Record<string, string>): Promise<string> {
   const result = await client.callTool({ name: "create_note", arguments: args });
@@ -36,7 +25,7 @@ async function rejection(promise: Promise<unknown>): Promise<unknown> {
 
 describe("notes as resources", () => {
   it("publishes the note://{id} resource template", async () => {
-    const client = await connectClient();
+    const client = await connect();
     try {
       const { resourceTemplates } = await client.listResourceTemplates();
       expect(resourceTemplates).toHaveLength(1);
@@ -47,7 +36,7 @@ describe("notes as resources", () => {
   });
 
   it("lists a new note and reads its full text", async () => {
-    const client = await connectClient();
+    const client = await connect();
     try {
       const id = await createNote(client, {
         title: "Resource test: price list",
@@ -72,7 +61,7 @@ describe("notes as resources", () => {
   });
 
   it("answers -32602 for a missing or malformed note URI", async () => {
-    const client = await connectClient();
+    const client = await connect();
     try {
       for (const uri of ["note://0000000000000-deadbeef", "note://not-a-note-id"]) {
         const error = await rejection(client.readResource({ uri }));
@@ -85,7 +74,7 @@ describe("notes as resources", () => {
   });
 
   it("drops a deleted note from the list", async () => {
-    const client = await connectClient();
+    const client = await connect();
     try {
       const id = await createNote(client, { title: "Resource test: to delete", body: "Temporary." });
       await client.callTool({ name: "delete_note", arguments: { id } });
@@ -103,7 +92,11 @@ describe("notes as resources", () => {
   // it from a different request context, which the Workers runtime forbids.)
   it("calls onNotesChanged after a create or a real delete, never after a failed one", async () => {
     let changes = 0;
-    const server = createServer({ onNotesChanged: () => changes++ });
+    // Built directly (no HTTP, so no token), with a stand-in identity.
+    const server = createServer({
+      identity: { userId: "test-user", orgId: "test-org", role: "member", clientId: "test-client" },
+      onNotesChanged: () => changes++,
+    });
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     await server.connect(serverTransport);
     const client = new Client({ name: "notify-test", version: "1.0.0" });

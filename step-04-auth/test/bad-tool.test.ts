@@ -1,9 +1,10 @@
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { McpServer } from "@modelcontextprotocol/server";
 import { createMcpHandler } from "agents/mcp/server";
-import { env, exports } from "cloudflare:workers";
+import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { registerBadSave } from "../src/examples/bad-create-note";
+import { connectClient } from "./helpers/oauth";
 
 // Puts the bad and good versions of "create a note" side by side, to back up
 // the claims in bad-vs-good-tool.md with real results.
@@ -28,7 +29,9 @@ async function connect(fetchFn: (request: Request) => Promise<Response>): Promis
 }
 
 const connectBad = () => connect((request) => badHandler.fetch(request));
-const connectGood = () => connect((request) => exports.default.fetch(request));
+// The real server needs a signed-in user since step 4 (the bad throwaway
+// server above has no auth at all, which is one more thing wrong with it).
+const connectGood = () => connectClient();
 
 describe("bad 'save' vs good 'create_note'", () => {
   it("the bad tool gives the model nothing to go on", async () => {

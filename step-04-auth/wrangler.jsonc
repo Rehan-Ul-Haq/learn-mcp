@@ -18,14 +18,15 @@
   },
   // The notes live in Workers KV, which every copy of the Worker shares,
   // never in the Worker's memory, which belongs to one copy.
-  // Its own namespace, so step 3's notes (now with tags) never mix with step 2's.
-  // Created with: npx wrangler kv namespace create learn-mcp-step-03-notes
+  // Its own namespace, so step 4's per-user keys (org:<orgId>:user:<userId>:...)
+  // never mix with step 3's unscoped notes while step 3 is still being graded.
+  // Created with: npx wrangler kv namespace create learn-mcp-step-04-notes
   // The code reads it as env.NOTES, so the binding name must stay NOTES.
   // `wrangler dev` and the tests use a local copy of KV, not this namespace.
   "kv_namespaces": [
     {
       "binding": "NOTES",
-      "id": "ec28732ea04a4cc4b558cc63f9503749"
+      "id": "7933db5e300f4c3b9bb34c152c3d4b7f"
     }
   ],
   // Better Auth's database: users, sessions, signing keys, OAuth clients and

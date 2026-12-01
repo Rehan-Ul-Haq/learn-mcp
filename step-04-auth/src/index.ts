@@ -1,19 +1,25 @@
 // Keep first: initialises zod before the MCP SDK and Better Auth use it.
 import "./zod-first";
+import { requireMcpAuth } from "@better-auth/mcp";
 import { createMcpHandler } from "agents/mcp/server";
 import { getAuth } from "./auth/auth";
+import { identityFrom, resolveIdentity, toAuthInfo } from "./auth/identity";
 import { consentPage, selectCompanyPage, signInPage } from "./auth/pages";
 import { createServer } from "./server";
 
 // Created once, when the Worker starts. The handler holds no request data:
 // it calls createServer() for every request, so each request gets its own
-// fresh McpServer. Any path other than /mcp gets a 404.
+// fresh McpServer, built for the one verified user making that request.
+// Any path other than /mcp gets a 404.
 //
 // The factory reads `handler` only when a note changes, long after this line
 // has run, so it can refer to the handler it is passed to.
 const handler = createMcpHandler(
-  () =>
+  (request) =>
     createServer({
+      // Who is calling: checked by mcpWithAuth() below before this runs, and
+      // passed in by the MCP SDK as authInfo.
+      identity: identityFrom(request.authInfo),
       // Publishes notifications/resources/list_changed to every client that
       // has an open subscriptions/listen stream on THIS handler, in THIS
       // isolate (one running copy of the Worker), and asked for resource list
@@ -51,9 +57,51 @@ export default {
     const page = PAGES[pathname];
     if (page && request.method === "GET") return page(request);
 
+    // The MCP endpoint needs a valid token. A browser's CORS preflight
+    // (OPTIONS) never carries one, so it goes straight to the handler, which
+    // answers it without running any tool.
+    if (pathname === "/mcp" && request.method !== "OPTIONS") return mcpWithAuth(request, env);
+
     return handler(request, env, ctx);
   },
 } satisfies ExportedHandler<Env>;
+
+// Checks the bearer token, works out who is calling, then hands the request to
+// the MCP handler with that identity attached.
+//
+// requireMcpAuth (from Better Auth) checks the token's signature against our
+// own signing keys (read in-process, no HTTP call), its issuer, its expiry,
+// and that its audience is exactly our MCP endpoint, so a token issued for
+// another server is refused. With no token, or a bad one, it answers 401 with
+//   WWW-Authenticate: Bearer resource_metadata="<origin>/.well-known/oauth-protected-resource/mcp"
+// which is how Claude and ChatGPT discover where to sign the user in.
+async function mcpWithAuth(request: Request, env: Env): Promise<Response> {
+  const protectedHandler = requireMcpAuth(
+    getAuth(),
+    async (verifiedRequest, claims) => {
+      const result = await resolveIdentity(env.AUTH_DB, claims);
+      // Valid token, but no right to act in that company (any more): 403.
+      if (!result.ok) return forbidden(result.reason);
+      const token = verifiedRequest.headers.get("authorization")?.split(" ")[1] ?? "";
+      return handler.fetch(verifiedRequest, { authInfo: toAuthInfo(result.identity, token, claims) });
+    },
+    { resource: env.MCP_RESOURCE_URL },
+  );
+
+  const response = await protectedHandler(request);
+  // The MCP handler adds its own CORS headers; add ours to the 401 and 403
+  // answers too, so a browser-based client can read the WWW-Authenticate header.
+  return response.status === 401 || response.status === 403 ? withCors(response) : response;
+}
+
+// A JSON-RPC error inside an HTTP 403, so both the HTTP layer and the MCP
+// client see why the call was refused.
+function forbidden(reason: string): Response {
+  return Response.json(
+    { jsonrpc: "2.0", error: { code: -32600, message: `Forbidden: ${reason}` }, id: null },
+    { status: 403 },
+  );
+}
 
 // Endpoints a browser-based MCP client (such as the MCP Inspector) calls from
 // another origin: discovery, the signing keys, the token endpoint and client
@@ -74,6 +122,8 @@ const CORS_HEADERS = {
   "access-control-allow-methods": "GET, POST, OPTIONS",
   "access-control-allow-headers": "authorization, content-type, mcp-protocol-version",
   "access-control-max-age": "86400",
+  // Lets browser clients read the 401's pointer to our discovery metadata.
+  "access-control-expose-headers": "www-authenticate",
 };
 
 function withCors(response: Response): Response {

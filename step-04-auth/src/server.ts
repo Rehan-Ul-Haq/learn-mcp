@@ -1,13 +1,20 @@
 import { env } from "cloudflare:workers";
 import { McpServer } from "@modelcontextprotocol/server";
+import type { Identity } from "./auth/identity";
 import { registerSummarizeNotes } from "./prompts/summarize-notes";
 import { registerNoteResources } from "./resources/notes";
 import { registerCreateNote } from "./tools/create-note";
 import { registerDeleteNote } from "./tools/delete-note";
 import { registerGetNote } from "./tools/get-note";
 import { registerListNotes } from "./tools/list-notes";
+import { registerWhoAmI } from "./tools/whoami";
 
 export interface ServerOptions {
+  // Who is calling: the verified user, the company they chose when they
+  // connected (from the token) and their current role (from the database).
+  // index.ts builds it before this runs; tools receive it here, never as a
+  // tool argument.
+  identity: Identity;
   // Called after a note is created or deleted, to tell clients that the
   // note:// resource list changed. index.ts wires it to the handler's notify.
   onNotesChanged: () => void;
@@ -17,10 +24,10 @@ export interface ServerOptions {
 // It builds a brand-new McpServer each time, so no state can leak from one
 // request (or one user) to the next. Anything that must outlast a request
 // belongs in a store (KV, D1, Neon, a Durable Object), never in memory.
-export function createServer({ onNotesChanged }: ServerOptions): McpServer {
+export function createServer({ identity, onNotesChanged }: ServerOptions): McpServer {
   const server = new McpServer({
-    name: "learn-mcp-step-03",
-    version: "0.3.0",
+    name: "learn-mcp-step-04",
+    version: "0.4.0",
   });
 
   // createMcpHandler doesn't pass env to this factory, so the bindings come
@@ -34,6 +41,7 @@ export function createServer({ onNotesChanged }: ServerOptions): McpServer {
   registerGetNote(server, notes);
   registerCreateNote(server, notes, onNotesChanged);
   registerDeleteNote(server, notes, onNotesChanged);
+  registerWhoAmI(server, identity);
 
   // Resources: the host app (or the user) decides which notes to attach.
   registerNoteResources(server, notes);
