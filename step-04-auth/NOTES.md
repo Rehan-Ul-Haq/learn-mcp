@@ -2,6 +2,91 @@ https://learn-mcp-step-04.sr-rehan.workers.dev/mcp
 
 # Step 04 notes: auth, companies, SSO
 
+**Defence video:** _(add the link here after recording)_
+
+## Submission checklist (my progress)
+
+- [ ] Fork synced with the bootcamp repo
+- [ ] All step 4 code committed and pushed
+- [x] No secrets committed: `.dev.vars` is git-ignored, only `.dev.vars.example` is tracked
+- [x] Deployed to my Cloudflare account, and `/mcp` answers 401 without a token
+- [x] Works in Claude: signed in, gave consent, saved a note (2026-12-01). The rest of the tool tests are below
+- [ ] Works in ChatGPT
+- [ ] Defence recorded and linked above
+- [ ] `claude.png` and `chatgpt.png` saved in this folder
+- [x] NOTES.md starts with the live `/mcp` URL
+- [ ] Tagged `step-04-done` and pushed
+- [ ] Form submitted, or my response updated
+
+## Testing checklist and results
+
+Live server: `https://learn-mcp-step-04.sr-rehan.workers.dev/mcp`. "What I saw" is for my own words.
+
+### Claude (claude.ai or Desktop)
+
+| # | Test | Expected | Done | What I saw |
+| --- | --- | --- | --- | --- |
+| 1 | Connect | The Stockroom sign-in page, then consent with "Published by claude.ai" | ✅ | The first try stopped at sign-in: the live server had no accounts yet (my local test accounts don't exist there). After **Create account**, consent appeared |
+| 2 | "Who am I signed in as?" | My email, my company, role `admin` | ☐ | |
+| 3 | Save a note | `create_note` saves it under `org:<myOrg>:user:<me>:note:…` | ✅ | Saved "Send updated price list to Lahore Foods". `account: "Lahore Foods"` is the **customer** the note is about, not a login account |
+| 4 | "List my notes" | Only my notes | ☐ | |
+| 5 | Open one note | `get_note` shows the full text | ☐ | |
+| 6 | "List my company's members" | Just me, as admin | ☐ | |
+| 7 | Delete a note | Claude asks for permission first, then deletes it | ☐ | |
+| 8 | Attach a note from **+**, or use `summarize_notes` | The resource and prompt work | ☐ | |
+
+### ChatGPT (Plugins, developer mode)
+
+| # | Test | Expected | Done | What I saw |
+| --- | --- | --- | --- | --- |
+| 9 | Connect with the same URL and OAuth, signing in with the **same** account | Sign-in, then consent | ☐ | |
+| 10 | Repeat tests 2–6 | The same results. "List my notes" shows the notes I saved from Claude, because notes belong to my account, not to the app | ☐ | |
+
+### Isolation (second account)
+
+| # | Test | Expected | Done | What I saw |
+| --- | --- | --- | --- | --- |
+| 11 | Sign up a second account (private window) | Its own personal company, as admin | ☐ | |
+| 12 | Second user: "List my notes" | None of my notes | ☐ | |
+| 13 | Second user: ask for my note by its ID | "No note has the ID…", the same as for an ID that doesn't exist | ☐ | |
+| 14 | Second user: "List my company's members" | Only themselves | ☐ | |
+| 15 | Remove the connector and connect again | No consent page: my **Allow** is remembered for Claude, my account and my company | ☐ | |
+| 16 | *(Optional, needs a D1 change)* Add the second user to my company as `member` | `list_company_members` gives the 403 error | ☐ | |
+| 17 | *(Optional)* Remove them from my company | Their next call is refused, "not a member" | ☐ | |
+
+### Automated
+
+- [ ] `npm test` (89 tests in 10 files) and `npm run typecheck` pass before committing
+
+## Companies and roles in step 4
+
+- **How a company is made today:**
+  - **Sign-up:** a new user gets a personal company, as `admin`.
+  - **SSO:** staff join the provider's company as `member` on their first sign-in.
+  - **Anything else** (a second company, adding someone, changing a role) is done by hand in D1 for testing.
+- **Why there's no invite or role tool yet:**
+  - Better Auth's organization endpoints are closed. They followed the plugin's rules, not ours: any member could list everyone, and the company came from the request instead of the token.
+  - Step 4 is safe because that door is closed. It just doesn't have the feature yet.
+- **How step 7 adds it safely:**
+  - admin-only MCP tools (`invite_member`, `remove_member`), checked like `list_company_members`, that call Better Auth server-side only after our check passes
+  - inputs limited to an email and a role, never a company or user ID
+  - never removing or demoting the last admin
+  - a unique index on `member`
+  - invites only the invited person can accept (a verified email or a single-use link)
+  - confirmation before removing someone
+  - cross-tenant tests
+
+## Security review (prompt 8)
+
+| Problem | Fix |
+| --- | --- |
+| A missing secret silently fell back to Better Auth's public default, because a Worker never sets `NODE_ENV=production` | `requireStrongSecret()`: the Worker refuses to run with a missing, default or short secret |
+| Rate limiting was off, for the same reason | Turned on explicitly, with counters shared in D1. 5 sign-ins or sign-ups a minute per IP. Checked live: the 6th try got 429 |
+| A self-registered app could call itself "Claude" on the consent page | The consent page shows the verified publisher (CIMD host) or an "unverified" warning, and where I'll be sent. Duplicate parameters and unregistered redirect URIs are refused |
+| Signed-in users could reach Better Auth's OAuth client and consent admin routes | Closed. Only the routes the connect flow needs stay open |
+| The token type was never checked | `/mcp` requires `typ: at+jwt` (RFC 9068) |
+| Any member could list all members through `/api/auth/organization/list-members` | All organization routes closed except `set-active`, and `userId` dropped from `list_company_members` |
+
 ## Single sign-on (optional prompt 9)
 
 ### How SSO and the connector's sign-in fit together
@@ -45,7 +130,12 @@ Claude / ChatGPT ──OAuth 2.1 + PKCE──▶ Stockroom's auth server (Better
 
 - **OIDC only.** The plugin supports SAML, but its endpoints are closed until we add a SAML form to `/sso-setup` (entry point, certificate).
 - **Client secrets are stored unencrypted.** Better Auth keeps the company's client secret as plain text in D1 (`ssoProvider.oidcConfig`). It only lets someone act as our app at that identity provider; it can't sign anyone in without their work login.
-- **No way to promote staff yet.** New staff are members. There's no tool to make one an admin yet; it's done in D1 for now.
+- **No way to manage members yet.** New staff are members. There's no tool to invite, promote or remove anyone; it's done in D1 for now, and step 7 adds admin-only tools.
+- **Not tested with a real identity provider.** SSO is covered by the automated tests (a fake identity provider). Linking a real Okta or Entra needs a domain I own for the DNS check.
+- **Other limits:**
+  - email verification is off
+  - sign-up reveals whether an email already has an account
+  - there's no unique index on `member (organizationId, userId)` yet
 
 ## Enterprise-Managed Authorization (EMA): how it differs from SSO
 
