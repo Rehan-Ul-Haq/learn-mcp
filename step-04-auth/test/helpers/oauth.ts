@@ -11,18 +11,31 @@ export const BASE = "http://localhost:8787";
 export const RESOURCE = `${BASE}/mcp`;
 export const REDIRECT_URI = "https://client.example/callback";
 
+// A random public-looking IP address. In production Cloudflare puts the
+// visitor's IP in cf-connecting-ip, and Better Auth rate-limits per IP. Each
+// test visitor gets their own, so tests don't share one rate-limit bucket.
+export function randomIp(): string {
+  const byte = () => 1 + Math.floor(Math.random() * 254);
+  return `203.${byte()}.${byte()}.${byte()}`;
+}
+
 export function call(path: string, init: RequestInit = {}): Promise<Response> {
-  return exports.default.fetch(new Request(`${BASE}${path}`, { redirect: "manual", ...init }));
+  const request = new Request(`${BASE}${path}`, { redirect: "manual", ...init });
+  if (!request.headers.has("cf-connecting-ip")) request.headers.set("cf-connecting-ip", randomIp());
+  return exports.default.fetch(request);
 }
 
 // A browser session: keeps the session cookie between requests and sends the
 // Origin header Better Auth expects on POSTs from our own pages.
 export class Browser {
   cookies = new Map<string, string>();
+  // One person, one IP address, for every request this browser makes.
+  ip = randomIp();
 
   async send(path: string, init: RequestInit = {}): Promise<Response> {
     const headers = new Headers(init.headers);
     headers.set("origin", BASE);
+    headers.set("cf-connecting-ip", this.ip);
     // Like our pages' fetch calls; a page navigation passes text/html instead.
     if (!headers.has("accept")) headers.set("accept", "application/json");
     if (this.cookies.size) headers.set("cookie", [...this.cookies].map(([k, v]) => `${k}=${v}`).join("; "));

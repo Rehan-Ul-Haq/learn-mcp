@@ -2,9 +2,10 @@
 // ChatGPT. Better Auth's authorize step redirects here (options.ts sets the
 // paths), with a signed query string describing the OAuth request.
 //
-//   /sign-in         sign in, or create an account
+//   /sign-in         sign in, create an account, or sign in with your company (SSO)
 //   /select-company  pick a company (only for people in more than one)
 //   /consent         allow or deny the AI app's access
+//   /signed-in       "you're signed in" after a sign-in outside a connect flow
 //
 // Each page sends that signed query back with its form, as `oauth_query`, so
 // Better Auth can carry on with the same request. Anyone could edit the URL,
@@ -15,7 +16,7 @@
 
 import { env } from "cloudflare:workers";
 import { getAuth } from "./auth";
-import { listCompanies } from "./companies";
+import { effectiveCompany, listCompanies } from "./companies";
 
 const SCOPE_TEXT: Record<string, string> = {
   openid: "Confirm who you are",
@@ -36,8 +37,27 @@ export async function signInPage(): Promise<Response> {
        <button type="submit" id="submit">Sign in</button>
      </form>
      <p class="muted"><a href="#" id="toggle">New here? Create an account</a></p>
+     <hr>
+     <form id="sso-form">
+       <p class="muted">Does your company use single sign-on (Okta, Microsoft Entra ID, Google Workspace)?</p>
+       <label>Work email <input name="email" type="email" autocomplete="email" required maxlength="254"></label>
+       <button type="submit" class="secondary">Sign in with your company (SSO)</button>
+     </form>
      <p class="error" id="error" role="alert"></p>`,
-    `let signUp = false;
+    `const params = new URLSearchParams(location.search);
+     // Outside an AI app's connect flow, the only page we return to after
+     // signing in. A fixed list, so a link can't send people anywhere else.
+     const returnTo = params.get("return_to") === "/sso-setup" ? "/sso-setup" : null;
+     // The SSO plugin sends people back here with ?error=... if it fails.
+     const ssoErrors = {
+       "account not linked": "An account with this email already exists. Sign in with your email and password instead.",
+       "account_not_linked": "An account with this email already exists. Sign in with your email and password instead.",
+     };
+     if (params.get("error")) {
+       document.getElementById("error").textContent =
+         ssoErrors[params.get("error")] || "Single sign-on failed: " + (params.get("error_description") || params.get("error"));
+     }
+     let signUp = false;
      document.getElementById("toggle").onclick = (e) => {
        e.preventDefault();
        signUp = !signUp;
@@ -50,7 +70,22 @@ export async function signInPage(): Promise<Response> {
        const body = { email: form.email.value, password: form.password.value };
        if (signUp) body.name = form.name.value || form.email.value;
        const data = await post(signUp ? "/sign-up/email" : "/sign-in/email", body);
-       if (!follow(data)) done("You're signed in. You can close this tab.");
+       if (follow(data)) return;
+       if (returnTo) location.href = returnTo;
+       else done("You're signed in. You can close this tab.");
+     });
+     // SSO: Better Auth finds the company's identity provider from the email's
+     // domain and answers with its sign-in address. During a connect flow,
+     // post() also sends the signed oauth_query, which Better Auth seals into
+     // the round trip, so after the company's sign-in the same AI app
+     // authorization carries on (company picker, consent).
+     run("sso-form", async (form) => {
+       follow(await post("/sign-in/sso", {
+         email: form.email.value,
+         callbackURL: returnTo || "/signed-in",
+         // Back to this same page (with its signed query) to show the error.
+         errorCallbackURL: location.pathname + location.search,
+       }));
      });`,
   );
 }
@@ -60,6 +95,16 @@ export async function selectCompanyPage(request: Request): Promise<Response> {
   if (!session) return expired();
 
   const companies = await listCompanies(env.AUTH_DB, session.user.id);
+  if (companies.length === 0) {
+    return page(
+      "No company",
+      `<h1>You're not in a company on Stockroom</h1>
+       <p>You signed in as <strong>${escapeHtml(session.user.email)}</strong>, but you don't belong to any company,
+          so there is nothing to connect. Ask an admin of your company to add you.</p>`,
+      "",
+      403,
+    );
+  }
   const options = companies
     .map(
       (c, i) =>
@@ -86,19 +131,42 @@ export async function consentPage(request: Request): Promise<Response> {
   if (!session) return expired();
 
   const url = new URL(request.url);
+  // Exactly one of each: a link with two client_id values could show one app
+  // here while the signed query names another.
+  const clientIds = url.searchParams.getAll("client_id");
+  const redirectUris = url.searchParams.getAll("redirect_uri");
+  if (clientIds.length !== 1 || redirectUris.length !== 1) return expired();
+  const [clientId] = clientIds;
+  const [redirectUri] = redirectUris;
+
   const db = env.AUTH_DB;
   const client = await db
-    .prepare("SELECT name, uri FROM oauthClient WHERE clientId = ?")
-    .bind(url.searchParams.get("client_id") ?? "")
-    .first<{ name: string | null; uri: string | null }>();
+    .prepare("SELECT name, uri, redirectUris FROM oauthClient WHERE clientId = ?")
+    .bind(clientId)
+    .first<{ name: string | null; uri: string | null; redirectUris: string }>();
+  // Only show where the user will be sent if it is one of the app's own
+  // registered addresses (Better Auth refuses any other on Allow anyway).
+  if (!client || !parseList(client.redirectUris).includes(redirectUri)) return expired();
+  // The same company the token will carry (see effectiveCompany).
+  const companyId = await effectiveCompany(db, session.user.id, session.session.activeOrganizationId);
   const company = await db
     .prepare("SELECT name FROM organization WHERE id = ?")
-    .bind(session.session.activeOrganizationId ?? "")
+    .bind(companyId ?? "")
     .first<{ name: string }>();
 
   // The client's name comes from its own metadata, so it is escaped like any
-  // other untrusted text.
-  const clientName = escapeHtml(client?.name || "An AI app");
+  // other untrusted text. It is also NOT proof of who the app is: anyone can
+  // register a client called "Claude". What can be trusted is the website
+  // behind it. A CIMD client's ID is the HTTPS address of its metadata
+  // document, so its host (claude.ai, chatgpt.com) really published it. A
+  // self-registered (DCR) client proves nothing, so we say so, and in both
+  // cases show where the user will be sent after Allow: an attacker's app
+  // must send the code to the attacker's own site.
+  const clientName = escapeHtml(client.name || "An AI app");
+  const identity = clientId.startsWith("https://")
+    ? `<p class="muted">Published by <strong>${escapeHtml(new URL(clientId).host)}</strong>.</p>`
+    : `<p class="warning">This app registered itself, so its name is not verified. Only allow it if you just started connecting Stockroom from it.</p>`;
+  const destination = `<p class="muted">After you answer, you'll be sent to <strong>${escapeHtml(hostOf(redirectUri))}</strong>.</p>`;
   const scopes = (url.searchParams.get("scope") ?? "").split(" ").filter(Boolean);
   const scopeList = scopes.map((s) => `<li>${escapeHtml(SCOPE_TEXT[s] ?? s)}</li>`).join("");
 
@@ -108,7 +176,8 @@ export async function consentPage(request: Request): Promise<Response> {
      <p>${clientName} will be able to read and change your notes in
         <strong>${escapeHtml(company?.name ?? "your company")}</strong>,
         signed in as <strong>${escapeHtml(session.user.email)}</strong>.</p>
-     ${client?.uri ? `<p class="muted">App website: ${escapeHtml(client.uri)}</p>` : ""}
+     ${identity}
+     ${destination}
      ${scopeList ? `<p>It will also be able to:</p><ul>${scopeList}</ul>` : ""}
      <form id="form">
        <button type="submit" name="accept" value="yes">Allow</button>
@@ -119,6 +188,10 @@ export async function consentPage(request: Request): Promise<Response> {
        follow(await post("/oauth2/consent", { accept: submitter.value === "yes" }));
      });`,
   );
+}
+
+export async function signedInPage(): Promise<Response> {
+  return page("Signed in", `<h1>You're signed in</h1><p>You can close this tab.</p>`, "");
 }
 
 function expired(): Response {
@@ -134,7 +207,7 @@ function expired(): Response {
 // The shared page shell, with a strict Content Security Policy: only our own
 // inline script (marked with a one-time nonce) runs, the page can only call
 // our own origin, and no other site can frame it (clickjacking).
-function page(title: string, body: string, script: string, status = 200): Response {
+export function page(title: string, body: string, script: string, status = 200): Response {
   const nonce = crypto.randomUUID();
   const html = `<!doctype html>
 <html lang="en">
@@ -153,6 +226,9 @@ function page(title: string, body: string, script: string, status = 200): Respon
   button.secondary { background: #6e7781; }
   .muted { color: #6e7781; }
   .error { color: #cf222e; }
+  hr { border: 0; border-top: 1px solid #8b949e; margin: 1.5rem 0; }
+  code { font: 14px ui-monospace, monospace; word-break: break-all; }
+  .warning { padding: .5rem .75rem; border-left: 4px solid #bf8700; background: rgba(191,135,0,.1); }
 </style>
 </head>
 <body>
@@ -212,6 +288,22 @@ ${body}
   });
 }
 
-function escapeHtml(text: string): string {
+// A redirect URI's host, or the whole URI for an app scheme with no host
+// (a desktop app's "com.example.app:/callback").
+function hostOf(uri: string): string {
+  const parsed = new URL(uri);
+  return parsed.host || uri;
+}
+
+function parseList(json: string): string[] {
+  try {
+    const value: unknown = JSON.parse(json);
+    return Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+export function escapeHtml(text: string): string {
   return text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 }

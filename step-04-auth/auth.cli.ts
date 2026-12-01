@@ -7,9 +7,13 @@
 // in-memory SQLite database. SQLite is the SQL dialect D1 speaks, so the
 // generated SQL runs on D1 unchanged.
 //
-// To regenerate after changing a plugin, write a NEW migration file
-// (never edit one that has already been applied):
-//   npx auth generate --config auth.cli.ts --output migrations/000N_<what_changed>.sql --yes
+// After changing a plugin (or another option that adds tables, such as
+// rateLimit.storage), write a NEW migration file; never edit one that has
+// already been applied. The CLI always prints the WHOLE schema (its database
+// here is empty), so generate it somewhere else and copy only what's new:
+//   npx auth generate --config auth.cli.ts --output /tmp/schema.sql --yes
+//   compare /tmp/schema.sql with migrations/, and put the new statements in
+//   migrations/000N_<what_changed>.sql (0002_rate_limit.sql is an example)
 // then apply it with: npx wrangler d1 migrations apply AUTH_DB --local
 
 import { DatabaseSync } from "node:sqlite";

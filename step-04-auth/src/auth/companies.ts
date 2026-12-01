@@ -45,12 +45,35 @@ export async function isMember(db: D1Database, userId: string, orgId: string): P
   return row !== null;
 }
 
+// The company a connection should use: the session's active company if the
+// user still belongs to it, otherwise their only company if they have exactly
+// one. null means they must choose (or have no company at all).
+export async function effectiveCompany(db: D1Database, userId: string, active: unknown): Promise<string | null> {
+  if (typeof active === "string" && (await isMember(db, userId, active))) return active;
+  const companies = await listCompanies(db, userId);
+  return companies.length === 1 ? companies[0].id : null;
+}
+
+// Did this user ever sign in through a company's SSO? Such people are company
+// staff: they get their company from the SSO provider, never a personal one.
+async function signedInWithSso(db: D1Database, userId: string): Promise<boolean> {
+  const row = await db
+    .prepare("SELECT 1 FROM account a JOIN ssoProvider p ON p.providerId = a.providerId WHERE a.userId = ? LIMIT 1")
+    .bind(userId)
+    .first();
+  return row !== null;
+}
+
 export function companyRules(db: D1Database, createCompany: CreateCompany): CompanyRules {
   // The company a new session starts in: the user's first company, after
   // creating their personal one if they have none yet (their first sign-in).
-  async function startingCompany(userId: string): Promise<string> {
+  // SSO staff get no personal company: the SSO sign-in adds them to their
+  // employer's company a moment after this runs (provisionSsoUser below), and
+  // effectiveCompany() then picks it up.
+  async function startingCompany(userId: string): Promise<string | null> {
     const existing = await listCompanies(db, userId);
     if (existing.length > 0) return existing[0].id;
+    if (await signedInWithSso(db, userId)) return null;
 
     const user = await db.prepare("SELECT name, email FROM user WHERE id = ?").bind(userId).first<{ name: string; email: string }>();
     await createCompany({
@@ -82,9 +105,8 @@ export function companyRules(db: D1Database, createCompany: CreateCompany): Comp
       page: "/select-company",
       // true: send the user to the company picker first.
       shouldRedirect: async ({ user, session, isContinuation }) => {
-        const active = session.activeOrganizationId;
-        // No company, or one they've since been removed from: they must pick.
-        if (typeof active !== "string" || !(await isMember(db, user.id, active))) return true;
+        // No usable company (none, or several and none chosen): they must pick.
+        if ((await effectiveCompany(db, user.id, session.activeOrganizationId)) === null) return true;
         // Back from the picker with a valid company: carry on to consent.
         if (isContinuation) return false;
         // Otherwise ask only if there is a real choice to make.
@@ -93,12 +115,29 @@ export function companyRules(db: D1Database, createCompany: CreateCompany): Comp
       // The company this authorization (and its consent) belongs to. Better
       // Auth stores it with the consent and hands it to the token claims below.
       consentReferenceId: async ({ user, session }) => {
-        const active = session.activeOrganizationId;
-        if (typeof active !== "string" || !(await isMember(db, user.id, active))) {
+        const company = await effectiveCompany(db, user.id, session.activeOrganizationId);
+        if (company === null) {
           throw new APIError("FORBIDDEN", { message: "Choose a company you belong to before connecting" });
         }
-        return active;
+        return company;
       },
+    },
+
+    // The first time someone signs in through a company's SSO provider, add
+    // them to that company as a plain member. Never as admin: being staff at
+    // a company doesn't make someone an admin of its Stockroom account, so an
+    // existing admin promotes them. Runs on the first sign-in only, so if an
+    // admin later removes them, signing in again doesn't bring them back.
+    provisionSsoUser: async ({ user, provider }) => {
+      if (!provider.organizationId) return;
+      await db
+        .prepare(
+          `INSERT INTO member (id, organizationId, userId, role, createdAt)
+           SELECT ?, ?, ?, 'member', ?
+            WHERE NOT EXISTS (SELECT 1 FROM member WHERE organizationId = ? AND userId = ?)`,
+        )
+        .bind(crypto.randomUUID(), provider.organizationId, user.id, new Date().toISOString(), provider.organizationId, user.id)
+        .run();
     },
 
     // Seals the chosen company into every access token (including refreshed
