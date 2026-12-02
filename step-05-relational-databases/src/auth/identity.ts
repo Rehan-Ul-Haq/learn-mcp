@@ -48,7 +48,7 @@ export async function resolveIdentity(db: D1Database, claims: TokenClaims): Prom
     return { ok: false, reason: "You are no longer a member of the company you connected with. Reconnect to choose a company." };
   }
   if (!isRole(row.role)) {
-    return { ok: false, reason: `Your role in this company ("${row.role}") has no access to Stockroom notes.` };
+    return { ok: false, reason: `Your role in this company ("${row.role}") has no access to Stockroom sales data.` };
   }
 
   return { ok: true, identity: { userId, orgId, role: row.role, clientId } };

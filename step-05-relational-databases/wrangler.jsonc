@@ -9,26 +9,20 @@
   "compatibility_date": "2026-12-01",
   // Public settings (not secrets: both URLs appear in the discovery metadata).
   // .dev.vars overrides them with localhost values for `wrangler dev`.
-  // The secret BETTER_AUTH_SECRET is set with `npx wrangler secret put`.
+  // Two secrets are set with `npx wrangler secret put <NAME>`, never here:
+  // - BETTER_AUTH_SECRET
+  // - DATABASE_URL: the Neon connection string for this step's step-05 branch
+  //   (locally, .dev.vars points it at the step-05-dev branch instead).
   "vars": {
     // This Worker's origin. Better Auth builds every URL it publishes from it.
     "BETTER_AUTH_URL": "https://learn-mcp-step-05.sr-rehan.workers.dev",
     // The MCP endpoint that access tokens are issued for (their audience).
     "MCP_RESOURCE_URL": "https://learn-mcp-step-05.sr-rehan.workers.dev/mcp"
   },
-  // The notes live in Workers KV, which every copy of the Worker shares,
-  // never in the Worker's memory, which belongs to one copy.
-  // Its own namespace, so step 4's per-user keys (org:<orgId>:user:<userId>:...)
-  // never mix with step 3's unscoped notes while step 3 is still being graded.
-  // Created with: npx wrangler kv namespace create learn-mcp-step-04-notes
-  // The code reads it as env.NOTES, so the binding name must stay NOTES.
-  // `wrangler dev` and the tests use a local copy of KV, not this namespace.
-  "kv_namespaces": [
-    {
-      "binding": "NOTES",
-      "id": "7933db5e300f4c3b9bb34c152c3d4b7f"
-    }
-  ],
+  // No KV here any more: steps 2 to 4 kept notes in Workers KV, and step 5
+  // replaces them with sales data in Neon Postgres (src/db/). Step 4's KV
+  // namespace stays in your Cloudflare account, because step 4 still uses it.
+  //
   // Better Auth's database: users, sessions, signing keys, OAuth clients and
   // tokens, companies and members. Auth data only; business data goes to Neon
   // from step 5.
@@ -36,6 +30,8 @@
   // The code reads it as env.AUTH_DB.
   // The schema comes from migrations/ (generated from src/auth/options.ts) and
   // is applied with: npx wrangler d1 migrations apply AUTH_DB --local (or --remote).
+  // Don't confuse the two migration folders: migrations/ is D1 (auth), and
+  // db/migrations/ is Neon (sales), applied with `npm run db:migrate`.
   // `wrangler dev` and the tests use a local copy of D1, not this database.
   "d1_databases": [
     {

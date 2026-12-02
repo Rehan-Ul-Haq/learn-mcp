@@ -12,27 +12,12 @@ import { createServer } from "./server";
 // it calls createServer() for every request, so each request gets its own
 // fresh McpServer, built for the one verified user making that request.
 // Any path other than /mcp gets a 404.
-//
-// The factory reads `handler` only when a note changes, long after this line
-// has run, so it can refer to the handler it is passed to.
 const handler = createMcpHandler(
   (request) =>
     createServer({
       // Who is calling: checked by mcpWithAuth() below before this runs, and
       // passed in by the MCP SDK as authInfo.
       identity: identityFrom(request.authInfo),
-      // Publishes notifications/resources/list_changed to every client that
-      // has an open subscriptions/listen stream on THIS handler, in THIS
-      // isolate (one running copy of the Worker), and asked for resource list
-      // changes. Clients connected to other copies don't hear it; they see the
-      // change on their next resources/list. That's fine: the notification is
-      // only a hint to re-list early, and KV (not memory) holds the notes.
-      //
-      // It also reaches other users' clients: the SDK's event bus has no
-      // per-user filter. It names no note and no user, and a re-list shows
-      // each client only its own user's notes, so nothing leaks; another
-      // user's client just re-lists for nothing.
-      onNotesChanged: () => handler.notify.resourcesChanged(),
     }),
   { route: "/mcp" },
 );

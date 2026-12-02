@@ -29,7 +29,7 @@ export async function signInPage(): Promise<Response> {
   return page(
     "Sign in to Stockroom",
     `<h1>Sign in to Stockroom</h1>
-     <p class="muted" id="intro">Sign in to connect your Stockroom notes.</p>
+     <p class="muted" id="intro">Sign in to connect your Stockroom sales data.</p>
      <form id="form">
        <label id="name-row" hidden>Your name <input name="name" autocomplete="name" maxlength="100"></label>
        <label>Email <input name="email" type="email" autocomplete="email" required maxlength="254"></label>
@@ -173,7 +173,7 @@ export async function consentPage(request: Request): Promise<Response> {
   return page(
     "Allow access?",
     `<h1>Allow ${clientName} to use Stockroom?</h1>
-     <p>${clientName} will be able to read and change your notes in
+     <p>${clientName} will be able to read your company's sales data in
         <strong>${escapeHtml(company?.name ?? "your company")}</strong>,
         signed in as <strong>${escapeHtml(session.user.email)}</strong>.</p>
      ${identity}

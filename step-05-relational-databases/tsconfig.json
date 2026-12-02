@@ -9,6 +9,7 @@
     "isolatedModules": true,
     "strict": true,
     "noEmit": true,
+    "allowImportingTsExtensions": true,
     "skipLibCheck": true,
     "types": [
       "./worker-configuration.d.ts",
@@ -19,6 +20,7 @@
   "include": [
     "src",
     "test",
+    "scripts",
     "vitest.config.ts",
     "auth.cli.ts"
   ]
