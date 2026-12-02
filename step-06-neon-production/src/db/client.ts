@@ -94,6 +94,32 @@ export async function withDb<T>(work: (db: Client) => Promise<T>): Promise<T> {
   }
 }
 
+// Runs `work` in one transaction: every statement in it is saved together
+// when it returns, or none of them is if anything throws (including a
+// failed statement, which Postgres reports as a thrown error). So an order is
+// never saved without its lines, or with only some of them.
+//
+// On a pooled connection the transaction also matters for another reason:
+// Hyperdrive lends a connection to one transaction at a time, so everything
+// inside it runs on the same Neon connection. Step 6's row-level security
+// (forTenant) builds on exactly this.
+export async function withTransaction<T>(work: (db: Client) => Promise<T>): Promise<T> {
+  return withDb(async (db) => {
+    await db.query("BEGIN");
+    try {
+      const result = await work(db);
+      await db.query("COMMIT");
+      return result;
+    } catch (error) {
+      // If the connection itself broke, ROLLBACK fails too; the original
+      // error is the one worth reporting, and Postgres discards the
+      // unfinished transaction when the connection closes anyway.
+      await db.query("ROLLBACK").catch(() => {});
+      throw error;
+    }
+  });
+}
+
 function codeOf(error: unknown): string | undefined {
   if (typeof error === "object" && error !== null && "code" in error && typeof error.code === "string") return error.code;
   return undefined;
