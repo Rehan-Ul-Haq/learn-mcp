@@ -1,5 +1,5 @@
 -- The three anomalies of the flat spreadsheet (staging.flat_sales).
--- Run on your step-05-dev branch, in the Neon SQL Editor or any SQL client.
+-- Run on your step-06-dev branch, in the Neon SQL Editor or any SQL client.
 --
 -- An anomaly is a normal, everyday change that the table's design turns into
 -- wrong data. Every change below is wrapped in BEGIN ... ROLLBACK: it runs,

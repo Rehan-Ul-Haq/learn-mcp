@@ -1,5 +1,7 @@
-# Copy this file to .dev.vars (git-ignored) for `wrangler dev`.
-# Values here override the production `vars` in wrangler.jsonc.
+# Copy this file to .dev.vars (git-ignored) for `npm run dev`, the tests and
+# the database scripts. Values here override the production `vars` in
+# wrangler.jsonc. Everything here points at your DEV branch, step-06-dev,
+# never at step-06, the production branch that gets graded.
 
 # Signs sessions and encrypts the token-signing keys stored in D1.
 # Make one with: openssl rand -base64 32
@@ -10,11 +12,25 @@ BETTER_AUTH_SECRET=replace-with-a-random-32-byte-value
 BETTER_AUTH_URL=http://localhost:8787
 MCP_RESOURCE_URL=http://localhost:8787/mcp
 
-# Neon: the business database (sales data). Used by the Worker and by
-# `npm run db:migrate`. Locally it points at the step-05-dev branch, where you
-# experiment, never at step-05, the branch that gets graded.
-# In the Neon console: Connect > branch step-05-dev > role neondb_owner >
-# Connection pooling off (the unpooled, direct string).
-# In production (branch step-05), set it with: npx wrangler secret put DATABASE_URL
-# (Step 6 splits this into an owner role for migrations and a smaller role for the Worker.)
+# Neon uses two roles (db/migrations/0006_connector_role.sql):
+#
+# 1. The OWNER (neondb_owner): runs `npm run db:migrate`, `db:seed` and
+#    `db:connector-password`, and the tests that check the schema itself.
+#    In the Neon console: Connect > branch step-06-dev > role neondb_owner >
+#    Connection pooling off (the direct string).
+#    The Worker's code never reads it, and in production the Worker doesn't
+#    have it at all (it only has the HYPERDRIVE binding).
 DATABASE_URL=postgresql://neondb_owner:OWNER_PASSWORD@ep-xxxx-xxxx.REGION.aws.neon.tech/neondb?sslmode=require
+#
+# 2. The CONNECTOR (stockroom_app): what the Worker connects as. Don't type
+#    this one: `npm run db:connector-password` sets the role's password on
+#    the dev branch and writes this line for you. `npm run dev` (wrangler dev
+#    --env-file .dev.vars) and the tests point the HYPERDRIVE binding at it,
+#    so locally the Worker connects straight to step-06-dev, without the pool.
+CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE=postgresql://stockroom_app:WRITTEN_BY_THE_SCRIPT@ep-xxxx-xxxx.REGION.aws.neon.tech/neondb?sslmode=require
+
+# Production (branch step-06) is set up from your computer with a separate,
+# git-ignored file, .dev.vars.production, holding only that branch's owner
+# string:
+#   DATABASE_URL=postgresql://neondb_owner:...@ep-yyyy-yyyy.REGION.aws.neon.tech/neondb?sslmode=require
+# used by `npm run db:migrate:production` and `db:connector-password:production`.

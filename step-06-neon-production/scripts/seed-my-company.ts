@@ -6,7 +6,7 @@
 // Your company's ID is its Better Auth organization ID: the `whoami` tool
 // shows it as companyId once you're connected. Like scripts/migrate.ts, this
 // runs on your computer and uses DATABASE_URL from .dev.vars (your
-// step-05-dev branch) unless DATABASE_URL is already set in the environment.
+// step-06-dev branch) unless DATABASE_URL is already set in the environment.
 //
 // It copies the normalized tables and the flat spreadsheet (compare_designs
 // needs both). Running it twice changes nothing: every insert skips rows the

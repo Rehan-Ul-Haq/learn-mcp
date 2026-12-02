@@ -1,14 +1,14 @@
 // Applies the numbered SQL files in db/migrations/ to Neon, in order, and
 // records each one in the schema_migrations table so it never runs twice.
 //
-//   npm run db:status    show what has run and what is waiting (changes nothing)
-//   npm run db:migrate   run whatever is waiting
+//   npm run db:status               show what has run and what is waiting (changes nothing)
+//   npm run db:migrate              run whatever is waiting, on step-06-dev
+//   npm run db:migrate:production   the same, on step-06 (production)
 //
-// It runs on your computer with Node, not in the Worker, and reads
-// DATABASE_URL from .dev.vars, which points at your step-05-dev branch.
-// To migrate a different branch, put that branch's connection string in
-// DATABASE_URL in your environment: a value already in the environment wins
-// over .dev.vars.
+// It runs on your computer with Node, not in the Worker, and connects as the
+// OWNER role (only the owner may change the schema). It reads DATABASE_URL
+// from .dev.vars (your step-06-dev branch), or from .dev.vars.production for
+// the :production scripts. A value already in your environment wins.
 //
 // The rules (what counts as a migration, what may run) live in
 // scripts/migrations.ts, which the tests check without a database.

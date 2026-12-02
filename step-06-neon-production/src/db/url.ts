@@ -1,6 +1,8 @@
-// Checks the Neon connection string before anything connects with it.
-// Used by both the Worker (src/db/client.ts) and the migration script
-// (scripts/migrate.ts), so it imports nothing.
+// Checks the owner's Neon connection string before a script connects with it.
+// Used by the scripts that run on your computer (scripts/migrate.ts,
+// seed-my-company.ts, connector-password.ts) and by the tests, so it imports
+// nothing. From step 6 the Worker doesn't use it: it connects through the
+// HYPERDRIVE binding, and Hyperdrive makes the encrypted connection to Neon.
 //
 // It fails closed, like requireStrongSecret() in src/auth/auth.ts: a missing
 // or unsafe connection string stops the call with a clear message, instead of
@@ -14,8 +16,8 @@ const SAFE_SSL_MODES = ["require", "verify-ca", "verify-full"];
 export function checkDatabaseUrl(value: string | undefined): string {
   if (!value || value.trim() === "") {
     throw new Error(
-      "DATABASE_URL is not set. For local runs, add it to .dev.vars (your step-05-dev branch); " +
-        "for the deployed Worker, set it with: npx wrangler secret put DATABASE_URL",
+      "DATABASE_URL is not set. Put the owner's connection string in .dev.vars (your step-06-dev branch), " +
+        "or in .dev.vars.production for the production branch (step-06).",
     );
   }
 

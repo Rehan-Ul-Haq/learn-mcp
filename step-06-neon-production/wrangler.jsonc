@@ -9,28 +9,43 @@
   "compatibility_date": "2026-12-01",
   // Public settings (not secrets: both URLs appear in the discovery metadata).
   // .dev.vars overrides them with localhost values for `wrangler dev`.
-  // Two secrets are set with `npx wrangler secret put <NAME>`, never here:
-  // - BETTER_AUTH_SECRET
-  // - DATABASE_URL: the Neon connection string for this step's step-05 branch
-  //   (locally, .dev.vars points it at the step-05-dev branch instead).
+  // One secret, set with `npx wrangler secret put BETTER_AUTH_SECRET`, never here.
+  // From step 6 there is no DATABASE_URL secret: the Worker reaches Neon only
+  // through the HYPERDRIVE binding below.
   "vars": {
     // This Worker's origin. Better Auth builds every URL it publishes from it.
     "BETTER_AUTH_URL": "https://learn-mcp-step-06.sr-rehan.workers.dev",
     // The MCP endpoint that access tokens are issued for (their audience).
     "MCP_RESOURCE_URL": "https://learn-mcp-step-06.sr-rehan.workers.dev/mcp"
   },
-  // No KV here any more: steps 2 to 4 kept notes in Workers KV, and step 5
-  // replaces them with sales data in Neon Postgres (src/db/). Step 4's KV
-  // namespace stays in your Cloudflare account, because step 4 still uses it.
-  //
+  // Neon, through Cloudflare Hyperdrive: a pool of connections to the step-06
+  // branch (production), kept open near the database. Hyperdrive connects as
+  // the connector role stockroom_app (db/migrations/0006_connector_role.sql),
+  // which can read the business tables and insert orders but can't change the
+  // schema and can't bypass row-level security. The owner role (neondb_owner)
+  // only runs migrations, from your computer.
+  // Created with:
+  //   npx wrangler hyperdrive create learn-mcp-step-06 --caching-disabled \
+  //     --connection-string="$(cat .dev.vars.hyperdrive)"
+  // Query caching is OFF on purpose: a cache keys on the SQL and its
+  // parameters, and never sees the company set with set_config, so it could
+  // hand one company another company's cached rows (book lesson 19.9).
+  // The code reads it as env.HYPERDRIVE.connectionString (src/db/client.ts).
+  // Locally, `wrangler dev` and the tests use your step-06-dev branch instead,
+  // from CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE in .dev.vars.
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "4e0614be35c04cafa148bae82c24299b"
+    }
+  ],
   // Better Auth's database: users, sessions, signing keys, OAuth clients and
-  // tokens, companies and members. Auth data only; business data goes to Neon
-  // from step 5.
-  // Created with: npx wrangler d1 create learn-mcp-step-05-auth
-  // Step 5 has its own auth database, not step 4's: Better Auth encrypts the
+  // tokens, companies and members. Auth data only; business data is in Neon.
+  // Created with: npx wrangler d1 create learn-mcp-step-06-auth
+  // Each step has its own auth database: Better Auth encrypts the
   // token-signing keys it stores here with BETTER_AUTH_SECRET, so a database
-  // can only be shared by Workers with the same secret. Its own database also
-  // means nothing done in step 5 can break step 4 while it is graded.
+  // can only be shared by Workers with the same secret, and nothing done in
+  // step 6 can then break step 5 while it is graded.
   // The code reads it as env.AUTH_DB.
   // The schema comes from migrations/ (generated from src/auth/options.ts) and
   // is applied with: npx wrangler d1 migrations apply AUTH_DB --local (or --remote).
@@ -40,8 +55,8 @@
   "d1_databases": [
     {
       "binding": "AUTH_DB",
-      "database_name": "learn-mcp-step-05-auth",
-      "database_id": "e0560364-3df7-424d-86ab-ff86e06fbca0",
+      "database_name": "learn-mcp-step-06-auth",
+      "database_id": "50376256-b889-49b5-ab41-33cf3c60f6db",
       "migrations_dir": "migrations"
     }
   ]

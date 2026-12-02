@@ -25,7 +25,7 @@ export interface ServerOptions {
 export function createServer({ identity }: ServerOptions): McpServer {
   const server = new McpServer({
     name: "learn-mcp-step-06",
-    version: "0.5.0",
+    version: "0.6.0",
   });
 
   // Tools: the model decides when to call them.

@@ -1,18 +1,22 @@
-// The normalized schema on your step-05-dev branch keeps its promises.
+// The normalized schema on your step-06-dev branch keeps its promises.
 // Needs the migrations applied there (npm run db:migrate). Every change these
 // tests make runs inside a transaction that is always rolled back, so they
 // never change your data.
+//
+// These check the schema itself (its keys and CHECK constraints), so they
+// connect as the owner: the connector role the Worker uses isn't allowed the
+// UPDATEs and DELETEs that prove the constraints hold.
 
 import type { Client } from "pg";
 import { describe, expect, it } from "vitest";
-import { withDb } from "../src/db/client";
+import { withOwnerDb } from "./helpers/db";
 
 const INDUS = "demo_indus_traders";
 const MARGALLA = "demo_margalla_supplies";
 
 // Runs `work` in a transaction and always rolls it back.
 function rolledBack<T>(work: (db: Client) => Promise<T>): Promise<T> {
-  return withDb(async (db) => {
+  return withOwnerDb(async (db) => {
     await db.query("BEGIN");
     try {
       return await work(db);
@@ -22,7 +26,7 @@ function rolledBack<T>(work: (db: Client) => Promise<T>): Promise<T> {
   });
 }
 
-// The Postgres error code a promise fails with (withDb keeps only the code).
+// The Postgres error code a promise fails with (pg puts it on the error).
 async function codeOf(promise: Promise<unknown>): Promise<string | undefined> {
   return promise.then(
     () => undefined,
@@ -32,7 +36,7 @@ async function codeOf(promise: Promise<unknown>): Promise<string | undefined> {
 
 describe("the normalized tables match the spreadsheet", () => {
   it("has the same orders and revenue for each demo company", async () => {
-    const rows = await withDb(async (db) => {
+    const rows = await withOwnerDb(async (db) => {
       const { rows } = await db.query<{ org_id: string; same: boolean }>(
         `SELECT f.org_id,
                 (f.orders, f.revenue) = (n.orders, n.revenue) AS same
@@ -54,7 +58,7 @@ describe("the normalized tables match the spreadsheet", () => {
   });
 
   it("keeps one city and one name per customer, decided by the cleaning rules", async () => {
-    const rows = await withDb(async (db) => {
+    const rows = await withOwnerDb(async (db) => {
       const { rows } = await db.query(
         "SELECT name, city FROM customers WHERE org_id = $1 AND email = ANY($2) ORDER BY email",
         [INDUS, ["bismillah.kiryana@mail.example", "orders@alnoor.example"]],
@@ -100,7 +104,7 @@ describe("the company is in every key", () => {
   });
 
   it("allows the same email in two companies, but not twice in one", async () => {
-    const shared = await withDb(async (db) => {
+    const shared = await withOwnerDb(async (db) => {
       const { rows } = await db.query<{ org_id: string }>(
         "SELECT org_id FROM customers WHERE email = 'mess.manager@cityhostel.example' AND org_id IN ($1, $2) ORDER BY org_id",
         [INDUS, MARGALLA],

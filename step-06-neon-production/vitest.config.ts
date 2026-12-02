@@ -3,13 +3,26 @@ import { parseEnv } from "node:util";
 import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
 import { defineConfig } from "vitest/config";
 
-// The Neon tests connect to a real database: your step-05-dev branch, from
-// DATABASE_URL in .dev.vars (or TEST_DATABASE_URL, if you set one, to test
-// against another branch). Read in Node here, because the test Worker can't
-// read files. Nothing else from .dev.vars is used by the tests.
+// The Neon tests connect to a real database: your step-06-dev branch, never
+// production. Read in Node here, because the test Worker can't read files.
+// From .dev.vars (or the environment, which wins, to test another branch):
+//   CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE  the connector
+//     (stockroom_app). The HYPERDRIVE binding points at it, so the code under
+//     test connects exactly as the deployed Worker does, minus the pool.
+//   DATABASE_URL  the owner. Passed only as TEST_OWNER_DATABASE_URL, for tests
+//     that check the schema itself or look at every company's rows. Nothing
+//     in src/ reads it.
 const devVarsPath = `${import.meta.dirname}/.dev.vars`;
 const devVars = existsSync(devVarsPath) ? parseEnv(readFileSync(devVarsPath, "utf8")) : {};
-const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL ?? devVars.DATABASE_URL ?? "";
+const HYPERDRIVE_VAR = "CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE";
+const TEST_CONNECTOR_URL = process.env[HYPERDRIVE_VAR] ?? devVars[HYPERDRIVE_VAR] ?? "";
+const TEST_OWNER_DATABASE_URL = process.env.DATABASE_URL ?? devVars.DATABASE_URL ?? "";
+
+// Wrangler reads the HYPERDRIVE binding's local database from this variable,
+// and refuses to start without one. A placeholder keeps the tests that don't
+// touch Neon running when .dev.vars has no connector string yet; the Neon
+// tests then fail with a clear message (test/helpers/db.ts).
+process.env[HYPERDRIVE_VAR] = TEST_CONNECTOR_URL || "postgresql://missing:missing@127.0.0.1:9/missing";
 
 // Runs the tests inside the Workers runtime (workerd), using the same
 // wrangler.jsonc as `wrangler dev` and `wrangler deploy`.
@@ -31,7 +44,7 @@ export default defineConfig(async () => {
             BETTER_AUTH_SECRET: "test-only-secret-at-least-32-characters-long",
             BETTER_AUTH_URL: "http://localhost:8787",
             MCP_RESOURCE_URL: "http://localhost:8787/mcp",
-            DATABASE_URL: TEST_DATABASE_URL,
+            TEST_OWNER_DATABASE_URL,
           },
         },
       }),

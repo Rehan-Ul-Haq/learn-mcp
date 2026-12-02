@@ -1,24 +1,38 @@
 // The Worker's only way to reach Neon. Tools call withDb(); nothing else opens
 // a connection.
 //
-// Why pg (node-postgres): it is a standard Postgres driver that runs on
-// Workers over Cloudflare's TCP sockets. Step 6 puts Cloudflare Hyperdrive in
-// front of Neon, and Hyperdrive is used with exactly this kind of driver, so
-// that change is one line (the connection string). It also supports real
-// transactions, which step 6's row-level security needs.
+// From step 6 the Worker reaches Neon through Cloudflare Hyperdrive (the
+// HYPERDRIVE binding in wrangler.jsonc), never with a connection string of
+// its own. Hyperdrive keeps a pool of connections to Neon open, near the
+// database, and hands this Worker a local address to connect to:
+//   - no TCP + TLS + password handshake to Neon on every tool call, so a call
+//     costs one round trip to Hyperdrive instead of several to Neon;
+//   - many Worker requests share a few Neon connections, so a busy hour can't
+//     run Neon out of connections;
+//   - Hyperdrive connects as the connector role (stockroom_app, migration
+//     0006), which can't change the schema and can't bypass row-level
+//     security. The owner's string never reaches the Worker in production.
+// Hyperdrive's query cache is turned off for this database (see NOTES.md).
+//
+// Locally, `wrangler dev` and the tests point the same binding straight at
+// your dev branch, from CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE
+// in .dev.vars, so the code is identical everywhere.
+//
+// Why pg (node-postgres): Hyperdrive is used with a standard Postgres driver,
+// and pg supports real transactions, which step 6's row-level security needs.
 
 import { env } from "cloudflare:workers";
 import { Client } from "pg";
-import { checkDatabaseUrl, describeDatabaseUrl } from "./url";
+import { describeDatabaseUrl } from "./url";
 
 // Long enough for Neon to wake a sleeping compute (a cold start takes a few
 // hundred milliseconds), short enough that a stuck call fails clearly instead
 // of hanging the user's conversation.
 const CONNECT_TIMEOUT_MS = 10_000;
-// Postgres itself cancels any one statement that runs longer than this. Set
-// with SET after connecting, because Neon's proxy ignores the timeout pg would
-// otherwise send while connecting (test/neon.test.ts checks it really applies).
-const SET_STATEMENT_TIMEOUT = "SET statement_timeout = '5s'";
+// The 5-second statement timeout is no longer SET here after connecting. It
+// is a default of the stockroom_app role (migration 0006): Hyperdrive pools
+// connections in transaction mode, so a session-wide SET would stay on a
+// shared connection and carry over into other requests.
 
 // What a tool sees when the database fails. Its message is safe to show the
 // model: no connection string, no SQL, no rows. The Postgres error code (for
@@ -35,13 +49,12 @@ export class DatabaseError extends Error {
 
 // Opens a connection, runs `work`, and always closes the connection again.
 //
-// One new connection for every call, never one shared across requests: a
-// Worker must not keep anything in memory between requests (book lesson
-// 17.4), and a connection left open belongs to one request's I/O. The cost is
-// a fresh encrypted connection each time; step 6's Hyperdrive removes it by
-// keeping a pool of connections warm near Neon.
+// One new client for every call, never one shared across requests: a Worker
+// must not keep anything in memory between requests (book lesson 17.4), and
+// Cloudflare's Hyperdrive guide says the same. That is now cheap, because the
+// "connection" is to Hyperdrive, which keeps the real ones to Neon warm.
 export async function withDb<T>(work: (db: Client) => Promise<T>): Promise<T> {
-  const connectionString = checkDatabaseUrl(env.DATABASE_URL);
+  const connectionString = env.HYPERDRIVE.connectionString;
   const db = new Client({ connectionString, connectionTimeoutMillis: CONNECT_TIMEOUT_MS });
 
   // Without a listener, an "error" event on the client is thrown as an
@@ -61,7 +74,6 @@ export async function withDb<T>(work: (db: Client) => Promise<T>): Promise<T> {
 
   try {
     await db.connect();
-    await db.query(SET_STATEMENT_TIMEOUT);
   } catch (error) {
     await close();
     // Log where we tried to connect and the error code only: pg's messages

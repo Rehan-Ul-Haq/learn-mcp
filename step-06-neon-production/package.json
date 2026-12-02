@@ -1,15 +1,19 @@
 {
   "name": "learn-mcp-step-06",
-  "version": "0.1.0",
+  "version": "0.6.0",
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "wrangler dev",
+    "dev": "wrangler dev --env-file .dev.vars",
     "deploy": "wrangler deploy",
     "typecheck": "wrangler types && tsc",
     "test": "vitest run",
     "db:status": "node --env-file-if-exists=.dev.vars scripts/migrate.ts status",
     "db:migrate": "node --env-file-if-exists=.dev.vars scripts/migrate.ts up",
+    "db:status:production": "node --env-file=.dev.vars.production scripts/migrate.ts status",
+    "db:migrate:production": "node --env-file=.dev.vars.production scripts/migrate.ts up",
+    "db:connector-password": "node --env-file-if-exists=.dev.vars scripts/connector-password.ts dev",
+    "db:connector-password:production": "node --env-file=.dev.vars.production scripts/connector-password.ts production",
     "db:seed": "node --env-file-if-exists=.dev.vars scripts/seed-my-company.ts"
   },
   "dependencies": {

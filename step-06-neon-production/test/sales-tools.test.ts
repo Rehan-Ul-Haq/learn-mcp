@@ -3,7 +3,7 @@
 //
 // The first block checks the fixed SQL itself, without a database. The rest
 // call the tools the way Claude or ChatGPT does (real OAuth sign-in, real MCP
-// client) against your step-05-dev branch, which needs migrations 0001 to
+// client) against your step-06-dev branch, which needs migrations 0001 to
 // 0005 applied (npm run db:migrate). Nothing here writes to Neon.
 //
 // Company isolation: the test auth database gets two companies whose IDs are

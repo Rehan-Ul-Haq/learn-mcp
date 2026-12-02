@@ -4,7 +4,7 @@
 //
 // A migration is a numbered SQL file in db/migrations/, such as
 // 0001_staging_flat_sales.sql. Each one changes the schema once, in order,
-// so every database (step-05-dev, step-05, a fresh test branch) ends up with
+// so every database (step-06-dev, step-06, a fresh test branch) ends up with
 // exactly the same tables (book lesson 19.6).
 
 import { createHash } from "node:crypto";
