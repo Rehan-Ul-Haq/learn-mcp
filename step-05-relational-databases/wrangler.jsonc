@@ -26,7 +26,11 @@
   // Better Auth's database: users, sessions, signing keys, OAuth clients and
   // tokens, companies and members. Auth data only; business data goes to Neon
   // from step 5.
-  // Created with: npx wrangler d1 create learn-mcp-step-04-auth --binding AUTH_DB
+  // Created with: npx wrangler d1 create learn-mcp-step-05-auth
+  // Step 5 has its own auth database, not step 4's: Better Auth encrypts the
+  // token-signing keys it stores here with BETTER_AUTH_SECRET, so a database
+  // can only be shared by Workers with the same secret. Its own database also
+  // means nothing done in step 5 can break step 4 while it is graded.
   // The code reads it as env.AUTH_DB.
   // The schema comes from migrations/ (generated from src/auth/options.ts) and
   // is applied with: npx wrangler d1 migrations apply AUTH_DB --local (or --remote).
@@ -36,8 +40,8 @@
   "d1_databases": [
     {
       "binding": "AUTH_DB",
-      "database_name": "learn-mcp-step-04-auth",
-      "database_id": "732fa61f-0a05-4647-9f37-3fa90d11351c",
+      "database_name": "learn-mcp-step-05-auth",
+      "database_id": "e0560364-3df7-424d-86ab-ff86e06fbca0",
       "migrations_dir": "migrations"
     }
   ]

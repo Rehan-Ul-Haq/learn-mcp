@@ -1,8 +1,8 @@
 // Admin-only tools refuse members, and Better Auth's own HTTP routes can't be
 // used to get around that. Every user here connects through the real OAuth
 // flow (test/helpers/oauth.ts), so these tests go through the same token
-// checks production uses. (Step 4's notes tests left with the notes; the
-// sales data's company-isolation tests arrive with the sales tools.)
+// checks production uses. (The sales data's company-isolation tests are in
+// test/sales-tools.test.ts.)
 
 import { describe, expect, it } from "vitest";
 import { ORGANIZATION_PATHS_DISABLED } from "../src/auth/options";

@@ -1,5 +1,8 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import type { Identity } from "./auth/identity";
+import { registerAnswerBusinessQuestion } from "./tools/answer-business-question";
+import { registerCompareDesigns } from "./tools/compare-designs";
+import { registerDescribeSchema } from "./tools/describe-schema";
 import { registerListCompanyMembers } from "./tools/list-company-members";
 import { registerWhoAmI } from "./tools/whoami";
 
@@ -17,8 +20,8 @@ export interface ServerOptions {
 // belongs in a store (D1, Neon, a Durable Object), never in memory.
 //
 // Step 5 replaces the KV notes from steps 2 to 4 with Stockroom's sales data
-// in Neon Postgres (src/db/). The sales tools arrive once the schema exists;
-// until then the server keeps the two identity tools.
+// in Neon Postgres (src/db/, src/sales/). The three sales tools are read-only
+// and run only fixed SQL, scoped to the caller's company.
 export function createServer({ identity }: ServerOptions): McpServer {
   const server = new McpServer({
     name: "learn-mcp-step-05",
@@ -28,6 +31,10 @@ export function createServer({ identity }: ServerOptions): McpServer {
   // Tools: the model decides when to call them.
   registerWhoAmI(server, identity);
   registerListCompanyMembers(server, identity); // admins only
+  // Sales data, for every member of the company.
+  registerDescribeSchema(server, identity);
+  registerAnswerBusinessQuestion(server, identity);
+  registerCompareDesigns(server, identity);
 
   return server;
 }

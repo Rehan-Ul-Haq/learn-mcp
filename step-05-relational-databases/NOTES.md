@@ -1,4 +1,4 @@
-**Live MCP URL:** _(added after the deploy in instruction 7)_
+**Live MCP URL:** https://learn-mcp-step-05.sr-rehan.workers.dev/mcp
 
 # Step 05 notes: from a messy spreadsheet to 3NF on Neon
 
@@ -10,6 +10,7 @@ Stockroom's customers kept their sales in a spreadsheet. This step loads that sp
 | [0002_first_normal_form.sql](db/migrations/0002_first_normal_form.sql) | 1NF: one value per cell → `staging.sales_1nf` |
 | [0003_second_normal_form.sql](db/migrations/0003_second_normal_form.sql) | 2NF: no partial dependencies → `staging.orders_2nf`, `products_2nf`, `order_lines_2nf` |
 | [0004_third_normal_form.sql](db/migrations/0004_third_normal_form.sql) | 3NF: no transitive dependencies → `customers`, `categories`, `products`, `orders`, `order_items` |
+| [0005_describe_tables.sql](db/migrations/0005_describe_tables.sql) | Table and column descriptions (`COMMENT ON`), which `describe_schema` reads from the catalog |
 
 Each migration ends with a check that nothing was lost: per company, the same orders and the same revenue as the spreadsheet. If the check fails, Postgres undoes the whole migration.
 
@@ -24,7 +25,7 @@ Two demo companies, from December 2025 to November 2026. Prices in rupees went u
 | `demo_indus_traders`: food and household distributor | 323 | 150 | 332 | Rs 2,202,180 |
 | `demo_margalla_supplies`: stationery, Islamabad | 40 | 18 | 40 | Rs 396,600 |
 
-`npm run db:seed -- <companyId>` copies Indus Traders into a real company. Mine is `deS3nwdh6AfYZrdVcXqXSUD86zG6RAcA`. This is a developer script, not a tool, so the model can't run it.
+`npm run db:seed -- <companyId>` copies Indus Traders into a real company. Mine is `ih4whc4UV1wyO9ctwENUUOAdk0NrXqL9` on the deployed server (step 5 has its own auth database, so my company there has its own ID). This is a developer script, not a tool, so the model can't run it.
 
 ## The starting point: three anomalies
 
@@ -161,6 +162,46 @@ erDiagram
 
 Every foreign key includes `org_id`. For example, `order_items (org_id, order_id) → orders (org_id, order_id)`.
 
+## The tools: fixed SQL, never SQL from the model
+
+The server has three read-only sales tools (`readOnlyHint: true`), for every member of the company. The model never writes SQL. It picks from a list, and its few choices reach Postgres as **query parameters**, which are values and never code.
+
+| Tool | The model chooses | What runs |
+| --- | --- | --- |
+| `describe_schema` | optionally one of the 6 tables | Catalog queries (`pg_attribute`, `pg_constraint`, the `COMMENT ON` text), plus row counts for the caller's company |
+| `answer_business_question` | one of 10 questions, optionally `from`/`to` dates and a `limit` | One fixed query per question, in [src/sales/questions.ts](src/sales/questions.ts) |
+| `compare_designs` | one of 5 comparisons | Two fixed queries, one on `staging.flat_sales` and one on the normalized tables, in [src/sales/comparisons.ts](src/sales/comparisons.ts); the code lines them up by key |
+
+**The ten questions:** `monthly_revenue`, `top_products`, `slow_products`, `top_customers`, `lapsed_customers`, `repeat_customers`, `revenue_by_category`, `revenue_by_city`, `average_order_value` and `price_changes`. `price_changes` only works because of the copy on purpose: it reads the price paid on each order line.
+
+**How each tool stays inside the caller's company:**
+- `$1` is always `identity.orgId`, from the verified token. No tool has an input that could name a company, and a test checks that.
+- Every question starts from one shared CTE, `sales`, which is filtered by `o.org_id = $1`. Every other table it joins is matched to the same company. A unit test reads each query and checks this.
+- The inputs are a `strictObject`, so an extra argument such as `sql` or `orgId` is refused with `Input validation error: Unrecognized key`, not silently dropped.
+- Tests sign in through the real OAuth flow, as members of two D1 companies whose IDs match the demo `org_id`s:
+  - Indus Traders sees 150 orders and Rs 2,202,180, and Margalla sees 18 orders and Rs 396,600.
+  - The only customer they share is City Hostel Mess, which buys from both.
+  - A brand-new company sees no data.
+
+**What `compare_designs` finds in Indus Traders' data:**
+
+| Comparison | Result | Anomaly |
+| --- | --- | --- |
+| `customer_names` | Al-Noor has two spellings | update anomaly |
+| `customer_cities` | Bismillah has two cities | update anomaly |
+| `product_categories` | Green Tea has two categories, and 6 cells hold lists of products | update anomaly, 1NF violation |
+| `units_by_product` | 13 products are undercounted, because units hidden inside text cells can't be summed | 1NF violation |
+| `monthly_revenue` | All 12 months agree: normalizing lost nothing | none (`line_total` is derived data) |
+
+**Types:** dates come back as `YYYY-MM-DD` text, made with `to_char` in SQL. pg would turn a `date` into a JavaScript `Date` at local midnight, which can shift the day. Counts are cast to `int` and amounts to `float8`, because pg returns `bigint` and `numeric` as strings.
+
+## Deploy
+
+- **Neon:** the five migrations ran on a fresh `step-05` branch (no tables before, every migration waiting); a second run applied nothing. The whole test suite (146 tests) also passed against that branch before deploying. Then `npm run db:seed` copied the demo sales into my company.
+- **Secrets:** `DATABASE_URL` (owner role, `step-05` branch, unpooled) and a new production `BETTER_AUTH_SECRET` were uploaded **with** the first deploy (`wrangler deploy --secrets-file`, from a temporary owner-only file deleted straight after), so the Worker never ran without them. Neither was printed or committed.
+- **Its own auth database.** Step 5 first reused step 4's D1, which broke sign-in: Better Auth encrypts its token-signing key in D1 with `BETTER_AUTH_SECRET`, and step 5's secret is different, so it couldn't use step 4's key. Step 5 now has its own D1, `learn-mcp-step-05-auth`, so a database and the secret that encrypts it always belong together, and nothing in step 5 can break step 4 while it is graded.
+- **Smoke test:** `/mcp` without a token answers 401 with the `WWW-Authenticate` pointer to the protected-resource metadata, and `/api/auth/jwks` serves the new signing key.
+
 ## How to run it
 
 ```bash
@@ -174,6 +215,5 @@ npm test                               # includes live checks against step-05-de
 
 - **No row-level security yet.** Only the queries' `WHERE org_id = $1` keeps companies apart, plus the composite foreign keys, which stop cross-company *references*. Step 6 adds row-level security and Hyperdrive.
 - **The Worker connects as the owner role.** That's the step 5 design from the README; step 6 splits it into an owner role for migrations and a smaller role for the Worker.
-- **A new connection for every tool call** (no pooling) until Hyperdrive in step 6.
+- **A new connection for every tool call** (no pooling) until Hyperdrive in step 6. `describe_schema` makes five round trips on that connection, so it takes a second or two.
 - **`channel_binding=require` is ignored on Workers.** `pg` can't do channel binding over Cloudflare's sockets, so the connection relies on full certificate checks (`verify-full`).
-- **The auth database (D1) is shared with step 4.**
