@@ -1,0 +1,48 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Each step deploys as its own Worker, so earlier steps stay live while they are graded.
+  "name": "learn-mcp-step-05",
+  // Wrangler bundles this file (and everything it imports) with esbuild.
+  "main": "src/index.ts",
+  // The day this step was created. Node.js compatibility is on by default from 2026-08-04,
+  // so no nodejs_compat flag is needed.
+  "compatibility_date": "2026-12-01",
+  // Public settings (not secrets: both URLs appear in the discovery metadata).
+  // .dev.vars overrides them with localhost values for `wrangler dev`.
+  // The secret BETTER_AUTH_SECRET is set with `npx wrangler secret put`.
+  "vars": {
+    // This Worker's origin. Better Auth builds every URL it publishes from it.
+    "BETTER_AUTH_URL": "https://learn-mcp-step-05.sr-rehan.workers.dev",
+    // The MCP endpoint that access tokens are issued for (their audience).
+    "MCP_RESOURCE_URL": "https://learn-mcp-step-05.sr-rehan.workers.dev/mcp"
+  },
+  // The notes live in Workers KV, which every copy of the Worker shares,
+  // never in the Worker's memory, which belongs to one copy.
+  // Its own namespace, so step 4's per-user keys (org:<orgId>:user:<userId>:...)
+  // never mix with step 3's unscoped notes while step 3 is still being graded.
+  // Created with: npx wrangler kv namespace create learn-mcp-step-04-notes
+  // The code reads it as env.NOTES, so the binding name must stay NOTES.
+  // `wrangler dev` and the tests use a local copy of KV, not this namespace.
+  "kv_namespaces": [
+    {
+      "binding": "NOTES",
+      "id": "7933db5e300f4c3b9bb34c152c3d4b7f"
+    }
+  ],
+  // Better Auth's database: users, sessions, signing keys, OAuth clients and
+  // tokens, companies and members. Auth data only; business data goes to Neon
+  // from step 5.
+  // Created with: npx wrangler d1 create learn-mcp-step-04-auth --binding AUTH_DB
+  // The code reads it as env.AUTH_DB.
+  // The schema comes from migrations/ (generated from src/auth/options.ts) and
+  // is applied with: npx wrangler d1 migrations apply AUTH_DB --local (or --remote).
+  // `wrangler dev` and the tests use a local copy of D1, not this database.
+  "d1_databases": [
+    {
+      "binding": "AUTH_DB",
+      "database_name": "learn-mcp-step-04-auth",
+      "database_id": "732fa61f-0a05-4647-9f37-3fa90d11351c",
+      "migrations_dir": "migrations"
+    }
+  ]
+}

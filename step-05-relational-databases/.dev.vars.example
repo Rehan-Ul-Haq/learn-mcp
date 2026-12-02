@@ -1,0 +1,20 @@
+# Copy this file to .dev.vars (git-ignored) for `wrangler dev`.
+# Values here override the production `vars` in wrangler.jsonc.
+
+# Signs sessions and encrypts the token-signing keys stored in D1.
+# Make one with: openssl rand -base64 32
+# In production, set it with: npx wrangler secret put BETTER_AUTH_SECRET
+BETTER_AUTH_SECRET=replace-with-a-random-32-byte-value
+
+# Your local Worker's origin and its MCP endpoint.
+BETTER_AUTH_URL=http://localhost:8787
+MCP_RESOURCE_URL=http://localhost:8787/mcp
+
+# Neon: the business database (sales data). Used by the Worker and by
+# `npm run db:migrate`. Locally it points at the step-05-dev branch, where you
+# experiment, never at step-05, the branch that gets graded.
+# In the Neon console: Connect > branch step-05-dev > role neondb_owner >
+# Connection pooling off (the unpooled, direct string).
+# In production (branch step-05), set it with: npx wrangler secret put DATABASE_URL
+# (Step 6 splits this into an owner role for migrations and a smaller role for the Worker.)
+DATABASE_URL=postgresql://neondb_owner:OWNER_PASSWORD@ep-xxxx-xxxx.REGION.aws.neon.tech/neondb?sslmode=require
