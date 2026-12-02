@@ -16,6 +16,35 @@ Each migration ends with a check that nothing was lost: per company, the same or
 
 The intermediate tables stay in the `staging` schema, so each step can still be inspected. The server uses only the five tables in `public` and the original `staging.flat_sales`, which `compare_designs` needs.
 
+## Submission checklist (my progress)
+
+- [ ] Fork synced with the bootcamp repo
+- [ ] All step 5 code committed **and pushed** (committed and reviewed; not pushed yet)
+- [x] No secrets committed: only `.dev.vars.example` is tracked, with a placeholder connection string; the production values exist only as Cloudflare secrets
+- [x] Deployed to my Cloudflare account, and `/mcp` answers 401 without a token
+- [x] The migrations run cleanly on a fresh Neon branch (`step-05`: no tables before, all five applied, a second run applies nothing; 146 tests pass against it)
+- [x] NOTES.md has the 1NF, 2NF and 3NF walkthrough and the ER diagram
+- [x] Works in Claude (2026-12-02)
+- [x] Works in ChatGPT (2026-12-02)
+- [ ] Screenshots `claude.png` and `chatgpt.png` show **the model explaining the schema** and answering a business question in both apps (saved, but so far they show only business answers)
+- [x] NOTES.md starts with the live `/mcp` URL
+- [ ] Tagged `step-05-done` and pushed
+- [ ] Form submitted, or my response updated
+
+## Testing in Claude and ChatGPT
+
+Live server: `https://learn-mcp-step-05.sr-rehan.workers.dev/mcp`, signed in as the admin of my company on step 5's own auth database, with the demo sales seeded into it.
+
+| # | Prompt | Expected tool | Claude | ChatGPT |
+| --- | --- | --- | --- | --- |
+| 1 | Explain how my sales database is designed (tables, keys, why `org_id` is in every key, why `order_items` keeps `unit_price`) | `describe_schema` | ☐ | ☐ |
+| 2 | Revenue each month over the last year, and the best month | `answer_business_question` → `monthly_revenue` | ✅ October 2026, Rs 460,000 (about 21% of the year), 12 months, Rs 2,202,180 in total ([claude.png](claude.png)) | ☐ |
+| 3 | Top 5 customers, and who stopped ordering | `top_customers`, `lapsed_customers` | ☐ | ☐ |
+| 4 | July to September 2026: best categories and slowest products | `revenue_by_category`, `slow_products` with `from`/`to` | ☐ | ✅ Cooking Oil 45.7% (Rs 246,250), Rs 539,130 and 520 units in total, 2 products with zero sales ([chatgpt.png](chatgpt.png)) |
+| 5 | Why the old spreadsheet gave Bismillah Kiryana Store two cities | `compare_designs` → `customer_cities` | ☐ | ☐ |
+
+Both apps' figures match the database exactly.
+
 ## The data
 
 Two demo companies, from December 2025 to November 2026. Prices in rupees went up on 1 July 2026.
