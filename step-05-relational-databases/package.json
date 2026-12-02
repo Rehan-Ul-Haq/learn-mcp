@@ -9,7 +9,8 @@
     "typecheck": "wrangler types && tsc",
     "test": "vitest run",
     "db:status": "node --env-file-if-exists=.dev.vars scripts/migrate.ts status",
-    "db:migrate": "node --env-file-if-exists=.dev.vars scripts/migrate.ts up"
+    "db:migrate": "node --env-file-if-exists=.dev.vars scripts/migrate.ts up",
+    "db:seed": "node --env-file-if-exists=.dev.vars scripts/seed-my-company.ts"
   },
   "dependencies": {
     "@better-auth/cimd": "1.7.29",
