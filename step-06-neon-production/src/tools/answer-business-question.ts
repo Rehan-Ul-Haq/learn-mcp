@@ -1,7 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { Identity } from "../auth/identity";
-import { withDb } from "../db/client";
+import { forTenant } from "../db/tenant";
 import { databaseErrorResult, NO_DATA, textTable } from "../sales/format";
 import { DEFAULT_LIMIT, MAX_LIMIT, MAX_ROWS, QUESTION_NAMES, QUESTIONS } from "../sales/questions";
 
@@ -66,7 +66,7 @@ export function registerAnswerBusinessQuestion(server: McpServer, identity: Iden
       // Read one row more than we return, to know whether there are more.
       const rowLimit = ranked ? limit : MAX_ROWS;
       try {
-        const rows = await withDb(async (db) => {
+        const rows = await forTenant(identity, async (db) => {
           const result = await db.query<Record<string, string | number | null>>(sql, [
             identity.orgId, // $1: the company, from the token
             from ?? null, //   $2

@@ -10,7 +10,7 @@
 import type { Client } from "@modelcontextprotocol/client";
 import { env } from "cloudflare:workers";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { withTransaction } from "../src/db/client";
+import { forTenant } from "../src/db/tenant";
 import { newOrderNo } from "../src/sales/create-order";
 import { requireConnector, withOwnerDb } from "./helpers/db";
 import { connectMemberOf, mcpClient } from "./helpers/oauth";
@@ -283,14 +283,14 @@ describe("create_order", { timeout: 30_000 }, () => {
     const orderNo = newOrderNo(today());
     // As the connector, the way the tool runs: insert the order row, then
     // fail before its lines are saved.
-    const outcome = await withTransaction(async (db) => {
+    const outcome = await forTenant({ orgId: COMPANY }, async (db) => {
       await db.query(
         `INSERT INTO orders (org_id, order_no, customer_id, order_date)
          SELECT $1::text, $2, customer_id, current_date FROM customers WHERE org_id = $1 AND email = 'buyer@testmart.example'`,
         [COMPANY, orderNo],
       );
       await db.query("SELECT 1 / 0"); // division_by_zero: the second statement fails
-    }).then(
+    }, { write: true }).then(
       () => "committed",
       (error: { code?: string }) => error.code,
     );

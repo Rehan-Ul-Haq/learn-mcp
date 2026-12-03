@@ -1,5 +1,7 @@
-// The Worker's only way to reach Neon. Tools call withDb(); nothing else opens
-// a connection.
+// The Worker's only way to reach Neon. Tools never call withDb() directly:
+// they call forTenant() (src/db/tenant.ts), which uses it to open a
+// connection and wraps the tool's queries in a transaction for one company.
+// test/query-check.test.ts fails if anything outside src/db/ calls withDb.
 //
 // From step 6 the Worker reaches Neon through Cloudflare Hyperdrive (the
 // HYPERDRIVE binding in wrangler.jsonc), never with a connection string of
@@ -92,32 +94,6 @@ export async function withDb<T>(work: (db: Client) => Promise<T>): Promise<T> {
     // Close even when the query failed, so no connection is left open on Neon.
     await close();
   }
-}
-
-// Runs `work` in one transaction: every statement in it is saved together
-// when it returns, or none of them is if anything throws (including a
-// failed statement, which Postgres reports as a thrown error). So an order is
-// never saved without its lines, or with only some of them.
-//
-// On a pooled connection the transaction also matters for another reason:
-// Hyperdrive lends a connection to one transaction at a time, so everything
-// inside it runs on the same Neon connection. Step 6's row-level security
-// (forTenant) builds on exactly this.
-export async function withTransaction<T>(work: (db: Client) => Promise<T>): Promise<T> {
-  return withDb(async (db) => {
-    await db.query("BEGIN");
-    try {
-      const result = await work(db);
-      await db.query("COMMIT");
-      return result;
-    } catch (error) {
-      // If the connection itself broke, ROLLBACK fails too; the original
-      // error is the one worth reporting, and Postgres discards the
-      // unfinished transaction when the connection closes anyway.
-      await db.query("ROLLBACK").catch(() => {});
-      throw error;
-    }
-  });
 }
 
 function codeOf(error: unknown): string | undefined {

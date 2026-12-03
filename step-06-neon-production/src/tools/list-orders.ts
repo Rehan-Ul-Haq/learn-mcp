@@ -1,7 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { Identity } from "../auth/identity";
-import { withDb } from "../db/client";
+import { forTenant } from "../db/tenant";
 import { databaseErrorResult, NO_DATA, textTable } from "../sales/format";
 import {
   containsPattern,
@@ -100,7 +100,7 @@ export function registerListOrders(server: McpServer, identity: Identity): void 
       }
 
       try {
-        const rows = await withDb(async (db) => {
+        const rows = await forTenant(identity, async (db) => {
           const result = await db.query<OrderRow>(LIST_ORDERS_SQL, [
             identity.orgId, //                                $1: the company, from the token
             from ?? null, //                                  $2

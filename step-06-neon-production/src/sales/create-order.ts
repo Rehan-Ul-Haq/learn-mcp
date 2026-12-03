@@ -79,7 +79,7 @@ SELECT $1::text, $2::bigint, line.product_id, line.quantity,
 RETURNING product_id, quantity, unit_price::float8 AS unit_price`;
 
 // Runs the steps on `db`, which must already be inside a transaction
-// (withTransaction). Returns the created order, or the problem with the
+// (forTenant with write: true). Returns the created order, or the problem with the
 // request. A problem is found before anything is written, so the
 // transaction has nothing to undo.
 export async function insertOrder(

@@ -1,7 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { Identity } from "../auth/identity";
-import { withDb } from "../db/client";
+import { forTenant } from "../db/tenant";
 import { ANOMALY_KINDS, COMPARISON_NAMES, COMPARISONS, diffRows, type Value } from "../sales/comparisons";
 import { databaseErrorResult, NO_DATA, textTable } from "../sales/format";
 
@@ -66,7 +66,7 @@ export function registerCompareDesigns(server: McpServer, identity: Identity): v
     async ({ comparison }) => {
       const c = COMPARISONS[comparison];
       try {
-        const [spreadsheet, normalized] = await withDb(async (db) => {
+        const [spreadsheet, normalized] = await forTenant(identity, async (db) => {
           type Row = { key: string; value: Value };
           // Both queries filter by the company from the token ($1).
           const flat = await db.query<Row>(c.flatSql, [identity.orgId]);

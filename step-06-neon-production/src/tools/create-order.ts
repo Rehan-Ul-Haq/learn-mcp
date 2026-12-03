@@ -1,7 +1,8 @@
 import type { CallToolResult, McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { Identity } from "../auth/identity";
-import { DatabaseError, withTransaction } from "../db/client";
+import { DatabaseError } from "../db/client";
+import { forTenant } from "../db/tenant";
 import {
   type CreatedOrder,
   insertOrder,
@@ -106,7 +107,9 @@ export function registerCreateOrder(server: McpServer, identity: Identity): void
       const input = { customer, orderDate, items };
       for (let attempt = 1; ; attempt++) {
         try {
-          const result = await withTransaction((db) => insertOrder(db, identity.orgId, newOrderNo(orderDate), input));
+          const result = await forTenant(identity, (db) => insertOrder(db, identity.orgId, newOrderNo(orderDate), input), {
+            write: true,
+          });
           if (!result.ok) return problem(describeProblem(result.problem));
           return created(result.order);
         } catch (error) {

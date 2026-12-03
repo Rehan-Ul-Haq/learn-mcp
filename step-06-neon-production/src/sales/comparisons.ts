@@ -109,7 +109,10 @@ SELECT p.name AS key, c.name AS value
       {
         kind: "first normal form violation",
         explanation:
-          "Keys that list several products (for example 'Sella Rice 5kg x2, Daal Masoor 1kg x2') are spreadsheet cells " +
+          // A made-up example on purpose: this text goes to every company, so
+          // it must not name one company's real products (the data matrix
+          // in test/data-matrix.test.ts caught the earlier example doing so).
+          "Keys that list several products (for example 'Product A x2, Product B x1') are spreadsheet cells " +
           "holding more than one value. The spreadsheet treats each such cell as a product of its own; migration 0002 split them.",
       },
     ],

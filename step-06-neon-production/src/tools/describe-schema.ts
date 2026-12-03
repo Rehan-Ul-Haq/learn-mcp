@@ -1,7 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { Identity } from "../auth/identity";
-import { withDb } from "../db/client";
+import { forTenant } from "../db/tenant";
 import { databaseErrorResult } from "../sales/format";
 import {
   COLUMNS_SQL,
@@ -78,7 +78,7 @@ export function registerDescribeSchema(server: McpServer, identity: Identity): v
     async ({ table }) => {
       const wanted: readonly SchemaTable[] = table ? [table] : SCHEMA_TABLES;
       try {
-        const tables = await withDb(async (db) => {
+        const tables = await forTenant(identity, async (db) => {
           // The table list is our own allow-list, passed as a parameter all
           // the same: no name is ever pasted into SQL text.
           const described = await db.query<{ table_name: string; description: string }>(TABLES_SQL, [wanted]);
