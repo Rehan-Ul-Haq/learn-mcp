@@ -14,7 +14,7 @@ export function registerWhoAmI(server: McpServer, identity: Identity): void {
       title: "Who am I signed in as?",
       description:
         "Show the Stockroom account this connection is signed in as: the user's name and email, " +
-        "the company they chose when they connected, and their role in it (admin or member). " +
+        "the company they chose when they connected (its name and ID), and their role in it (admin or member). " +
         "Use this when the user asks who they are signed in as, which company they are working in, " +
         "or what they are allowed to do.",
       inputSchema: z.object({}),
@@ -51,7 +51,11 @@ export function registerWhoAmI(server: McpServer, identity: Identity): void {
         content: [
           {
             type: "text",
-            text: `Signed in as ${result.name || result.email} (${result.email}), ${result.role} of ${result.companyName}.`,
+            // Some clients give the model only this text, not the structured
+            // result, so it includes the company ID too.
+            text:
+              `Signed in as ${result.name || result.email} (${result.email}), ${result.role} of ${result.companyName} ` +
+              `(companyId: ${result.companyId}).`,
           },
         ],
         structuredContent: result,

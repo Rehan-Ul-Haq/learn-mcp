@@ -14,7 +14,8 @@
     "db:migrate:production": "node --env-file=.dev.vars.production scripts/migrate.ts up",
     "db:connector-password": "node --env-file-if-exists=.dev.vars scripts/connector-password.ts dev",
     "db:connector-password:production": "node --env-file=.dev.vars.production scripts/connector-password.ts production",
-    "db:seed": "node --env-file-if-exists=.dev.vars scripts/seed-my-company.ts"
+    "db:seed": "node --env-file-if-exists=.dev.vars scripts/seed-my-company.ts",
+    "db:seed:production": "node --env-file=.dev.vars.production scripts/seed-my-company.ts"
   },
   "dependencies": {
     "@better-auth/cimd": "1.7.29",

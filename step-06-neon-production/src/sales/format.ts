@@ -27,4 +27,4 @@ export function databaseErrorResult(error: unknown): CallToolResult {
 }
 
 export const NO_DATA =
-  "Your company has no sales data yet. (A developer can load the demo data into it with `npm run db:seed`.)";
+  "Your company has no sales data yet. (A developer can load the demo data into it with `npm run db:seed`, or `db:seed:production` for the deployed server.)";

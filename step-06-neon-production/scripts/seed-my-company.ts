@@ -1,12 +1,13 @@
 // Copies the demo company's sales (Indus Traders) into YOUR company, so the
 // account you sign in with sees data when the tools ask Neon for it.
 //
-//   npm run db:seed -- <your company's ID>
+//   npm run db:seed -- <your company's ID>              (step-06-dev branch)
+//   npm run db:seed:production -- <your company's ID>   (step-06, the deployed server's branch)
 //
 // Your company's ID is its Better Auth organization ID: the `whoami` tool
 // shows it as companyId once you're connected. Like scripts/migrate.ts, this
-// runs on your computer and uses DATABASE_URL from .dev.vars (your
-// step-06-dev branch) unless DATABASE_URL is already set in the environment.
+// runs on your computer and connects as the owner, with DATABASE_URL from
+// .dev.vars or, for production, .dev.vars.production.
 //
 // It copies the normalized tables and the flat spreadsheet (compare_designs
 // needs both). Running it twice changes nothing: every insert skips rows the

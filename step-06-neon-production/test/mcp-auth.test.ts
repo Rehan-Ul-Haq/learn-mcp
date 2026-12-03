@@ -25,7 +25,10 @@ async function whoami(accessToken: string): Promise<WhoAmI> {
   const client = await mcpClient(accessToken);
   try {
     const result = await client.callTool({ name: "whoami", arguments: {} });
-    return result.structuredContent as WhoAmI;
+    const me = result.structuredContent as WhoAmI;
+    // Some clients give the model only the text, so the company ID must be there too.
+    expect(JSON.stringify(result.content)).toContain(me.companyId);
+    return me;
   } finally {
     await client.close();
   }

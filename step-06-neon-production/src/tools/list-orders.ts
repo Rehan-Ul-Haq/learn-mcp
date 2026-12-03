@@ -145,7 +145,7 @@ function summaryText(
 
   if (orders.length === 0) {
     if (cursor) return `No more orders${filtered}.`;
-    return parts.length > 0 ? `No orders match${filtered}. Try wider filters.` : NO_DATA;
+    return parts.length > 0 ? `No orders match${filtered}. Try wider filters, or none: if that finds nothing either, the company has no sales data yet.` : NO_DATA;
   }
   const pageTotal = orders.reduce((sum, o) => sum + o.total, 0);
   return (
