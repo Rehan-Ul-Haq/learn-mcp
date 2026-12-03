@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import type { Identity } from "../auth/identity";
+import type { TenantContext } from "../tenant/context";
 import { forTenant } from "../db/tenant";
 import { databaseErrorResult, NO_DATA, textTable } from "../sales/format";
 import { DEFAULT_LIMIT, MAX_LIMIT, MAX_ROWS, type QuestionName, QUESTIONS } from "../sales/questions";
@@ -32,7 +32,7 @@ const totalsShape = z.object({
   largest_order: z.number().nullable(),
 });
 
-export function registerGetSalesSummary(server: McpServer, identity: Identity): void {
+export function registerGetSalesSummary(server: McpServer, ctx: TenantContext): void {
   server.registerTool(
     "get_sales_summary",
     {
@@ -79,9 +79,9 @@ export function registerGetSalesSummary(server: McpServer, identity: Identity): 
       const { question, ranked } = GROUPINGS[group_by];
       const rowLimit = ranked ? limit : MAX_ROWS;
       // Every question takes the same four parameters, in the same order.
-      const params = (rows: number) => [identity.orgId, from ?? null, to ?? null, rows];
+      const params = (rows: number) => [ctx.orgId, from ?? null, to ?? null, rows];
       try {
-        const { totals, rows } = await forTenant(identity, async (db) => {
+        const { totals, rows } = await forTenant(ctx, async (db) => {
           const overall = await db.query<z.infer<typeof totalsShape>>(QUESTIONS.average_order_value.sql, params(1));
           // One row more than we return, to know whether there are more.
           const grouped = await db.query<Row>(QUESTIONS[question].sql, params(rowLimit + 1));

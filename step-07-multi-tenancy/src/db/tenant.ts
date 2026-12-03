@@ -1,6 +1,6 @@
 // forTenant: the ONE way a tool reaches the sales data (book lesson 19.9).
 //
-//   const rows = await forTenant(identity, async (db) => { ...queries... });
+//   const rows = await forTenant(ctx, async (db) => { ...queries... });
 //
 // It opens a transaction, tells Postgres which company this transaction acts
 // for, runs the tool's queries, and commits:
@@ -14,8 +14,8 @@
 // company's rows, whatever the queries say.
 //
 // Three details carry the whole guarantee:
-//   - The company comes only from the verified token (identity.orgId, built
-//     by src/auth/identity.ts). No tool argument, header or model text can
+//   - The company comes only from the verified token (ctx.orgId, built
+//     by src/tenant/context.ts). No tool argument, header or model text can
 //     set it.
 //   - It travels as a parameter ($1), never pasted into the SQL text, so no
 //     company ID can change what the statement does.
@@ -27,16 +27,9 @@
 //     sees no company and no rows: it fails closed.
 
 import type { Client } from "pg";
+import type { TenantContext } from "../tenant/context";
+import { TENANT_ID } from "../tenant/names";
 import { withDb } from "./client";
-
-// The same rule as the tenant_id domain in the database (0004). Checked here
-// too, so a malformed company ID never reaches a query at all.
-const COMPANY_ID = /^[A-Za-z0-9_-]{1,64}$/;
-
-export interface TenantContext {
-  // The company, from the verified token. Identity has exactly this field.
-  orgId: string;
-}
 
 export interface TenantOptions {
   // Only create_order writes. Every other tool runs READ ONLY, so even a
@@ -45,11 +38,12 @@ export interface TenantOptions {
 }
 
 export async function forTenant<T>(
-  ctx: TenantContext,
+  ctx: Pick<TenantContext, "orgId">,
   work: (db: Client) => Promise<T>,
   { write = false }: TenantOptions = {},
 ): Promise<T> {
-  if (!COMPANY_ID.test(ctx.orgId)) {
+  // Checked here too, so a malformed company ID never reaches a query at all.
+  if (!TENANT_ID.test(ctx.orgId)) {
     // Not a value to log or show: it came from a token that passed every
     // check, so this would be a bug in our own code.
     throw new Error("forTenant: the company ID is malformed");

@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import type { Identity } from "../auth/identity";
+import type { TenantContext } from "../tenant/context";
 import { forTenant } from "../db/tenant";
 import { databaseErrorResult, NO_DATA, textTable } from "../sales/format";
 import { DEFAULT_LIMIT, MAX_LIMIT, MAX_ROWS, QUESTION_NAMES, QUESTIONS } from "../sales/questions";
@@ -16,7 +16,7 @@ const questionList = QUESTION_NAMES.map((name) => `${name}: ${QUESTIONS[name].as
 
 const isoDate = z.iso.date(); // YYYY-MM-DD, a real calendar day
 
-export function registerAnswerBusinessQuestion(server: McpServer, identity: Identity): void {
+export function registerAnswerBusinessQuestion(server: McpServer, ctx: TenantContext): void {
   server.registerTool(
     "answer_business_question",
     {
@@ -66,9 +66,9 @@ export function registerAnswerBusinessQuestion(server: McpServer, identity: Iden
       // Read one row more than we return, to know whether there are more.
       const rowLimit = ranked ? limit : MAX_ROWS;
       try {
-        const rows = await forTenant(identity, async (db) => {
+        const rows = await forTenant(ctx, async (db) => {
           const result = await db.query<Record<string, string | number | null>>(sql, [
-            identity.orgId, // $1: the company, from the token
+            ctx.orgId, // $1: the company, from the token
             from ?? null, //   $2
             to ?? null, //     $3
             rowLimit + 1, //   $4

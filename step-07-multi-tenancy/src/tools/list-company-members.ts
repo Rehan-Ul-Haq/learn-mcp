@@ -1,20 +1,20 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { env } from "cloudflare:workers";
 import { z } from "zod";
-import { type Identity, ROLES } from "../auth/identity";
+import { ROLES, type TenantContext } from "../tenant/context";
 
 // The first admin-only tool. Everyone sees it in tools/list, but only an admin
 // of the company the user connected with gets an answer. A member gets a clear
 // "403" error instead, so the model can explain why rather than retry.
 //
-// The company comes from the verified identity, never from an argument, so an
+// The company comes from the tenant context, never from an argument, so an
 // admin can only ever list their own company. The role is the one looked up
-// in the database for this request (src/auth/identity.ts), so demoting an
+// in the database for this request (src/tenant/context.ts), so demoting an
 // admin takes effect on their very next call.
 
 const MAX_PAGE = 100;
 
-export function registerListCompanyMembers(server: McpServer, identity: Identity): void {
+export function registerListCompanyMembers(server: McpServer, ctx: TenantContext): void {
   server.registerTool(
     "list_company_members",
     {
@@ -25,7 +25,7 @@ export function registerListCompanyMembers(server: McpServer, identity: Identity
         "returns a 'Forbidden (403)' error, which you should explain to the user rather than retry. " +
         "Use this when an admin asks who is in their company, who the admins are, or whether someone has access. " +
         "Returns at most `limit` people, oldest member first; if `nextCursor` is not null, pass it as `cursor` for the next page.",
-      inputSchema: z.object({
+      inputSchema: z.strictObject({
         limit: z
           .number()
           .int()
@@ -56,14 +56,14 @@ export function registerListCompanyMembers(server: McpServer, identity: Identity
     },
     async ({ limit, cursor }) => {
       // The check comes first, before any data is read.
-      if (identity.role !== "admin") {
+      if (ctx.role !== "admin") {
         return {
           isError: true,
           content: [
             {
               type: "text",
               text:
-                `Forbidden (403): only company admins can list company members, and your role in this company is "${identity.role}". ` +
+                `Forbidden (403): only company admins can list company members, and your role in this company is "${ctx.role}". ` +
                 "Ask one of your company's admins if you need this list.",
             },
           ],
@@ -80,7 +80,7 @@ export function registerListCompanyMembers(server: McpServer, identity: Identity
           ORDER BY m.createdAt, m.id
           LIMIT ? OFFSET ?`,
       )
-        .bind(identity.orgId, limit + 1, offset)
+        .bind(ctx.orgId, limit + 1, offset)
         .all<{ name: string; email: string; role: string; createdAt: string }>();
 
       const page = results.slice(0, limit);

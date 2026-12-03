@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import type { Identity } from "../auth/identity";
+import type { TenantContext } from "../tenant/context";
 import { forTenant } from "../db/tenant";
 import { ANOMALY_KINDS, COMPARISON_NAMES, COMPARISONS, diffRows, type Value } from "../sales/comparisons";
 import { databaseErrorResult, NO_DATA, textTable } from "../sales/format";
@@ -19,7 +19,7 @@ const comparisonList = COMPARISON_NAMES.map((name) => `${name}: ${COMPARISONS[na
 
 const valueSchema = z.union([z.string(), z.number(), z.null()]);
 
-export function registerCompareDesigns(server: McpServer, identity: Identity): void {
+export function registerCompareDesigns(server: McpServer, ctx: TenantContext): void {
   server.registerTool(
     "compare_designs",
     {
@@ -66,11 +66,11 @@ export function registerCompareDesigns(server: McpServer, identity: Identity): v
     async ({ comparison }) => {
       const c = COMPARISONS[comparison];
       try {
-        const [spreadsheet, normalized] = await forTenant(identity, async (db) => {
+        const [spreadsheet, normalized] = await forTenant(ctx, async (db) => {
           type Row = { key: string; value: Value };
           // Both queries filter by the company from the token ($1).
-          const flat = await db.query<Row>(c.flatSql, [identity.orgId]);
-          const norm = await db.query<Row>(c.normalizedSql, [identity.orgId]);
+          const flat = await db.query<Row>(c.flatSql, [ctx.orgId]);
+          const norm = await db.query<Row>(c.normalizedSql, [ctx.orgId]);
           return [flat.rows, norm.rows];
         });
 

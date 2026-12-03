@@ -1,13 +1,13 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { env } from "cloudflare:workers";
 import { z } from "zod";
-import type { Identity } from "../auth/identity";
+import type { TenantContext } from "../tenant/context";
 
 // Shows who the server thinks is calling. Useful right after connecting, to
 // check you signed in as the right person in the right company, and the
-// simplest example of a tool using the verified identity: it takes no
+// simplest example of a tool using the tenant context: it takes no
 // arguments, because who you are never comes from the model.
-export function registerWhoAmI(server: McpServer, identity: Identity): void {
+export function registerWhoAmI(server: McpServer, ctx: TenantContext): void {
   server.registerTool(
     "whoami",
     {
@@ -17,7 +17,7 @@ export function registerWhoAmI(server: McpServer, identity: Identity): void {
         "the company they chose when they connected (its name and ID), and their role in it (admin or member). " +
         "Use this when the user asks who they are signed in as, which company they are working in, " +
         "or what they are allowed to do.",
-      inputSchema: z.object({}),
+      inputSchema: z.strictObject({}),
       outputSchema: z.object({
         userId: z.string(),
         name: z.string(),
@@ -29,23 +29,23 @@ export function registerWhoAmI(server: McpServer, identity: Identity): void {
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     async () => {
-      // IDs come from the verified identity; the names are looked up for
+      // IDs come from the tenant context; the names are looked up for
       // display only.
       const row = await env.AUTH_DB.prepare(
         `SELECT u.name, u.email, o.name AS companyName
            FROM user u, organization o
           WHERE u.id = ? AND o.id = ?`,
       )
-        .bind(identity.userId, identity.orgId)
+        .bind(ctx.userId, ctx.orgId)
         .first<{ name: string; email: string; companyName: string }>();
 
       const result = {
-        userId: identity.userId,
+        userId: ctx.userId,
         name: row?.name ?? "",
         email: row?.email ?? "",
-        companyId: identity.orgId,
+        companyId: ctx.orgId,
         companyName: row?.companyName ?? "",
-        role: identity.role,
+        role: ctx.role,
       };
       return {
         content: [

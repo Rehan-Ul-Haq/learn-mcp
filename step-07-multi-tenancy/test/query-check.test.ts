@@ -121,7 +121,7 @@ describe("rule 2: only src/db/ connects, and tools go through forTenant", () => 
   it("wraps every tool's queries in forTenant", () => {
     const tools = files.filter((f) => f.path.startsWith("src/tools/"));
     const queriesWithout = tools.filter(
-      (f) => /\bdb\.query\b|insertOrder\(|QUESTIONS\[|COMPARISONS\[|_SQL\b/.test(f.text) && !/\bforTenant\(identity\b/.test(f.text),
+      (f) => /\bdb\.query\b|insertOrder\(|QUESTIONS\[|COMPARISONS\[|_SQL\b/.test(f.text) && !/\bforTenant\(ctx\b/.test(f.text),
     );
     expect(queriesWithout.map((f) => f.path)).toEqual([]);
   });

@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import type { Identity } from "../auth/identity";
+import type { TenantContext } from "../tenant/context";
 import { forTenant } from "../db/tenant";
 import { databaseErrorResult, NO_DATA, textTable } from "../sales/format";
 import {
@@ -35,7 +35,7 @@ const orderRow = z.object({
 });
 type OrderRow = z.infer<typeof orderRow>;
 
-export function registerListOrders(server: McpServer, identity: Identity): void {
+export function registerListOrders(server: McpServer, ctx: TenantContext): void {
   server.registerTool(
     "list_orders",
     {
@@ -100,9 +100,9 @@ export function registerListOrders(server: McpServer, identity: Identity): void 
       }
 
       try {
-        const rows = await forTenant(identity, async (db) => {
+        const rows = await forTenant(ctx, async (db) => {
           const result = await db.query<OrderRow>(LIST_ORDERS_SQL, [
-            identity.orgId, //                                $1: the company, from the token
+            ctx.orgId, //                                $1: the company, from the token
             from ?? null, //                                  $2
             to ?? null, //                                    $3
             customer ? containsPattern(customer) : null, //   $4

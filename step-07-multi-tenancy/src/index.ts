@@ -2,11 +2,12 @@
 import "./zod-first";
 import { requireMcpAuth } from "@better-auth/mcp";
 import { createMcpHandler } from "agents/mcp/server";
+import { isAccessTokenType } from "./auth/access-token";
 import { getAuth } from "./auth/auth";
-import { identityFrom, isAccessTokenType, resolveIdentity, toAuthInfo } from "./auth/identity";
 import { consentPage, selectCompanyPage, signedInPage, signInPage } from "./auth/pages";
 import { ssoSetupAction, ssoSetupPage } from "./auth/sso-setup";
 import { createServer } from "./server";
+import { resolveTenant, tenantFrom, toAuthInfo } from "./tenant/context";
 
 // Created once, when the Worker starts. The handler holds no request data:
 // it calls createServer() for every request, so each request gets its own
@@ -17,7 +18,7 @@ const handler = createMcpHandler(
     createServer({
       // Who is calling: checked by mcpWithAuth() below before this runs, and
       // passed in by the MCP SDK as authInfo.
-      identity: identityFrom(request.authInfo),
+      ctx: tenantFrom(request.authInfo),
     }),
   { route: "/mcp" },
 );
@@ -78,7 +79,7 @@ export default {
 } satisfies ExportedHandler<Env>;
 
 // Checks the bearer token, works out who is calling, then hands the request to
-// the MCP handler with that identity attached.
+// the MCP handler with that tenant context attached.
 //
 // requireMcpAuth (from Better Auth) checks the token's signature against our
 // own signing keys (read in-process, no HTTP call), its issuer, its expiry,
@@ -94,10 +95,10 @@ async function mcpWithAuth(request: Request, env: Env): Promise<Response> {
       const token = verifiedRequest.headers.get("authorization")?.split(" ")[1] ?? "";
       // Signed by us, but not an access token (RFC 9068): 401.
       if (!isAccessTokenType(token)) return invalidToken(env, "The token is not an access token.");
-      const result = await resolveIdentity(env.AUTH_DB, claims);
+      const result = await resolveTenant(env.AUTH_DB, claims);
       // Valid token, but no right to act in that company (any more): 403.
       if (!result.ok) return forbidden(result.reason);
-      return handler.fetch(verifiedRequest, { authInfo: toAuthInfo(result.identity, token, claims) });
+      return handler.fetch(verifiedRequest, { authInfo: toAuthInfo(result.ctx, token, claims) });
     },
     { resource: env.MCP_RESOURCE_URL },
   );
