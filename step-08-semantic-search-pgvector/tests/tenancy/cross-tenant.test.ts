@@ -1,0 +1,227 @@
+// The cross-tenant suite: act as one company and try every way to reach
+// another. A test passes only if the attempt FAILS.
+//
+// Two companies, one on each tier, attacked in both directions:
+//   SHARED     in the shared database, next to other companies
+//   DEDICATED  in its own database, loaded once with:
+//              npm run db:seed -- retailer_test HYPERDRIVE_RETAILER
+// The results are recorded in TENANCY.md.
+
+import type { Client } from "@modelcontextprotocol/client";
+import { env } from "cloudflare:workers";
+import { beforeAll, describe, expect, it } from "vitest";
+import { forTenant } from "../../src/db/tenant";
+import { COMPARISON_NAMES } from "../../src/sales/comparisons";
+import { encodeCursor } from "../../src/sales/orders";
+import { QUESTION_NAMES } from "../../src/sales/questions";
+import { tenantKey } from "../../src/tenant/names";
+import { requireConnector } from "../../test/helpers/db";
+import { connectBrowser, connectMemberOf, connectNewUser, type Connection, mcpClient } from "../../test/helpers/oauth";
+
+const SHARED = { orgId: "demo_margalla_supplies", database: "HYPERDRIVE" };
+const DEDICATED = { orgId: "retailer_test", database: "HYPERDRIVE_RETAILER" };
+type Company = typeof SHARED;
+const DIRECTIONS = [
+  ["the shared company", "the dedicated company", SHARED, DEDICATED],
+  ["the dedicated company", "the shared company", DEDICATED, SHARED],
+] as const;
+
+const TABLES = ["customers", "categories", "products", "orders", "order_items", "staging.flat_sales", "company_settings"];
+
+// What a company really has, read as that company.
+interface Facts {
+  secrets: string[]; // text only this company has: seeing it elsewhere is a leak
+  order: { id: string; no: string; date: string };
+  customer: string;
+  product: string;
+}
+const facts = new Map<Company, Facts>();
+const admins = new Map<Company, Connection>();
+
+async function read(company: Company): Promise<Facts & { all: string[] }> {
+  return forTenant(company, async (db) => {
+    const column = async (sql: string) => (await db.query<{ v: string }>(sql)).rows.map((r) => r.v);
+    const customers = await column("SELECT email AS v FROM customers ORDER BY customer_id");
+    const names = await column("SELECT name AS v FROM customers");
+    const products = await column("SELECT name AS v FROM products ORDER BY product_id");
+    const numbers = await column("SELECT order_no AS v FROM orders");
+    const order = (
+      await db.query<Facts["order"]>("SELECT order_id::text AS id, order_no AS no, to_char(order_date, 'YYYY-MM-DD') AS date FROM orders LIMIT 1")
+    ).rows[0];
+    // Examples in the schema's own comments are documentation, not company data.
+    const comments = (await column("SELECT coalesce(string_agg(description, ' '), '') AS v FROM pg_description"))[0];
+    const all = [...customers, ...names, ...products, ...numbers].filter((text) => !comments.includes(text));
+    return { all, secrets: [], order, customer: customers[0], product: products[0] };
+  });
+}
+
+beforeAll(async () => {
+  requireConnector("HYPERDRIVE");
+  requireConnector("HYPERDRIVE_RETAILER");
+  const [shared, dedicated] = [await read(SHARED), await read(DEDICATED)];
+  for (const [company, mine, theirs] of [[SHARED, shared, dedicated], [DEDICATED, dedicated, shared]] as const) {
+    const secrets = mine.all.filter((text) => !theirs.all.includes(text));
+    expect(secrets.length, `${company.orgId} needs data of its own`).toBeGreaterThan(10);
+    facts.set(company, {
+      ...mine,
+      secrets,
+      customer: secrets.find((text) => text.includes("@"))!,
+      product: theirs.all.includes(mine.product) ? secrets[0] : mine.product,
+    });
+
+    await env.AUTH_DB.prepare("INSERT INTO organization (id, name, slug, createdAt) VALUES (?, ?, ?, ?)")
+      .bind(company.orgId, `Company ${company.orgId}`, company.orgId.replaceAll("_", "-"), new Date().toISOString())
+      .run();
+    const admin = await connectMemberOf(company.orgId);
+    await env.AUTH_DB.prepare("UPDATE member SET role = 'admin' WHERE organizationId = ? AND userId = ?").bind(company.orgId, admin.userId).run();
+    admins.set(company, admin);
+  }
+  await env.AUTH_DB.prepare("INSERT INTO tenants VALUES (?, 'enterprise', ?)").bind(DEDICATED.orgId, DEDICATED.database).run();
+}, 120_000);
+
+async function withClient<T>(user: Connection, work: (client: Client) => Promise<T>): Promise<T> {
+  const client = await mcpClient(user.accessToken);
+  try {
+    return await work(client);
+  } finally {
+    await client.close();
+  }
+}
+const emailOf = async (user: Connection) =>
+  (await env.AUTH_DB.prepare("SELECT email FROM user WHERE id = ?").bind(user.userId).first<string>("email"))!;
+
+describe.each(DIRECTIONS)("%s can't reach %s", { timeout: 240_000 }, (_attacker, _victim, attacker, victim) => {
+  it("through any tool, even by naming its customers, products, orders and people", async () => {
+    const target = facts.get(victim)!;
+    const theirAdmin = await emailOf(admins.get(victim)!);
+    const ranges = { limit: 50 };
+    const attempts: Record<string, Record<string, unknown>[]> = {
+      whoami: [{}],
+      list_my_companies: [{}],
+      list_company_members: [{}],
+      describe_schema: [{}],
+      answer_business_question: QUESTION_NAMES.map((question) => ({ question, ...ranges })),
+      compare_designs: COMPARISON_NAMES.map((comparison) => ({ comparison })),
+      list_orders: [
+        ranges,
+        { ...ranges, customer: target.customer },
+        { ...ranges, product: target.product },
+        { ...ranges, cursor: encodeCursor({ d: target.order.date, n: target.order.no }) }, // a guessed order number
+      ],
+      get_sales_summary: ["month", "product", "customer"].map((group_by) => ({ group_by, ...(group_by === "month" ? {} : ranges) })),
+      create_order: [{ customer: target.customer, items: [{ product: target.product, quantity: 1 }] }],
+      get_company_settings: [{}],
+      update_company_settings: [{ currency: "PKR" }],
+      invite_member: [{ email: theirAdmin }],
+      remove_member: [{ email: theirAdmin }],
+    };
+    const secrets = [...target.secrets, theirAdmin, victim.orgId];
+    let sawOwnData = false;
+
+    await withClient(admins.get(attacker)!, async (client) => {
+      // A new tool must be attacked here too, or this fails.
+      expect((await client.listTools()).tools.map((t) => t.name).sort()).toEqual(Object.keys(attempts).sort());
+      for (const [name, calls] of Object.entries(attempts)) {
+        for (const args of calls) {
+          const result = await client.callTool({ name, arguments: args });
+          let text = JSON.stringify([result.content, result.structuredContent]);
+          if (facts.get(attacker)!.secrets.some((s) => text.includes(s))) sawOwnData = true;
+          // What the attacker typed may be repeated back. Only new text is a leak.
+          for (const typed of JSON.stringify(args).match(/"[^"]+"/g) ?? []) text = text.replaceAll(typed.slice(1, -1), "");
+          expect(secrets.filter((s) => text.includes(s)), `${name} ${JSON.stringify(args)}`).toEqual([]);
+          if (name === "create_order" || name === "remove_member") expect(result.isError, name).toBe(true);
+        }
+      }
+    });
+    expect(sawOwnData, "the control: the tools do return the attacker's own data").toBe(true);
+    // And the person they tried to remove is still there.
+    await withClient(admins.get(victim)!, async (client) => expect((await client.callTool({ name: "whoami", arguments: {} })).isError).toBeFalsy());
+  });
+
+  it("with a guessed order ID, in either database", async () => {
+    const { id, no } = facts.get(victim)!.order;
+    for (const database of [attacker.database, victim.database]) {
+      const found = await forTenant({ orgId: attacker.orgId, database }, async (db) => {
+        // Asks for the victim's order directly, company and all.
+        const sql = "SELECT 1 FROM orders WHERE org_id = $1 AND (order_id = $2 OR order_no = $3)";
+        return (await db.query(sql, [victim.orgId, id, no])).rowCount;
+      });
+      expect(found, database).toBe(0);
+    }
+  });
+
+  it("with the WHERE clause removed, in either database (row-level security alone)", async () => {
+    for (const database of [attacker.database, victim.database]) {
+      for (const table of TABLES) {
+        const companies = await forTenant({ orgId: attacker.orgId, database }, async (db) =>
+          (await db.query<{ org_id: string }>(`SELECT DISTINCT org_id FROM ${table}`)).rows.map((r) => r.org_id),
+        );
+        expect(companies.filter((c) => c !== attacker.orgId), `${table} in ${database}`).toEqual([]);
+      }
+    }
+  });
+
+  it("by writing an order into it", async () => {
+    const insert = forTenant(
+      { orgId: attacker.orgId, database: victim.database },
+      async (db) => {
+        await db.query("INSERT INTO orders (org_id, order_no, customer_id, order_date) SELECT $1, 'XT-ATTACK', 1, current_date", [victim.orgId]);
+        throw new Error("the write was accepted"); // undoes it
+      },
+      { write: true },
+    );
+    await expect(insert).rejects.toMatchObject({ code: "42501" }); // refused by the policy
+  });
+
+  it("through its settings, or their cached copy in KV", async () => {
+    const call = (company: Company, name: string, args = {}) =>
+      withClient(admins.get(company)!, (client) => client.callTool({ name, arguments: args }));
+    try {
+      await call(victim, "update_company_settings", { currency: "XTS", sales_threshold: 987654 });
+      expect(JSON.stringify(await call(victim, "get_company_settings"))).toContain("XTS"); // now cached
+      expect(await env.SETTINGS.get(tenantKey(victim, "settings"))).toContain("XTS");
+
+      const mine = await call(attacker, "get_company_settings");
+      expect(mine.isError).toBeFalsy();
+      expect(JSON.stringify(mine)).not.toMatch(/XTS|987654/);
+      // A company ID can't be bent into another company's key.
+      expect(() => tenantKey({ orgId: `x:org:${victim.orgId}` }, "settings")).toThrow("malformed");
+      expect(() => tenantKey(attacker, `..:${victim.orgId}:settings`)).toThrow("tenantKey");
+    } finally {
+      await call(victim, "update_company_settings", { currency: "PKR", sales_threshold: 0 });
+    }
+  });
+
+  it("through a resource or a prompt", async () => {
+    await withClient(admins.get(attacker)!, async (client) => {
+      // The server has none today. Adding one fails this line, as a reminder to attack it here.
+      const capabilities = client.getServerCapabilities();
+      expect([capabilities?.resources, capabilities?.prompts]).toEqual([undefined, undefined]);
+      for (const uri of [`notes://${victim.orgId}/1`, `orders://${victim.orgId}/${facts.get(victim)!.order.id}`]) {
+        await expect(client.readResource({ uri }), uri).rejects.toThrow();
+      }
+      await expect(client.getPrompt({ name: "sales_review", arguments: { company: victim.orgId } })).rejects.toThrow();
+    });
+  });
+
+  it("by switching to it without being a member", async () => {
+    const outsider = await connectNewUser();
+    const response = await outsider.browser.send("/api/auth/organization/set-active", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ organizationId: victim.orgId }),
+    });
+    expect(response.ok).toBe(false);
+    // Even with the session's company forced to it, a new connection isn't.
+    await env.AUTH_DB.prepare("UPDATE session SET activeOrganizationId = ? WHERE userId = ?").bind(victim.orgId, outsider.userId).run();
+    expect((await connectBrowser(outsider.browser, outsider.userId)).orgId).toBe(outsider.orgId);
+  });
+
+  it("after being removed from it, with a token that is still valid", async () => {
+    const former = await connectMemberOf(victim.orgId);
+    const listOrders = () => withClient(former, (client) => client.callTool({ name: "list_orders", arguments: { limit: 1 } }));
+    expect((await listOrders()).isError).toBeFalsy(); // the control: allowed until removed
+    await env.AUTH_DB.prepare("DELETE FROM member WHERE organizationId = ? AND userId = ?").bind(victim.orgId, former.userId).run();
+    await expect(listOrders()).rejects.toThrow();
+  });
+});
