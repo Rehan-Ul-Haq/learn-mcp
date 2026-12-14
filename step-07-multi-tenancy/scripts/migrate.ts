@@ -4,6 +4,8 @@
 //   npm run db:status               show what has run and what is waiting (changes nothing)
 //   npm run db:migrate              run whatever is waiting, on step-07-dev
 //   npm run db:migrate:production   the same, on step-07 (production)
+//   npm run db:migrate:all          run it on EVERY tenant database: the shared one and
+//                                   each dedicated one (also :all:production, and db:status:all)
 //
 // It runs on your computer with Node, not in the Worker, and connects as the
 // OWNER role (only the owner may change the schema). It reads DATABASE_URL
@@ -16,8 +18,10 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Client } from "pg";
-import { checkDatabaseUrl, describeDatabaseUrl } from "../src/db/url.ts";
+import { DATABASES, SHARED_DATABASE } from "../src/db/databases.ts";
+import { describeDatabaseUrl } from "../src/db/url.ts";
 import { type AppliedMigration, type MigrationFile, planMigrations, readMigrationFiles } from "./migrations.ts";
+import { ownerUrl } from "./owner-url.ts";
 
 const MIGRATIONS_DIR = join(import.meta.dirname, "..", "db", "migrations");
 
@@ -37,15 +41,41 @@ const CREATE_SCHEMA_MIGRATIONS = `
   )`;
 
 async function main(): Promise<void> {
-  const command = process.argv[2] ?? "up";
-  if (command !== "up" && command !== "status") {
-    throw new Error(`Unknown command "${command}". Use: npm run db:migrate, or npm run db:status`);
+  const [command = "up", scope] = process.argv.slice(2);
+  if ((command !== "up" && command !== "status") || (scope !== undefined && scope !== "--all")) {
+    throw new Error("Use: npm run db:migrate, db:status, db:migrate:all or db:status:all");
   }
 
-  const connectionString = checkDatabaseUrl(process.env.DATABASE_URL);
-  console.log(`Database: ${describeDatabaseUrl(connectionString)}`);
+  // Every connection string is checked before anything runs, so a missing one
+  // can't leave some databases migrated and others forgotten.
+  const targets = DATABASES.filter((name) => scope === "--all" || name === SHARED_DATABASE).map((name) => ({
+    name,
+    url: ownerUrl(name),
+  }));
+  if (new Set(targets.map(({ url }) => databaseOf(url))).size < targets.length) {
+    throw new Error("Two of the connection strings point at the same database. A dedicated database must be a separate one.");
+  }
 
   const files = await loadMigrationFiles();
+  for (const { name, url } of targets) {
+    console.log(`${name}: ${describeDatabaseUrl(url)}`);
+    try {
+      await migrate(url, files, command);
+    } catch (error) {
+      // Earlier databases keep what they applied. Running it again carries on
+      // from here, because applied migrations are skipped.
+      throw new Error(`${name}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+}
+
+// Neon's pooled and direct addresses are the same database.
+function databaseOf(url: string): string {
+  const { hostname, port, pathname } = new URL(url);
+  return `${hostname.replace("-pooler.", ".")}:${port}${pathname}`;
+}
+
+async function migrate(connectionString: string, files: MigrationFile[], command: "up" | "status"): Promise<void> {
   const db = new Client({ connectionString, connectionTimeoutMillis: 15_000 });
   await db.connect();
   try {

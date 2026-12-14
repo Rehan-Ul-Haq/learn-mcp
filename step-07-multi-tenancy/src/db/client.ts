@@ -4,7 +4,7 @@
 // test/query-check.test.ts fails if anything outside src/db/ calls withDb.
 //
 // From step 6 the Worker reaches Neon through Cloudflare Hyperdrive (the
-// HYPERDRIVE binding in wrangler.jsonc), never with a connection string of
+// bindings in wrangler.jsonc, one per database), never with a connection string of
 // its own. Hyperdrive keeps a pool of connections to Neon open, near the
 // database, and hands this Worker a local address to connect to:
 //   - no TCP + TLS + password handshake to Neon on every tool call, so a call
@@ -23,7 +23,6 @@
 // Why pg (node-postgres): Hyperdrive is used with a standard Postgres driver,
 // and pg supports real transactions, which step 6's row-level security needs.
 
-import { env } from "cloudflare:workers";
 import { Client } from "pg";
 import { describeDatabaseUrl } from "./url";
 
@@ -55,8 +54,9 @@ export class DatabaseError extends Error {
 // must not keep anything in memory between requests (book lesson 17.4), and
 // Cloudflare's Hyperdrive guide says the same. That is now cheap, because the
 // "connection" is to Hyperdrive, which keeps the real ones to Neon warm.
-export async function withDb<T>(work: (db: Client) => Promise<T>): Promise<T> {
-  const connectionString = env.HYPERDRIVE.connectionString;
+// Which database is the tenant router's decision (router.ts), so there is no default.
+export async function withDb<T>(database: Hyperdrive, work: (db: Client) => Promise<T>): Promise<T> {
+  const { connectionString } = database;
   const db = new Client({ connectionString, connectionTimeoutMillis: CONNECT_TIMEOUT_MS });
 
   // Without a listener, an "error" event on the client is thrown as an

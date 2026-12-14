@@ -51,7 +51,7 @@ async function outcome(run: () => Promise<unknown>): Promise<string> {
 }
 const asCompany = (orgId: string, write: (db: Client) => Promise<unknown>) =>
   forTenant(
-    { orgId },
+    { orgId, database: "HYPERDRIVE" },
     async (db) => {
       await write(db);
       throw new Accepted(); // reached only if the write was allowed: undo it
@@ -62,7 +62,7 @@ const asCompany = (orgId: string, write: (db: Client) => Promise<unknown>) =>
 // Runs `work` on a connection with no company set, inside a transaction that
 // is always rolled back.
 function withNoCompany<T>(work: (db: Client) => Promise<T>): Promise<T> {
-  return withDb(async (db) => {
+  return withDb(env.HYPERDRIVE, async (db) => {
     await db.query("BEGIN");
     try {
       return await work(db);
@@ -143,7 +143,7 @@ describe("1. tables", { timeout: 30_000 }, () => {
     "%s as %s: every row is that company's, and all of them are there",
     async (table, company) => {
       const other = company === INDUS ? MARGALLA : INDUS;
-      const seen = await forTenant({ orgId: company }, async (db) => {
+      const seen = await forTenant({ orgId: company, database: "HYPERDRIVE" }, async (db) => {
         const { rows } = await db.query<{ total: number; foreign: number; asked_for_other: number }>(
           `SELECT count(*)::int AS total,
                   count(*) FILTER (WHERE org_id <> $1)::int AS foreign,
@@ -159,7 +159,7 @@ describe("1. tables", { timeout: 30_000 }, () => {
   );
 
   it.each(NOT_GRANTED)("%s: the connector can't read it at all", async (table) => {
-    expect(await outcome(() => forTenant({ orgId: INDUS }, (db) => db.query(`SELECT 1 FROM ${table} LIMIT 1`)))).toBe("42501");
+    expect(await outcome(() => forTenant({ orgId: INDUS, database: "HYPERDRIVE" }, (db) => db.query(`SELECT 1 FROM ${table} LIMIT 1`)))).toBe("42501");
   });
 });
 
@@ -228,7 +228,7 @@ describe("2. writes", { timeout: 30_000 }, () => {
 
 describe("3. one connection, many companies", () => {
   it("alternates 100 transactions on one connection; each sees only its own company, and nothing is left after", { timeout: 120_000 }, async () => {
-    const { seen, after } = await withDb(async (db) => {
+    const { seen, after } = await withDb(env.HYPERDRIVE, async (db) => {
       const seen: string[] = [];
       for (let i = 0; i < 100; i++) {
         const company = COMPANIES[i % 2];
@@ -271,6 +271,11 @@ describe("4. tools", { timeout: 180_000 }, () => {
   const NOT_SALES: Record<string, string> = {
     whoami: "reads only the token; test/mcp-auth.test.ts",
     list_company_members: "reads the auth database (D1); test/isolation.test.ts",
+    list_my_companies: "reads the auth database (D1); test/company-tools.test.ts",
+    get_company_settings: "settings, not sales; test/company-tools.test.ts",
+    update_company_settings: "settings, not sales; test/company-tools.test.ts",
+    invite_member: "writes the auth database (D1); test/company-tools.test.ts",
+    remove_member: "writes the auth database (D1); test/company-tools.test.ts",
     create_order: "writes; checked below for identical not-found answers, and in test/create-order.test.ts",
   };
 

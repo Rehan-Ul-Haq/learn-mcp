@@ -268,6 +268,47 @@ describe("signing in with your company while connecting an AI app", () => {
     expect(await membershipsOf(`sam@${DOMAIN}`)).toEqual([{ organizationId: admin.orgId, role: "member" }]);
   });
 
+  it("lands someone in two companies on the SSO company, and gives each connection one company only", async () => {
+    const { admin, providerId } = await companyWithSso();
+    await signInWithSso(new Browser(), providerId); // first sign-in: joins the admin's company
+
+    // Another company adds them too. Dated first, so it is their "oldest" one.
+    const other = await connectNewUser();
+    await env.AUTH_DB.prepare(
+      "INSERT INTO member (id, organizationId, userId, role, createdAt) SELECT ?, ?, id, 'admin', '2020-01-01T00:00:00.000Z' FROM user WHERE email = ?",
+    )
+      .bind(crypto.randomUUID(), other.orgId, `sam@${DOMAIN}`)
+      .run();
+
+    const connectTo = async (companyId: string) => {
+      const browser = new Browser();
+      const clientId = await registerClient();
+      const { verifier, challenge } = await pkce();
+      const signInUrl = await authorize(browser, clientId, challenge);
+      const back = await signInWithSso(browser, providerId, signedQuery(signInUrl));
+      const picker = new URL(back.headers.get("location")!, BASE);
+      expect(picker.pathname).toBe("/select-company"); // in two companies, so they choose
+      const html = await (await browser.send(picker.pathname + picker.search, { headers: { accept: "text/html" } })).text();
+      expect(/value="([^"]+)" checked/.exec(html)?.[1]).toBe(admin.orgId); // the SSO company is preselected
+
+      await browser.postJson("/api/auth/organization/set-active", { organizationId: companyId });
+      const next = await browser.postJson<{ url: string }>("/api/auth/oauth2/continue", { postLogin: true, oauth_query: signedQuery(picker) });
+      const { url } = await browser.postJson<{ url: string }>("/api/auth/oauth2/consent", {
+        accept: true,
+        oauth_query: signedQuery(new URL(next.url, BASE)),
+      });
+      const client = await mcpClient((await exchangeCode(clientId, new URL(url), verifier)).access_token);
+      try {
+        return (await client.callTool({ name: "whoami", arguments: {} })).structuredContent;
+      } finally {
+        await client.close();
+      }
+    };
+    // The role belongs to the membership, so it differs by company.
+    expect(await connectTo(admin.orgId)).toMatchObject({ companyId: admin.orgId, role: "member" });
+    expect(await connectTo(other.orgId)).toMatchObject({ companyId: other.orgId, role: "admin" });
+  });
+
   it("refuses until the company has proved it owns the domain", async () => {
     const { providerId } = await companyWithSso();
     await env.AUTH_DB.prepare("UPDATE ssoProvider SET domainVerified = 0 WHERE providerId = ?").bind(providerId).run();

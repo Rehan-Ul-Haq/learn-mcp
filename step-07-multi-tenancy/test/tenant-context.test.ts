@@ -14,6 +14,11 @@ const textOf = (result: { content?: unknown }) => JSON.stringify(result.content)
 const VALID_ARGUMENTS: Record<string, Record<string, unknown>> = {
   whoami: {},
   list_company_members: {},
+  list_my_companies: {},
+  get_company_settings: {},
+  update_company_settings: { currency: "USD" },
+  invite_member: { email: "someone@example.com" },
+  remove_member: { email: "someone@example.com" },
   describe_schema: {},
   answer_business_question: { question: "monthly_revenue" },
   compare_designs: { comparison: "monthly_revenue" },

@@ -6,7 +6,9 @@
 //   npm run db:connector-password               dev branch (from .dev.vars)
 //   npm run db:connector-password:production    production branch (from .dev.vars.production)
 //
-// It connects as the OWNER (DATABASE_URL), because only a role with
+// For a dedicated database, name it:  npm run db:connector-password -- HYPERDRIVE_RETAILER
+//
+// It connects as the OWNER (DATABASE_URL, or DATABASE_URL_RETAILER), because only a role with
 // CREATEROLE can set another role's password. Then:
 //   dev         writes the connector's string into .dev.vars as
 //               CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE, the
@@ -25,14 +27,16 @@ import { randomBytes } from "node:crypto";
 import { chmod, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Client } from "pg";
-import { checkDatabaseUrl, describeDatabaseUrl } from "../src/db/url.ts";
+import type { DatabaseBinding } from "../src/db/databases.ts";
+import { describeDatabaseUrl } from "../src/db/url.ts";
+import { databaseArgument, ownerUrl, ownerUrlName } from "./owner-url.ts";
 
 const ROLE = "stockroom_app";
 const STEP_DIR = join(import.meta.dirname, "..");
 const DEV_VARS = join(STEP_DIR, ".dev.vars");
 const PRODUCTION_VARS = join(STEP_DIR, ".dev.vars.production");
 const HYPERDRIVE_FILE = join(STEP_DIR, ".dev.vars.hyperdrive");
-const LOCAL_HYPERDRIVE_VAR = "CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE";
+const LOCAL_HYPERDRIVE_PREFIX = "CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_";
 
 async function main(): Promise<void> {
   const target = process.argv[2];
@@ -40,16 +44,17 @@ async function main(): Promise<void> {
     throw new Error('Say which branch: "dev" or "production" (use the npm scripts).');
   }
 
-  const ownerUrl = checkDatabaseUrl(process.env.DATABASE_URL);
-  if (target === "dev") await refuseProductionBranch(ownerUrl);
-  console.log(`Branch: ${describeDatabaseUrl(ownerUrl)}`);
+  const database = databaseArgument(process.argv[3]);
+  const owner = ownerUrl(database);
+  if (target === "dev") await refuseProductionBranch(owner, database);
+  console.log(`Branch: ${describeDatabaseUrl(owner)}`);
 
   // 32 random bytes as base64url: 43 characters of A-Z, a-z, 0-9, - and _.
   // None of them needs quoting in SQL or escaping in a URL. ALTER ROLE can't
   // take the password as a $1 parameter, which is why it has to be this safe.
   const password = randomBytes(32).toString("base64url");
 
-  const db = new Client({ connectionString: ownerUrl, connectionTimeoutMillis: 15_000 });
+  const db = new Client({ connectionString: owner, connectionTimeoutMillis: 15_000 });
   await db.connect();
   try {
     const { rows } = await db.query<{ ok: boolean }>(
@@ -63,10 +68,11 @@ async function main(): Promise<void> {
     await db.end();
   }
 
-  const connectorUrl = connectorUrlFrom(ownerUrl, password);
+  const connectorUrl = connectorUrlFrom(owner, password);
   if (target === "dev") {
-    await setVar(DEV_VARS, LOCAL_HYPERDRIVE_VAR, connectorUrl);
-    console.log(`✓ ${ROLE} has a new password. Its connection string is in .dev.vars as ${LOCAL_HYPERDRIVE_VAR}.`);
+    const localVar = `${LOCAL_HYPERDRIVE_PREFIX}${database}`;
+    await setVar(DEV_VARS, localVar, connectorUrl);
+    console.log(`✓ ${ROLE} has a new password. Its connection string is in .dev.vars as ${localVar}.`);
   } else {
     await writeFile(HYPERDRIVE_FILE, `${connectorUrl}\n`, { mode: 0o600 });
     await chmod(HYPERDRIVE_FILE, 0o600);
@@ -90,15 +96,15 @@ function connectorUrlFrom(ownerUrl: string, password: string): string {
 
 // A guard against setting up local development on the production branch:
 // if .dev.vars.production exists and names the same database host, stop.
-async function refuseProductionBranch(ownerUrl: string): Promise<void> {
+async function refuseProductionBranch(ownerUrl: string, database: DatabaseBinding): Promise<void> {
   const production = await readFile(PRODUCTION_VARS, "utf8").catch(() => "");
-  const match = /^DATABASE_URL=(.+)$/m.exec(production);
+  const match = new RegExp(`^${ownerUrlName(database)}=(.+)$`, "m").exec(production);
   if (!match) return;
   const productionHost = new URL(match[1].trim()).hostname;
   if (productionHost === new URL(ownerUrl).hostname) {
     throw new Error(
       ".dev.vars points at the same branch as .dev.vars.production. Local work belongs on the dev branch " +
-        "(step-07-dev): put its owner string in .dev.vars.",
+        "(step-07-dev, or the dedicated project's dev branch): put its owner string in .dev.vars.",
     );
   }
 }

@@ -2,6 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/server";
 import { env } from "cloudflare:workers";
 import { z } from "zod";
 import { ROLES, type TenantContext } from "../tenant/context";
+import { refuseUnlessAdmin } from "./admin-only";
 
 // The first admin-only tool. Everyone sees it in tools/list, but only an admin
 // of the company the user connected with gets an answer. A member gets a clear
@@ -56,19 +57,8 @@ export function registerListCompanyMembers(server: McpServer, ctx: TenantContext
     },
     async ({ limit, cursor }) => {
       // The check comes first, before any data is read.
-      if (ctx.role !== "admin") {
-        return {
-          isError: true,
-          content: [
-            {
-              type: "text",
-              text:
-                `Forbidden (403): only company admins can list company members, and your role in this company is "${ctx.role}". ` +
-                "Ask one of your company's admins if you need this list.",
-            },
-          ],
-        };
-      }
+      const refused = refuseUnlessAdmin(ctx, "list company members");
+      if (refused) return refused;
 
       // The cursor is a plain offset into a stable order. Read one extra row
       // to know whether another page exists.

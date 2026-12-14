@@ -3,6 +3,7 @@
 // tests the binding points straight at your step-07-dev branch
 // (vitest.config.ts). It only reads, so it never changes your data.
 
+import { env } from "cloudflare:workers";
 import { Client } from "pg";
 import { describe, expect, it } from "vitest";
 import { withDb } from "../src/db/client";
@@ -11,7 +12,7 @@ import { ownerDatabaseUrl, requireConnector } from "./helpers/db";
 describe("the Worker connects to Neon", () => {
   it("connects as the connector role, with its 5-second statement timeout", async () => {
     requireConnector();
-    const result = await withDb(async (db) => {
+    const result = await withDb(env.HYPERDRIVE, async (db) => {
       const { rows } = await db.query<{ database: string; role: string; timeout: string; idle: string }>(
         `SELECT current_database() AS database, current_user AS role,
                 current_setting('statement_timeout') AS timeout,
@@ -26,7 +27,7 @@ describe("the Worker connects to Neon", () => {
 
   it("is a role that can't bypass row-level security, change the schema or own anything", async () => {
     requireConnector();
-    const role = await withDb(async (db) => {
+    const role = await withDb(env.HYPERDRIVE, async (db) => {
       const { rows } = await db.query(
         `SELECT r.rolsuper AS super, r.rolbypassrls AS bypass_rls, r.rolcreaterole AS create_role,
                 r.rolcreatedb AS create_db,
@@ -63,7 +64,7 @@ describe("the Worker connects to Neon", () => {
 
   it("hides the database's own error from the caller, keeping only its code", async () => {
     requireConnector();
-    const error = await withDb((db) => db.query("SELECT * FROM a_table_that_does_not_exist")).then(
+    const error = await withDb(env.HYPERDRIVE, (db) => db.query("SELECT * FROM a_table_that_does_not_exist")).then(
       () => undefined,
       (caught: unknown) => caught,
     );
@@ -76,9 +77,9 @@ describe("the Worker connects to Neon", () => {
 describe("the connector role has only the rights the tools need", () => {
   const BUSINESS = ["customers", "categories", "products", "orders", "order_items"];
 
-  it("reads the business tables and staging.flat_sales, and inserts only orders and their lines", async () => {
+  it("reads the business tables and staging.flat_sales, and writes only orders, their lines and settings", async () => {
     requireConnector();
-    const rights = await withDb(async (db) => {
+    const rights = await withDb(env.HYPERDRIVE, async (db) => {
       const { rows } = await db.query<{ table_name: string; can: string }>(
         `SELECT t AS table_name,
                 concat_ws(',',
@@ -91,6 +92,7 @@ describe("the connector role has only the rights the tools need", () => {
         [
           [
             ...BUSINESS,
+            "company_settings",
             "staging.flat_sales",
             "staging.sales_1nf",
             "staging.orders_2nf",
@@ -108,6 +110,7 @@ describe("the connector role has only the rights the tools need", () => {
       products: "select",
       orders: "select,insert",
       order_items: "select,insert",
+      company_settings: "select,insert,update",
       "staging.flat_sales": "select",
       // Not used by any tool, so not reachable at all.
       "staging.sales_1nf": "",
@@ -121,7 +124,7 @@ describe("the connector role has only the rights the tools need", () => {
 
   it("can't change the schema", async () => {
     requireConnector();
-    const code = await withDb((db) => db.query("ALTER TABLE orders ADD COLUMN sneaky text")).then(
+    const code = await withDb(env.HYPERDRIVE, (db) => db.query("ALTER TABLE orders ADD COLUMN sneaky text")).then(
       () => undefined,
       (error: { code?: string }) => error.code,
     );

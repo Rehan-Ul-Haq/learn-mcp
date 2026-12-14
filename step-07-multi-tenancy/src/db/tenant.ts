@@ -2,7 +2,8 @@
 //
 //   const rows = await forTenant(ctx, async (db) => { ...queries... });
 //
-// It opens a transaction, tells Postgres which company this transaction acts
+// It connects to the company's database (router.ts decides which), opens a
+// transaction, tells Postgres which company this transaction acts
 // for, runs the tool's queries, and commits:
 //
 //   BEGIN READ ONLY                                  (or READ WRITE for create_order)
@@ -30,6 +31,7 @@ import type { Client } from "pg";
 import type { TenantContext } from "../tenant/context";
 import { TENANT_ID } from "../tenant/names";
 import { withDb } from "./client";
+import { databaseFor } from "./router";
 
 export interface TenantOptions {
   // Only create_order writes. Every other tool runs READ ONLY, so even a
@@ -38,7 +40,7 @@ export interface TenantOptions {
 }
 
 export async function forTenant<T>(
-  ctx: Pick<TenantContext, "orgId">,
+  ctx: Pick<TenantContext, "orgId" | "database">,
   work: (db: Client) => Promise<T>,
   { write = false }: TenantOptions = {},
 ): Promise<T> {
@@ -49,7 +51,7 @@ export async function forTenant<T>(
     throw new Error("forTenant: the company ID is malformed");
   }
 
-  return withDb(async (db) => {
+  return withDb(databaseFor(ctx), async (db) => {
     await db.query(write ? "BEGIN READ WRITE" : "BEGIN READ ONLY");
     try {
       await db.query("SELECT set_config('app.tenant_id', $1, true)", [ctx.orgId]);

@@ -16,6 +16,7 @@
 //      the database through forTenant, and every tool that queries uses it.
 //   3. The company is set in one place, with set_config(..., $1, true).
 //   4. The Worker never reads a database connection string.
+//   5. No tool knows which tier or database its company is on.
 
 import { describe, expect, it } from "vitest";
 
@@ -35,6 +36,7 @@ const TENANT_TABLES = [
   "products",
   "orders",
   "order_items",
+  "company_settings",
   "staging.flat_sales",
   "staging.sales_1nf",
   "staging.orders_2nf",
@@ -142,9 +144,18 @@ describe("rule 3: the company is set in one place, for one transaction", () => {
   });
 });
 
+describe("rule 5: no tool knows which database it uses", () => {
+  it("never mentions a tier, a database binding or the router in src/tools/ or src/sales/", () => {
+    const tools = files.filter((f) => /^src\/(tools|sales)\//.test(f.path));
+    expect(tools.length).toBeGreaterThan(10);
+    const aware = tools.filter((f) => /\btier\b|HYPERDRIVE|\.database\b|databaseFor|\btenants\b|db\/(router|databases)/.test(f.text));
+    expect(aware.map((f) => f.path)).toEqual([]);
+  });
+});
+
 describe("rule 4: the Worker holds no connection string", () => {
   it("never reads DATABASE_URL or the test-only owner string", () => {
-    const reads = files.filter((f) => /env\.(DATABASE_URL|TEST_OWNER_DATABASE_URL)\b/.test(f.text));
+    const reads = files.filter((f) => /env\.(DATABASE_URL\w*|TEST_OWNER_DATABASE_URL)\b/.test(f.text));
     expect(reads.map((f) => f.path)).toEqual([]);
   });
 });

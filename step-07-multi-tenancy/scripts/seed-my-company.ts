@@ -14,14 +14,25 @@
 // company already has, matched by their natural keys (a customer's email, a
 // product's name, an order's number).
 //
+// For a company with its own database, name the database as well:
+//   npm run db:seed -- <companyId> HYPERDRIVE_RETAILER
+// The migrations put the demo companies' sales into every database. In a
+// dedicated one, this script then deletes them, and refuses to finish if the
+// database holds any other company's rows.
+//
 // This is a developer script, not a tool: the model can't run it, and it
 // takes the company ID from you on the command line. No MCP tool ever takes
 // a company ID as input.
 
 import { Client } from "pg";
-import { checkDatabaseUrl, describeDatabaseUrl } from "../src/db/url.ts";
+import { SHARED_DATABASE } from "../src/db/databases.ts";
+import { describeDatabaseUrl } from "../src/db/url.ts";
+import { databaseArgument, ownerUrl } from "./owner-url.ts";
 
-const DEMO_COMPANY = "demo_indus_traders";
+// A third argument picks the other demo company, so two test companies can
+// have different sales: npm run db:seed -- <companyId> HYPERDRIVE demo_margalla_supplies
+const DEMO_COMPANIES = ["demo_indus_traders", "demo_margalla_supplies"];
+const DEMO_COMPANY = process.argv[4] ?? DEMO_COMPANIES[0];
 const COMPANY_ID = /^[A-Za-z0-9_-]{1,64}$/; // the same rule as the tenant_id domain
 
 // $1 is the demo company, $2 is yours. Each statement copies one table,
@@ -85,6 +96,24 @@ const COPY_STEPS: { table: string; sql: string }[] = [
   },
 ];
 
+// Children before parents, so foreign keys never block a delete.
+const TENANT_TABLES = [
+  "company_settings", "order_items", "orders", "products", "categories", "customers",
+  "staging.order_lines_2nf", "staging.orders_2nf", "staging.products_2nf", "staging.sales_1nf", "staging.flat_sales",
+];
+
+// Leaves only `company` in a dedicated database. It deletes demo companies
+// and nothing else: a real company's rows here mean the wrong database or the
+// wrong ID, so it stops, and the caller's transaction undoes everything.
+async function keepOnly(db: Client, company: string): Promise<void> {
+  for (const table of TENANT_TABLES) await db.query(`DELETE FROM ${table} WHERE org_id LIKE 'demo\\_%'`);
+  for (const table of TENANT_TABLES) {
+    const { rows } = await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM ${table} WHERE org_id <> $1`, [company]);
+    if (rows[0].n > 0) throw new Error(`${table} holds another company's rows. Nothing was changed: check the company ID and the database.`);
+  }
+  console.log("  Demo companies deleted. Only this company's rows remain.");
+}
+
 async function main(): Promise<void> {
   const target = process.argv[2];
   if (!target || !COMPANY_ID.test(target)) {
@@ -92,9 +121,11 @@ async function main(): Promise<void> {
       "Give your company's ID: npm run db:seed -- <companyId>. The whoami tool shows it as companyId.",
     );
   }
+  if (!DEMO_COMPANIES.includes(DEMO_COMPANY)) throw new Error(`Copy from one of: ${DEMO_COMPANIES.join(", ")}`);
   if (target.startsWith("demo_")) throw new Error(`${target} is a demo company. Give your own company's ID.`);
 
-  const connectionString = checkDatabaseUrl(process.env.DATABASE_URL);
+  const database = databaseArgument(process.argv[3]);
+  const connectionString = ownerUrl(database);
   console.log(`Database: ${describeDatabaseUrl(connectionString)}`);
   console.log(`Copying ${DEMO_COMPANY} into ${target}`);
 
@@ -107,6 +138,7 @@ async function main(): Promise<void> {
       const { rowCount } = await db.query(step.sql, [DEMO_COMPANY, target]);
       console.log(`  ${step.table.padEnd(20)} ${rowCount ?? 0} new row(s)`);
     }
+    if (database !== SHARED_DATABASE) await keepOnly(db, target);
     await db.query("COMMIT");
   } catch (error) {
     await db.query("ROLLBACK").catch(() => {});
@@ -115,6 +147,12 @@ async function main(): Promise<void> {
     await db.end();
   }
   console.log("Done. Rows your company already had were left as they were.");
+  if (database !== SHARED_DATABASE) {
+    console.log("\nTo route this company here, run this (with --remote instead of --local for the deployed server):");
+    console.log(
+      `npx wrangler d1 execute AUTH_DB --local --command "INSERT INTO tenants VALUES ('${target}', 'enterprise', '${database}')"`,
+    );
+  }
 }
 
 main().catch((error: unknown) => {

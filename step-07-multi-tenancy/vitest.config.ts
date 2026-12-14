@@ -22,7 +22,11 @@ const TEST_OWNER_DATABASE_URL = process.env.DATABASE_URL ?? devVars.DATABASE_URL
 // and refuses to start without one. A placeholder keeps the tests that don't
 // touch Neon running when .dev.vars has no connector string yet; the Neon
 // tests then fail with a clear message (test/helpers/db.ts).
-process.env[HYPERDRIVE_VAR] = TEST_CONNECTOR_URL || "postgresql://missing:missing@127.0.0.1:9/missing";
+const MISSING = "postgresql://missing:missing@127.0.0.1:9/missing";
+process.env[HYPERDRIVE_VAR] = TEST_CONNECTOR_URL || MISSING;
+// The same for the enterprise company's own database.
+const RETAILER_VAR = `${HYPERDRIVE_VAR}_RETAILER`;
+process.env[RETAILER_VAR] = process.env[RETAILER_VAR] || devVars[RETAILER_VAR] || MISSING;
 
 // Runs the tests inside the Workers runtime (workerd), using the same
 // wrangler.jsonc as `wrangler dev` and `wrangler deploy`.
@@ -51,6 +55,9 @@ export default defineConfig(async () => {
     ],
     test: {
       setupFiles: ["./test/apply-migrations.ts"],
+      // Many tests open real connections to Neon, at a second or two each from
+      // far away. Vitest's default of 5 seconds fails them on a slow moment.
+      testTimeout: 30_000,
     },
   };
 });

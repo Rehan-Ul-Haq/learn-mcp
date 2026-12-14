@@ -24,11 +24,11 @@ export function ownerDatabaseUrl(): string {
 
 // Fails with a clear message when .dev.vars has no connector string, instead
 // of a confusing connection error from the placeholder in vitest.config.ts.
-export function requireConnector(): void {
-  if (new URL(env.HYPERDRIVE.connectionString).username === "missing") {
+export function requireConnector(database: "HYPERDRIVE" | "HYPERDRIVE_RETAILER" = "HYPERDRIVE"): void {
+  if (new URL(env[database].connectionString).username === "missing") {
     throw new Error(
-      "These tests need CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE in .dev.vars " +
-        "(run npm run db:connector-password).",
+      `These tests need CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_${database} in .dev.vars ` +
+        `(run npm run db:connector-password -- ${database}).`,
     );
   }
 }

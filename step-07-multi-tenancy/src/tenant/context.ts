@@ -12,10 +12,12 @@
 //                  role decides WHAT the call may do there. Because both are
 //                  read now, not when the token was made, a removed member or
 //                  a demoted admin loses access on their very next call.
-//   tier           where the company's data lives.
+//   tier, database where the company's data lives, from the tenants table in D1.
+//                  Only the tenant router (src/db/router.ts) uses them.
 
 import type { AuthInfo } from "@modelcontextprotocol/server";
 import { ORG_CLAIM } from "../auth/companies";
+import { SHARED_DATABASE } from "../db/databases";
 
 // The verified access token's claims, as requireMcpAuth hands them over.
 export type TokenClaims = Record<string, unknown> & { sub?: string; exp?: number };
@@ -32,6 +34,8 @@ export interface TenantContext {
   readonly userId: string;
   readonly role: Role;
   readonly tier: Tier;
+  // The name of the Hyperdrive binding for the company's database.
+  readonly database: string;
   // The AI app the user connected (its CIMD URL or DCR client ID), for logs.
   readonly clientId: string;
 }
@@ -50,9 +54,13 @@ export async function resolveTenant(db: D1Database, claims: TokenClaims): Promis
 
   // Never cached: this read is what makes a removal or demotion immediate.
   const row = await db
-    .prepare("SELECT role FROM member WHERE userId = ? AND organizationId = ?")
+    .prepare(
+      `SELECT m.role, t.tier, t.database_binding AS database
+         FROM member m LEFT JOIN tenants t ON t.org_id = m.organizationId
+        WHERE m.userId = ? AND m.organizationId = ?`,
+    )
     .bind(userId, orgId)
-    .first<{ role: string }>();
+    .first<{ role: string; tier: Tier | null; database: string | null }>();
   if (row === null) {
     return { ok: false, reason: "You are no longer a member of the company you connected with. Reconnect to choose a company." };
   }
@@ -60,12 +68,12 @@ export async function resolveTenant(db: D1Database, claims: TokenClaims): Promis
     return { ok: false, reason: `Your role in this company ("${row.role}") has no access to Stockroom sales data.` };
   }
 
-  // Every company is on the shared tier until the tenants table and the
-  // tenant router exist (the next part of this step).
-  const tier: Tier = "shared";
+  // No row in the tenants table means the shared tier (migrations/0004_tenants.sql).
+  const tier = row.tier ?? "shared";
+  const database = row.database ?? SHARED_DATABASE;
 
   // Frozen, so no handler can change the company or role for the ones after it.
-  return { ok: true, ctx: Object.freeze({ orgId, userId, role: row.role, tier, clientId }) };
+  return { ok: true, ctx: Object.freeze({ orgId, userId, role: row.role, tier, database, clientId }) };
 }
 
 function isRole(value: string): value is Role {

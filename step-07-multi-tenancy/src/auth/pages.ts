@@ -3,8 +3,10 @@
 // paths), with a signed query string describing the OAuth request.
 //
 //   /sign-in         sign in, create an account, or sign in with your company (SSO)
+//   /select-account  already signed in: continue as that person, or switch
 //   /select-company  pick a company (only for people in more than one)
 //   /consent         allow or deny the AI app's access
+//   /accept-invite   join a company you were invited to
 //   /signed-in       "you're signed in" after a sign-in outside a connect flow
 //
 // Each page sends that signed query back with its form, as `oauth_query`, so
@@ -45,9 +47,10 @@ export async function signInPage(): Promise<Response> {
      </form>
      <p class="error" id="error" role="alert"></p>`,
     `const params = new URLSearchParams(location.search);
-     // Outside an AI app's connect flow, the only page we return to after
+     // Outside an AI app's connect flow, the only pages we return to after
      // signing in. A fixed list, so a link can't send people anywhere else.
-     const returnTo = params.get("return_to") === "/sso-setup" ? "/sso-setup" : null;
+     const wanted = params.get("return_to") || "";
+     const returnTo = wanted === "/sso-setup" || /^\\/accept-invite\\?id=[A-Za-z0-9_-]{1,64}$/.test(wanted) ? wanted : null;
      // The SSO plugin sends people back here with ?error=... if it fails.
      const ssoErrors = {
        "account not linked": "An account with this email already exists. Sign in with your email and password instead.",
@@ -90,6 +93,24 @@ export async function signInPage(): Promise<Response> {
   );
 }
 
+// Shown only when the browser is already signed in to Stockroom.
+export async function selectAccountPage(request: Request): Promise<Response> {
+  const session = await getAuth().api.getSession({ headers: request.headers });
+  if (!session) return expired();
+  return page(
+    "Choose an account",
+    `<h1>Connect as ${escapeHtml(session.user.name)}?</h1>
+     <p>This browser is signed in to Stockroom as <strong>${escapeHtml(session.user.email)}</strong>.</p>
+     <form id="form"><button type="submit">Continue</button></form>
+     <p><a href="#" id="switch">Use a different account</a></p>
+     <p class="error" id="error" role="alert"></p>`,
+    `run("form", async () => { follow(await post("/oauth2/continue", { selected: true })); });
+     // The same signed request, on the sign-in page. Signing in there replaces
+     // this browser's session. Apps already connected keep working.
+     document.getElementById("switch").onclick = (e) => { e.preventDefault(); location.href = "/sign-in" + location.search; };`,
+  );
+}
+
 export async function selectCompanyPage(request: Request): Promise<Response> {
   const session = await getAuth().api.getSession({ headers: request.headers });
   if (!session) return expired();
@@ -105,10 +126,12 @@ export async function selectCompanyPage(request: Request): Promise<Response> {
       403,
     );
   }
+  // Start on the session's company: for SSO staff, the one they signed in with.
+  const current = companies.find((c) => c.id === session.session.activeOrganizationId) ?? companies[0];
   const options = companies
     .map(
-      (c, i) =>
-        `<label class="choice"><input type="radio" name="company" value="${escapeHtml(c.id)}" ${i === 0 ? "checked" : ""}>
+      (c) =>
+        `<label class="choice"><input type="radio" name="company" value="${escapeHtml(c.id)}" ${c === current ? "checked" : ""}>
            ${escapeHtml(c.name)} <span class="muted">(${escapeHtml(c.role)})</span></label>`,
     )
     .join("");
@@ -186,6 +209,54 @@ export async function consentPage(request: Request): Promise<Response> {
      <p class="error" id="error" role="alert"></p>`,
     `run("form", async (form, submitter) => {
        follow(await post("/oauth2/consent", { accept: submitter.value === "yes" }));
+     });`,
+  );
+}
+
+// Where an invited person joins the company. The link alone isn't enough: they
+// must sign in with the email address that was invited.
+export async function acceptInvitePage(request: Request): Promise<Response> {
+  const id = new URL(request.url).searchParams.get("id") ?? "";
+  const session = await getAuth().api.getSession({ headers: request.headers });
+  if (!session) {
+    const returnTo = encodeURIComponent(`/accept-invite?id=${id}`);
+    return page(
+      "Join a company",
+      `<h1>Join a company on Stockroom</h1>
+       <p>Sign in, or create an account, with the email address that was invited.</p>
+       <p><a href="/sign-in?return_to=${returnTo}">Continue</a></p>`,
+      "",
+      401,
+    );
+  }
+
+  const invitation = await env.AUTH_DB.prepare(
+    `SELECT o.name, i.role, i.expiresAt FROM invitation i JOIN organization o ON o.id = i.organizationId
+      WHERE i.id = ? AND i.email = ? AND i.status = 'pending'`,
+  )
+    .bind(id, session.user.email.toLowerCase())
+    .first<{ name: string; role: string; expiresAt: string }>();
+  // One answer for every reason, so a link tells a stranger nothing.
+  if (!invitation || new Date(invitation.expiresAt) < new Date()) {
+    return page(
+      "Invitation not valid",
+      `<h1>This invitation isn't valid</h1>
+       <p>It may have expired or been used, or it was made for a different email address.
+          You're signed in as <strong>${escapeHtml(session.user.email)}</strong>.</p>
+       <p><a href="/sign-in?return_to=${encodeURIComponent(`/accept-invite?id=${id}`)}">Use a different account</a></p>`,
+      "",
+      404,
+    );
+  }
+  return page(
+    "Join a company",
+    `<h1>Join ${escapeHtml(invitation.name)}?</h1>
+     <p>You'll join as <strong>${escapeHtml(invitation.role)}</strong>, signed in as <strong>${escapeHtml(session.user.email)}</strong>.</p>
+     <form id="form"><input type="hidden" name="invitation" value="${escapeHtml(id)}"><button type="submit">Join</button></form>
+     <p class="error" id="error" role="alert"></p>`,
+    `run("form", async (form) => {
+       await post("/organization/accept-invitation", { invitationId: form.invitation.value });
+       done("You've joined. Now connect Stockroom in Claude or ChatGPT and choose this company.");
      });`,
   );
 }

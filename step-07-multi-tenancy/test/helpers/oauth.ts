@@ -102,8 +102,17 @@ export async function signUp(browser: Browser, email: string): Promise<string> {
   return user.id;
 }
 
-// Starts an authorization as the AI app would; returns where we were sent.
+// Starts an authorization as the AI app would, and returns the next page the
+// person has to act on. Already signed in, they press Continue first.
 export async function authorize(browser: Browser, clientId: string, challenge: string): Promise<URL> {
+  const page = await startAuthorize(browser, clientId, challenge);
+  if (page.pathname !== "/select-account") return page;
+  const { url } = await browser.postJson<{ url: string }>("/api/auth/oauth2/continue", { selected: true, oauth_query: signedQuery(page) });
+  return new URL(url, BASE);
+}
+
+// The first page only.
+export async function startAuthorize(browser: Browser, clientId: string, challenge: string): Promise<URL> {
   const query = new URLSearchParams({
     response_type: "code",
     client_id: clientId,
@@ -156,7 +165,7 @@ export interface Connection {
 // A signed-in browser connects a new client. If the user belongs to more than
 // one company they get the picker, and choose `company` there, as a person
 // would on /select-company.
-async function connectBrowser(browser: Browser, userId: string, company?: string): Promise<Connection> {
+export async function connectBrowser(browser: Browser, userId: string, company?: string): Promise<Connection> {
   const clientId = await registerClient();
   const { verifier, challenge } = await pkce();
   let consentUrl = await authorize(browser, clientId, challenge);

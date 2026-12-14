@@ -283,7 +283,7 @@ describe("create_order", { timeout: 30_000 }, () => {
     const orderNo = newOrderNo(today());
     // As the connector, the way the tool runs: insert the order row, then
     // fail before its lines are saved.
-    const outcome = await forTenant({ orgId: COMPANY }, async (db) => {
+    const outcome = await forTenant({ orgId: COMPANY, database: "HYPERDRIVE" }, async (db) => {
       await db.query(
         `INSERT INTO orders (org_id, order_no, customer_id, order_date)
          SELECT $1::text, $2, customer_id, current_date FROM customers WHERE org_id = $1 AND email = 'buyer@testmart.example'`,

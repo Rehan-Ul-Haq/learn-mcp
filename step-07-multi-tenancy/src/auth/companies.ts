@@ -54,26 +54,29 @@ export async function effectiveCompany(db: D1Database, userId: string, active: u
   return companies.length === 1 ? companies[0].id : null;
 }
 
-// Did this user ever sign in through a company's SSO? Such people are company
-// staff: they get their company from the SSO provider, never a personal one.
-async function signedInWithSso(db: D1Database, userId: string): Promise<boolean> {
-  const row = await db
-    .prepare("SELECT 1 FROM account a JOIN ssoProvider p ON p.providerId = a.providerId WHERE a.userId = ? LIMIT 1")
+// The company whose identity provider this user signs in with, or null if they
+// use a password. SSO users are company staff: they get their company from the
+// provider, never a personal one. An account has one way to sign in (SSO is
+// never linked to a password account), so this holds for all their sessions.
+async function ssoCompany(db: D1Database, userId: string): Promise<string | null> {
+  return db
+    .prepare("SELECT p.organizationId FROM account a JOIN ssoProvider p ON p.providerId = a.providerId WHERE a.userId = ? LIMIT 1")
     .bind(userId)
-    .first();
-  return row !== null;
+    .first<string>("organizationId");
 }
 
 export function companyRules(db: D1Database, createCompany: CreateCompany): CompanyRules {
-  // The company a new session starts in: the user's first company, after
-  // creating their personal one if they have none yet (their first sign-in).
+  // The company a new session starts in. Staff who sign in through their
+  // company's SSO land in that company, unless an admin removed them from it.
+  // Everyone else starts in their first company, after creating their personal one if they have none yet (their first sign-in).
   // SSO staff get no personal company: the SSO sign-in adds them to their
   // employer's company a moment after this runs (provisionSsoUser below), and
   // effectiveCompany() then picks it up.
   async function startingCompany(userId: string): Promise<string | null> {
     const existing = await listCompanies(db, userId);
-    if (existing.length > 0) return existing[0].id;
-    if (await signedInWithSso(db, userId)) return null;
+    const viaSso = await ssoCompany(db, userId);
+    if (existing.length > 0) return (existing.find((company) => company.id === viaSso) ?? existing[0]).id;
+    if (viaSso) return null;
 
     const user = await db.prepare("SELECT name, email FROM user WHERE id = ?").bind(userId).first<{ name: string; email: string }>();
     await createCompany({

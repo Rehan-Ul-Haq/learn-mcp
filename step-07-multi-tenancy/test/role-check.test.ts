@@ -74,9 +74,10 @@ describe("every table with an org_id is protected", () => {
         ORDER BY 1`,
     );
 
-  it("finds the ten tables the migrations created", async () => {
+  it("finds the eleven tables the migrations created", async () => {
     expect((await tenantTables()).map((r) => r.t)).toEqual([
       "public.categories",
+      "public.company_settings",
       "public.customers",
       "public.order_items",
       "public.orders",

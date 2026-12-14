@@ -29,8 +29,15 @@ DATABASE_URL=postgresql://neondb_owner:OWNER_PASSWORD@ep-xxxx-xxxx.REGION.aws.ne
 #    so locally the Worker connects straight to step-07-dev, without the pool.
 CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE=postgresql://stockroom_app:WRITTEN_BY_THE_SCRIPT@ep-xxxx-xxxx.REGION.aws.neon.tech/neondb?sslmode=require
 
+# The enterprise company's own database, in its own Neon project. The same two
+# roles: you paste the owner's string, and
+# `npm run db:connector-password -- HYPERDRIVE_RETAILER` writes the connector's.
+DATABASE_URL_RETAILER=postgresql://neondb_owner:OWNER_PASSWORD@ep-zzzz-zzzz.REGION.aws.neon.tech/neondb?sslmode=require
+CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_RETAILER=postgresql://stockroom_app:WRITTEN_BY_THE_SCRIPT@ep-zzzz-zzzz.REGION.aws.neon.tech/neondb?sslmode=require
+
 # Production (branch step-07) is set up from your computer with a separate,
-# git-ignored file, .dev.vars.production, holding only that branch's owner
-# string:
+# git-ignored file, .dev.vars.production, holding only the owners'
+# strings:
 #   DATABASE_URL=postgresql://neondb_owner:...@ep-yyyy-yyyy.REGION.aws.neon.tech/neondb?sslmode=require
+#   DATABASE_URL_RETAILER=postgresql://neondb_owner:...@ep-wwww-wwww.REGION.aws.neon.tech/neondb?sslmode=require
 # used by `npm run db:migrate:production` and `db:connector-password:production`.

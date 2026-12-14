@@ -2,11 +2,14 @@ import { McpServer } from "@modelcontextprotocol/server";
 import type { TenantContext } from "./tenant/context";
 import { registerAnswerBusinessQuestion } from "./tools/answer-business-question";
 import { registerCompareDesigns } from "./tools/compare-designs";
+import { registerCompanySettings } from "./tools/company-settings";
 import { registerCreateOrder } from "./tools/create-order";
 import { registerDescribeSchema } from "./tools/describe-schema";
 import { registerGetSalesSummary } from "./tools/get-sales-summary";
 import { registerListCompanyMembers } from "./tools/list-company-members";
+import { registerListMyCompanies } from "./tools/list-my-companies";
 import { registerListOrders } from "./tools/list-orders";
+import { registerManageMembers } from "./tools/manage-members";
 import { registerWhoAmI } from "./tools/whoami";
 
 export interface ServerOptions {
@@ -33,7 +36,10 @@ export function createServer({ ctx }: ServerOptions): McpServer {
 
   // Tools: the model decides when to call them.
   registerWhoAmI(server, ctx);
+  registerListMyCompanies(server, ctx);
   registerListCompanyMembers(server, ctx); // admins only
+  registerManageMembers(server, ctx); // invite and remove: admins only
+  registerCompanySettings(server, ctx); // everyone reads, admins change
   // Sales data, for every member of the company.
   registerDescribeSchema(server, ctx);
   registerAnswerBusinessQuestion(server, ctx);

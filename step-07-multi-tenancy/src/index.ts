@@ -4,7 +4,7 @@ import { requireMcpAuth } from "@better-auth/mcp";
 import { createMcpHandler } from "agents/mcp/server";
 import { isAccessTokenType } from "./auth/access-token";
 import { getAuth } from "./auth/auth";
-import { consentPage, selectCompanyPage, signedInPage, signInPage } from "./auth/pages";
+import { acceptInvitePage, consentPage, selectAccountPage, selectCompanyPage, signedInPage, signInPage } from "./auth/pages";
 import { ssoSetupAction, ssoSetupPage } from "./auth/sso-setup";
 import { createServer } from "./server";
 import { resolveTenant, tenantFrom, toAuthInfo } from "./tenant/context";
@@ -27,10 +27,12 @@ const handler = createMcpHandler(
 // page where a company admin sets up single sign-on.
 const PAGES: Record<string, (request: Request) => Promise<Response>> = {
   "/sign-in": signInPage,
+  "/select-account": selectAccountPage,
   "/select-company": selectCompanyPage,
   "/consent": consentPage,
   "/signed-in": signedInPage,
   "/sso-setup": ssoSetupPage,
+  "/accept-invite": acceptInvitePage, // the link invite_member gives an admin to send
 };
 
 // The SSO plugin's HTTP endpoints we use: the OIDC callback the company's

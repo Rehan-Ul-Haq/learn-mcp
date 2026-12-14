@@ -19,6 +19,7 @@ import {
   RESOURCE,
   signedQuery,
   signUp,
+  startAuthorize,
 } from "./helpers/oauth";
 
 async function companiesOf(userId: string) {
@@ -105,6 +106,33 @@ describe("connecting a client", () => {
     });
     const tokens = await exchangeCode(clientId, new URL(url), verifier);
     expect(jwtPayload(tokens.access_token).org_id).toBe(secondCompany);
+  });
+
+  it("asks a browser that is already signed in which account to use, and lets a new person connect", async () => {
+    const browser = new Browser();
+    const clientId = await registerClient();
+    const first = await signUp(browser, "already-here@example.com");
+    const { verifier, challenge } = await pkce();
+
+    const choice = await startAuthorize(browser, clientId, challenge);
+    expect(choice.pathname).toBe("/select-account");
+    const html = await (await browser.send(choice.pathname + choice.search, { headers: { accept: "text/html" } })).text();
+    expect(html).toContain("already-here@example.com");
+    expect(html).toContain("Use a different account");
+
+    // "Use a different account" opens /sign-in with the same signed request.
+    const { url: next } = await browser.postJson<{ url: string }>("/api/auth/sign-up/email", {
+      name: "Second Person",
+      email: "second-person@example.com",
+      password: "correct-horse-battery",
+      oauth_query: signedQuery(choice),
+    });
+    const consentUrl = new URL(next, BASE);
+    expect(consentUrl.pathname).toBe("/consent"); // not asked again: they just signed in
+    const { url } = await browser.postJson<{ url: string }>("/api/auth/oauth2/consent", { accept: true, oauth_query: signedQuery(consentUrl) });
+    const claims = jwtPayload((await exchangeCode(clientId, new URL(url), verifier)).access_token);
+    expect(claims.sub).not.toBe(first);
+    expect(claims.org_id).not.toBe((await companiesOf(first))[0].id);
   });
 
   it("refuses a tampered query from the sign-in pages", async () => {

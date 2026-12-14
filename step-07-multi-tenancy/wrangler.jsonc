@@ -36,7 +36,24 @@
   "hyperdrive": [
     {
       "binding": "HYPERDRIVE",
-      "id": "REPLACE_WITH_STEP_07_HYPERDRIVE_ID"
+      "id": "f5b2e5e1ceb4441e8b672268eb8c0515"
+    },
+    // A dedicated database, for the one enterprise company whose row in the
+    // tenants table names this binding (src/db/router.ts). Same role, same
+    // migrations, caching off. Created with the same command as above, named
+    // learn-mcp-step-07-retailer.
+    {
+      "binding": "HYPERDRIVE_RETAILER",
+      "id": "ccd1bca56b19440a9090ed3caeb99d81"
+    }
+  ],
+  // A cache of each company's settings (src/tenant/settings.ts). Every key is
+  // built with tenantKey(), so it starts with the company. Neon has the originals.
+  // Created with: npx wrangler kv namespace create learn-mcp-step-07-settings
+  "kv_namespaces": [
+    {
+      "binding": "SETTINGS",
+      "id": "e481005d5a3245238fe8dbbca9c3d60f"
     }
   ],
   // Better Auth's database: users, sessions, signing keys, OAuth clients and
@@ -56,7 +73,7 @@
     {
       "binding": "AUTH_DB",
       "database_name": "learn-mcp-step-07-auth",
-      "database_id": "REPLACE_WITH_STEP_07_AUTH_DB_ID",
+      "database_id": "2f24d126-782e-47f4-8b64-715554346131",
       "migrations_dir": "migrations"
     }
   ]

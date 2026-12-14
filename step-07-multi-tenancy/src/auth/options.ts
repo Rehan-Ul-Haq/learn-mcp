@@ -86,6 +86,9 @@ function pathsToTurnOff(plugin: { endpoints: Record<string, { path?: string }> }
 export const ORGANIZATION_PATHS_DISABLED = pathsToTurnOff(companiesPlugin, "/organization/", [
   // The company picker (/select-company) sets the company to connect with.
   "/organization/set-active",
+  // The /accept-invite page. Better Auth checks that the invitation is open and
+  // was made for the signed-in person's email.
+  "/organization/accept-invitation",
 ]);
 
 // The OAuth endpoints an AI app and our pages actually use. The rest (any
@@ -111,6 +114,10 @@ export function authOptions(settings: AuthSettings, companies?: CompanyRules) {
     resource: settings.resource,
     // Where the authorize step sends someone who isn't signed in yet.
     loginPage: "/sign-in",
+    // Someone this browser already knows is asked whether to go on as that
+    // person. Without this, a second AI app would silently connect as whoever
+    // signed in last, with no way to choose another account.
+    selectAccount: { page: "/select-account", shouldRedirect: () => true },
     // Where they approve (or deny) the AI app's access.
     consentPage: "/consent",
     // Only the user-facing flows. client_credentials (a machine acting
