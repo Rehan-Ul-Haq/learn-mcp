@@ -12,12 +12,20 @@
 // CREATEROLE can set another role's password. Then:
 //   dev         writes the connector's string into .dev.vars as
 //               CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE, the
-//               name Wrangler reads for the HYPERDRIVE binding in `wrangler dev`.
-//   production  writes it to .dev.vars.hyperdrive, for one
-//               `wrangler hyperdrive create` (see the step's NOTES.md). Delete
-//               that file straight after.
-// Both files are git-ignored (.dev.vars and .dev.vars.*) and only you can
-// read them. The password is never printed.
+//               name the local Workers runtime reads for the HYPERDRIVE
+//               binding (`npm run dev` and the tests).
+//   production  writes hyperdrive.json, the request for one
+//                 npx cf hyperdrive create --body "$(cat hyperdrive.json)"
+//               which you run in your own terminal. It names the config,
+//               points it at this branch as the connector, and turns query
+//               caching off. Delete the file straight after.
+// Both files are git-ignored (.dev.vars and hyperdrive.json, in the repo's
+// .gitignore) and only you can read them. The password is never printed, and
+// Claude never needs to open either file.
+//
+// docs/cloudflare-cli-with-your-agent.md has Claude write hyperdrive.json with
+// a placeholder for you to paste the password over. Here nobody knows the
+// password (this script makes it up), so the script writes the whole file.
 //
 // A known limit: Neon's roles page warns that ALTER ROLE ... PASSWORD text can
 // be recorded in pg_stat_statements, which only the owner role can read.
@@ -35,7 +43,12 @@ const ROLE = "stockroom_app";
 const STEP_DIR = join(import.meta.dirname, "..");
 const DEV_VARS = join(STEP_DIR, ".dev.vars");
 const PRODUCTION_VARS = join(STEP_DIR, ".dev.vars.production");
-const HYPERDRIVE_FILE = join(STEP_DIR, ".dev.vars.hyperdrive");
+const HYPERDRIVE_FILE = join(STEP_DIR, "hyperdrive.json");
+// The name each database's Hyperdrive config has in your Cloudflare account.
+const HYPERDRIVE_NAMES: Record<DatabaseBinding, string> = {
+  HYPERDRIVE: "learn-mcp-step-08",
+  HYPERDRIVE_RETAILER: "learn-mcp-step-08-retailer",
+};
 const LOCAL_HYPERDRIVE_PREFIX = "CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_";
 
 async function main(): Promise<void> {
@@ -74,10 +87,11 @@ async function main(): Promise<void> {
     await setVar(DEV_VARS, localVar, connectorUrl);
     console.log(`✓ ${ROLE} has a new password. Its connection string is in .dev.vars as ${localVar}.`);
   } else {
-    await writeFile(HYPERDRIVE_FILE, `${connectorUrl}\n`, { mode: 0o600 });
+    await writeFile(HYPERDRIVE_FILE, `${hyperdriveRequest(HYPERDRIVE_NAMES[database], connectorUrl)}\n`, { mode: 0o600 });
     await chmod(HYPERDRIVE_FILE, 0o600);
-    console.log(`✓ ${ROLE} has a new password. Its connection string is in ${HYPERDRIVE_FILE}.`);
-    console.log("  Use it once with `wrangler hyperdrive create` or `update`, then delete the file.");
+    console.log(`✓ ${ROLE} has a new password. The request for ${HYPERDRIVE_NAMES[database]} is in hyperdrive.json.`);
+    console.log('  In your own terminal, in this folder: npx cf hyperdrive create --body "$(cat hyperdrive.json)"');
+    console.log(`  Put the ID it prints in cloudflare.config.ts (${database}), then delete hyperdrive.json.`);
   }
 }
 
@@ -88,10 +102,34 @@ function connectorUrlFrom(ownerUrl: string, password: string): string {
   url.username = ROLE;
   url.password = password;
   // Back to Neon's own spelling. checkDatabaseUrl turned it into verify-full
-  // for pg; Hyperdrive and Wrangler expect the standard sslmode=require.
+  // for pg; Hyperdrive and the local Workers runtime expect the standard sslmode=require.
   url.searchParams.set("sslmode", "require");
   url.searchParams.delete("channel_binding");
   return url.toString();
+}
+
+// The body of Cloudflare's "create a Hyperdrive config" request. Query caching
+// is disabled here because `cf hyperdrive create` has no flag for it: a cache
+// can't see the company set with set_config, so it could hand one company
+// another company's rows (book lesson 19.9).
+function hyperdriveRequest(name: string, connectorUrl: string): string {
+  const url = new URL(connectorUrl);
+  return JSON.stringify(
+    {
+      name,
+      origin: {
+        scheme: "postgres",
+        host: url.hostname,
+        port: Number(url.port || 5432),
+        database: url.pathname.slice(1),
+        user: decodeURIComponent(url.username),
+        password: decodeURIComponent(url.password),
+      },
+      caching: { disabled: true },
+    },
+    null,
+    2,
+  );
 }
 
 // A guard against setting up local development on the production branch:

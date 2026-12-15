@@ -26,7 +26,7 @@ export function requireStrongSecret(secret: string | undefined): string {
   if (!secret || secret === BETTER_AUTH_DEFAULT_SECRET || secret.length < MIN_SECRET_LENGTH) {
     throw new Error(
       `BETTER_AUTH_SECRET is missing or too weak (it needs at least ${MIN_SECRET_LENGTH} random characters). ` +
-        "Make one with `openssl rand -base64 32`, then run `npx wrangler secret put BETTER_AUTH_SECRET` " +
+        "Make one with `openssl rand -base64 32`, then run `npx cf workers secrets update BETTER_AUTH_SECRET` in your own terminal " +
         "(or put it in .dev.vars for local development).",
     );
   }

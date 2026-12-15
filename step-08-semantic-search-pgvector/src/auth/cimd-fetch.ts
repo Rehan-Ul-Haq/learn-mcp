@@ -13,7 +13,7 @@
 // What it can't do is pin DNS. That matters far less on Workers than on a
 // normal server: a deployed Worker's requests leave from Cloudflare's network,
 // and there is no private network or cloud metadata service behind it to
-// reach. (Under `wrangler dev` the fetch runs from your own machine, so treat
+// reach. (Under `cf dev` the fetch runs from your own machine, so treat
 // local testing as local.)
 
 import type { CimdOptions } from "@better-auth/cimd";

@@ -4,10 +4,13 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "wrangler dev --env-file .dev.vars",
-    "deploy": "wrangler deploy",
-    "typecheck": "wrangler types && tsc",
+    "dev": "node --env-file-if-exists=.dev.vars node_modules/cf/bin/cf dev",
+    "build": "cf build",
+    "deploy": "cf deploy",
+    "typecheck": "cf workers types && tsc",
     "test": "vitest run",
+    "auth:migrate:local": "cf d1 migrations apply a9eb5957-ac71-4655-81c0-a93977bb5d5a --local --dir migrations",
+    "auth:migrate:remote": "cf d1 migrations apply a9eb5957-ac71-4655-81c0-a93977bb5d5a --dir migrations",
     "db:status": "node --env-file-if-exists=.dev.vars scripts/migrate.ts status",
     "db:migrate": "node --env-file-if-exists=.dev.vars scripts/migrate.ts up",
     "db:status:production": "node --env-file=.dev.vars.production scripts/migrate.ts status",
@@ -32,13 +35,15 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@cloudflare/vitest-plugin": "1.10.1",
+    "@cloudflare/vite-plugin": "2.0.3",
+    "@cloudflare/vitest-plugin": "1.11.3",
     "@modelcontextprotocol/client": "2.4.0",
     "@types/node": "26.6.11",
     "@types/pg": "8.23.1",
     "auth": "1.7.29",
+    "cf": "1.1.0",
     "typescript": "7.0.2",
-    "vitest": "5.1.2",
-    "wrangler": "4.169.1"
+    "vite": "8.4.3",
+    "vitest": "5.1.2"
   }
 }

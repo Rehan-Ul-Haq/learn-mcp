@@ -12,7 +12,7 @@
 CREATE TABLE tenants (
   org_id           TEXT NOT NULL PRIMARY KEY REFERENCES organization (id) ON DELETE CASCADE,
   tier             TEXT NOT NULL CHECK (tier IN ('shared', 'enterprise')),
-  -- The name of a Hyperdrive binding in wrangler.jsonc, never a connection string.
+  -- The name of a Hyperdrive binding in cloudflare.config.ts, never a connection string.
   database_binding TEXT NOT NULL,
   -- Shared companies use the shared database, and enterprise companies never do.
   CHECK ((tier = 'shared') = (database_binding = 'HYPERDRIVE'))

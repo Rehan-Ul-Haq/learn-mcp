@@ -4,7 +4,7 @@
 -- Plugins behind these tables: email + password (user, session, account,
 -- verification), jwt (jwks), mcp + cimd (the oauth* tables) and
 -- organization (organization, member, invitation).
--- Applied with: npx wrangler d1 migrations apply AUTH_DB --local (or --remote).
+-- Applied with: npm run auth:migrate:local (or auth:migrate:remote).
 -- Never edit this file once applied; add a new numbered migration instead.
 
 create table "user" ("id" text not null primary key, "name" text not null, "email" text not null unique, "emailVerified" integer not null, "image" text, "createdAt" date not null, "updatedAt" date not null);

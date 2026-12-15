@@ -14,7 +14,7 @@
 //   npx auth generate --config auth.cli.ts --output /tmp/schema.sql --yes
 //   compare /tmp/schema.sql with migrations/, and put the new statements in
 //   migrations/000N_<what_changed>.sql (0002_rate_limit.sql is an example)
-// then apply it with: npx wrangler d1 migrations apply AUTH_DB --local
+// then apply it with: npm run auth:migrate:local
 
 import { DatabaseSync } from "node:sqlite";
 import { betterAuth } from "better-auth";

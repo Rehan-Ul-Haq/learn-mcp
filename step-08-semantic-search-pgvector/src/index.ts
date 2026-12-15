@@ -47,10 +47,15 @@ function isAllowedSsoPath(pathname: string): boolean {
   return /^\/api\/auth\/sso\/callback\/[a-z0-9-]{1,64}$/.test(pathname);
 }
 
-// Wrap the handler in an object: Wrangler would treat a bare function as the
-// default export differently (as a WorkerEntrypoint class).
+// Wrap the handler in an object: the Workers runtime would treat a bare
+// function as the default export differently (as a WorkerEntrypoint class).
+//
+// The return type is written out on purpose. cloudflare.config.ts imports
+// this file to learn the Worker's exports, and the Env type is worked out
+// from cloudflare.config.ts. Left to infer the return type, TypeScript would
+// have to read Env to type this file and read this file to type Env.
 export default {
-  async fetch(request, env, ctx) {
+  async fetch(request, env, ctx): Promise<Response> {
     const { pathname } = new URL(request.url);
 
     // Better Auth answers its own API (/api/auth/...) and the discovery

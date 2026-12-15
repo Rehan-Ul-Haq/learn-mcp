@@ -4,8 +4,8 @@
 // test/query-check.test.ts fails if anything outside src/db/ calls withDb.
 //
 // From step 6 the Worker reaches Neon through Cloudflare Hyperdrive (the
-// bindings in wrangler.jsonc, one per database), never with a connection string of
-// its own. Hyperdrive keeps a pool of connections to Neon open, near the
+// bindings in cloudflare.config.ts, one per database), never with a connection
+// string of its own. Hyperdrive keeps a pool of connections to Neon open, near the
 // database, and hands this Worker a local address to connect to:
 //   - no TCP + TLS + password handshake to Neon on every tool call, so a call
 //     costs one round trip to Hyperdrive instead of several to Neon;
@@ -14,9 +14,9 @@
 //   - Hyperdrive connects as the connector role (stockroom_app, migration
 //     0006), which can't change the schema and can't bypass row-level
 //     security. The owner's string never reaches the Worker in production.
-// Hyperdrive's query cache is turned off for this database (see NOTES.md).
+// Hyperdrive's query cache is turned off for this database (see cloudflare.config.ts).
 //
-// Locally, `wrangler dev` and the tests point the same binding straight at
+// Locally, `npm run dev` and the tests point the same binding straight at
 // your dev branch, from CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE
 // in .dev.vars, so the code is identical everywhere.
 //

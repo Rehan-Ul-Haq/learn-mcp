@@ -148,9 +148,10 @@ async function main(): Promise<void> {
   }
   console.log("Done. Rows your company already had were left as they were.");
   if (database !== SHARED_DATABASE) {
-    console.log("\nTo route this company here, run this (with --remote instead of --local for the deployed server):");
+    console.log("\nTo route this company here, run this with the ID of AUTH_DB from cloudflare.config.ts");
+    console.log("(without --local for the deployed server):");
     console.log(
-      `npx wrangler d1 execute AUTH_DB --local --command "INSERT INTO tenants VALUES ('${target}', 'enterprise', '${database}')"`,
+      `npx cf d1 query <AUTH_DB id> --local --sql "INSERT INTO tenants VALUES ('${target}', 'enterprise', '${database}')"`,
     );
   }
 }
