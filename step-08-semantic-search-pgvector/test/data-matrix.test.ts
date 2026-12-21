@@ -27,6 +27,7 @@ import { forTenant } from "../src/db/tenant";
 import { COMPARISON_NAMES } from "../src/sales/comparisons";
 import { QUESTION_NAMES } from "../src/sales/questions";
 import { SCHEMA_TABLES } from "../src/sales/schema";
+import { TEST_EMBEDDER } from "../src/search/vectors";
 import { requireConnector, withOwnerDb } from "./helpers/db";
 import { connectMemberOf, connectNewUser, mcpClient } from "./helpers/oauth";
 
@@ -139,8 +140,8 @@ beforeAll(async () => {
     async (db) =>
       (
         await db.query<{ n: number }>(
-          "SELECT count(DISTINCT org_id)::int AS n FROM policy_passages WHERE org_id = ANY($1) AND embedding_model = 'test-lexicon-v1'",
-          [COMPANIES],
+          "SELECT count(DISTINCT org_id)::int AS n FROM policy_passages WHERE org_id = ANY($1) AND embedding_model = $2",
+          [COMPANIES, TEST_EMBEDDER],
         )
       ).rows[0].n,
   );
@@ -308,6 +309,7 @@ describe("4. tools", { timeout: 180_000 }, () => {
     invite_member: "writes the auth database (D1); test/company-tools.test.ts",
     remove_member: "writes the auth database (D1); test/company-tools.test.ts",
     create_order: "writes; checked below for identical not-found answers, and in test/create-order.test.ts",
+    add_policy_document: "writes the company's own documents; test/add-policy-document.test.ts",
   };
 
   const clients: Record<string, McpClient> = {};

@@ -5,6 +5,7 @@ import { databaseErrorResult } from "../sales/format";
 import { embed } from "../search/embed";
 import {
   DEFAULT_PRODUCT_RESULTS,
+  ITERATIVE_SCAN_SQL,
   MAX_PRODUCT_RESULTS,
   PRODUCT_MODELS_SQL,
   roundSimilarity,
@@ -81,6 +82,7 @@ export function registerFindProducts(server: McpServer, ctx: TenantContext): voi
 
       try {
         const { rows, models } = await forTenant(ctx, async (db) => {
+          await db.query(ITERATIVE_SCAN_SQL);
           const found = await db.query<Product>(SEARCH_PRODUCTS_SQL, [ctx.orgId, toVectorLiteral(vector), model, limit]);
           if (found.rows.length > 0) return { rows: found.rows, models: [] };
           const loaded = await db.query<{ model: string | null; rows: number }>(PRODUCT_MODELS_SQL, [ctx.orgId]);

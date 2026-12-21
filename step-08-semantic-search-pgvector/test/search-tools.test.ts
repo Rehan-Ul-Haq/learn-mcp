@@ -113,6 +113,25 @@ afterAll(async () => {
   await Promise.all(companies.map((c) => c.client.close()));
 });
 
+// Both search tools turn on iterative scan before searching, or a shared
+// HNSW index could hand a company fewer rules than it has (migration 0010).
+// Checked in the source, because at the dev branch's size Postgres doesn't
+// use the index, so no search here could show the difference.
+const TOOL_SOURCES = import.meta.glob("../src/tools/{search-sales-policy,find-products}.ts", {
+  query: "?raw",
+  import: "default",
+  eager: true,
+}) as Record<string, string>;
+it("turns on iterative scan before every vector search", () => {
+  expect(Object.keys(TOOL_SOURCES)).toHaveLength(2);
+  for (const [path, source] of Object.entries(TOOL_SOURCES)) {
+    const scan = source.indexOf("await db.query(ITERATIVE_SCAN_SQL)");
+    const search = source.search(/await db\.query<\w+>\(SEARCH_\w+_SQL/);
+    expect(scan, path).toBeGreaterThan(-1);
+    expect(scan, path).toBeLessThan(search);
+  }
+});
+
 describe("tools/list", () => {
   it("lists both as read-only, taking only plain words, never a company", async () => {
     const { tools } = await indus.client.listTools();
@@ -178,7 +197,7 @@ describe("search_sales_policy", () => {
   it("refuses to compare a question with passages from another model", async () => {
     const found = await searchPolicy(otherModel, "Can I give a new shop 8% off?");
     expect(found.isError).toBe(true);
-    expect(found.text).toMatch(/embedded with some-other-model, not test-lexicon-v1/);
+    expect(found.text).toContain(`embedded with some-other-model, not ${TEST_EMBEDDER}`);
   });
 
   it.each([

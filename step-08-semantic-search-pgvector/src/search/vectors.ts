@@ -15,7 +15,11 @@ export const BGE_M3 = "@cf/baai/bge-m3";
 
 // The stand-in for tests and CI: no network, no account, the same numbers
 // every time. Not a model of meaning, only a fixed word list (below).
-export const TEST_EMBEDDER = "test-lexicon-v1";
+// Its name changes with its word list: the same text then gets different
+// numbers, so rows stored with the old list must count as another model
+// (v2: hyphenated words split, time words dropped, stationery split up,
+// returns and refunds one idea, after the question set showed the gaps).
+export const TEST_EMBEDDER = "test-lexicon-v2";
 
 // bge-m3 makes 1,024 numbers per text, and the database columns are
 // vector(1024). Cloudflare doesn't publish the length, so every embedding is
@@ -68,7 +72,7 @@ export function toVectorLiteral(vector: number[]): string {
 }
 
 // ---------------------------------------------------------------------------
-// The test embedder (book field guide F4: "test-lexicon-v1").
+// The test embedder (book field guide F4 calls its own "test-lexicon-v1").
 //
 // It turns words into numbers with a short fixed word list, so that words a
 // person might use for the same thing ("PO" and "purchase order", "refund"
@@ -87,25 +91,33 @@ export function toVectorLiteral(vector: number[]): string {
 // words are matched before single words.
 const IDEAS: string[][] = [
   ["discount*", "off", "reduction", "reductions", "cheaper", "concession*", "markdown*", "rebate*", "price cut"],
-  ["new", "first", "first-time", "newcomer*", "new customer", "new shop", "new client"],
+  ["new", "first", "first time", "newcomer*", "new customer", "new shop", "new client"],
   ["repeat", "regular*", "existing", "loyal*", "returning customer", "old customer"],
-  ["approv*", "permission", "authori*", "sign-off", "sign off", "manager*", "director*", "supervisor*", "boss"],
-  ["return", "returns", "returned", "returning", "send back", "sent back", "take back", "taken back", "exchang*"],
-  ["refund*", "money back", "reimburs*", "credited", "repay*"],
+  ["approv*", "permission", "authori*", "sign off", "manager*", "director*", "supervisor*", "boss"],
+  // Sending goods back and getting money back: one idea to a customer.
+  ["return", "returns", "returned", "returning", "send back", "sent back", "take back", "taken back", "exchang*",
+    "refund*", "money back", "reimburs*", "credited", "repay*"],
   ["opened", "open", "unsealed", "used", "broken seal"],
   ["unopened", "sealed", "unused", "original packaging", "original packing"],
-  ["damag*", "broken", "defect*", "faulty", "fault", "spoil*", "expir*", "rotten", "leak*", "not working", "stopped working"],
+  ["damag*", "broke", "broken", "defect*", "faulty", "fault", "spoil*", "expir*", "rotten", "leak*", "not working",
+    "stopped working", "stops working", "stop working"],
   ["credit", "credits", "pay later", "on account", "payment terms", "credit terms", "udhaar"],
   ["overdue", "late", "unpaid", "outstanding", "arrears", "behind on"],
+  // "Two months late" and "60 days overdue": the same length of time.
+  ["two months", "60 days", "sixty days"],
   ["cash", "cod", "cash on delivery", "advance", "upfront", "up front", "prepay*", "in advance"],
   ["limit*", "maximum", "max", "cap", "most", "up to", "ceiling", "highest", "biggest"],
   ["bulk", "large", "big", "wholesale", "quantit*", "lot of"],
   ["price*", "pricing", "list price", "cost*", "rate", "rates"],
   ["invoice*", "receipt*", "bill", "bills", "proof of purchase"],
   ["deliver*", "transit", "shipping", "shipment*", "courier*", "dispatch*"],
-  ["day", "days", "week", "weeks", "hour", "hours", "within", "deadline", "how long", "how soon"],
+  ["deadline", "how long", "how soon", "due"],
   ["food*", "grocer*", "spice*", "rice", "sugar", "oil", "ghee", "edible", "perishab*", "daal", "tea", "juice"],
-  ["stationery", "paper*", "ream*", "pen", "pens", "stapler*", "marker*", "file", "files", "office supplies"],
+  ["stationery", "office supplies"],
+  ["paper*", "ream*", "sheet*", "a4"],
+  ["pen", "pens", "marker*", "whiteboard*"],
+  ["stapler*", "office tool", "office tools"],
+  ["file", "files", "folder*"],
   ["school*", "college*", "universit*", "government", "institution*", "public sector"],
   ["customer*", "client*", "buyer*", "shop", "shops", "store", "stores", "retailer*"],
   ["order", "orders", "ordered", "purchase*", "po", "pos", "purchase order"],
@@ -123,7 +135,10 @@ const STOP_WORDS = new Set(
   ("a an the and or but if of to in on at by for from with as is are was were be been being it its this that these those " +
     "i we you he she they me us him them my our your his her their can could may might will would shall should do does " +
     "did done have has had not no yes any some all each every what which who whom when where why how there here than " +
-    "then so such too very just also only about into over under again more less other own same s t").split(" "),
+    "then so such too very just also only about into over under again more less other own same s t " +
+    // Lengths of time say little about the topic, and matched everything:
+    // "how many days of leave" came close to "due within 30 days".
+    "day days week weeks hour hours within").split(" "),
 );
 // Dimension 0 is used only for a text with no words at all, which then points
 // in a direction no passage does: it matches nothing, rather than having no
@@ -139,8 +154,9 @@ export function testEmbed(texts: string[]): number[][] {
 
 function embedOne(text: string): number[] {
   const vector = new Array<number>(EMBEDDING_DIMENSIONS).fill(0);
-  // Lower case; keep letters, digits and hyphens; everything else separates words.
-  let rest = ` ${text.toLowerCase().replace(/[^a-z0-9-]+/g, " ").trim()} `;
+  // Lower case; keep letters and digits; everything else, hyphens too,
+  // separates words ("brand-new" is "brand new").
+  let rest = ` ${text.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()} `;
 
   // Phrases first, so "purchase order" counts once, as one idea.
   IDEAS.forEach((terms, idea) => {

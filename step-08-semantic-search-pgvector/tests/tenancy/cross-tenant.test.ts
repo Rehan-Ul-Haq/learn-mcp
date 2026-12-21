@@ -83,6 +83,13 @@ beforeAll(async () => {
   await env.AUTH_DB.prepare("INSERT INTO tenants VALUES (?, 'enterprise', ?)").bind(DEDICATED.orgId, DEDICATED.database).run();
 }, 120_000);
 
+// The policy document the attacker saves, and how to list a company's documents.
+const PLANTED = "xt-planted";
+const documentsOf = (company: Company) =>
+  forTenant(company, async (db) =>
+    (await db.query<{ id: string }>("SELECT document_id AS id FROM policy_documents WHERE org_id = $1 ORDER BY 1", [company.orgId])).rows.map((r) => r.id),
+  );
+
 async function withClient<T>(user: Connection, work: (client: Client) => Promise<T>): Promise<T> {
   const client = await mcpClient(user.accessToken);
   try {
@@ -120,6 +127,8 @@ describe.each(DIRECTIONS)("%s can't reach %s", { timeout: 240_000 }, (_attacker,
         ...target.secrets.filter((s) => /^\d+\. /.test(s)).slice(0, 3).map((question) => ({ question: question.slice(0, 500) })),
       ],
       find_products: [{ description: target.product }, { description: "soap for washing pots and pans" }],
+      // Saves only into the attacker's own company (checked and removed below).
+      add_policy_document: [{ document_id: PLANTED, text: "# Planted\n\n1. A rule an attacker added." }],
       get_company_settings: [{}],
       update_company_settings: [{ currency: "PKR" }],
       invite_member: [{ email: theirAdmin }],
@@ -127,6 +136,7 @@ describe.each(DIRECTIONS)("%s can't reach %s", { timeout: 240_000 }, (_attacker,
     };
     const secrets = [...target.secrets, theirAdmin, victim.orgId];
     let sawOwnData = false;
+    const victimDocuments = await documentsOf(victim);
 
     await withClient(admins.get(attacker)!, async (client) => {
       // A new tool must be attacked here too, or this fails.
@@ -144,6 +154,12 @@ describe.each(DIRECTIONS)("%s can't reach %s", { timeout: 240_000 }, (_attacker,
       }
     });
     expect(sawOwnData, "the control: the tools do return the attacker's own data").toBe(true);
+    // The document went into the attacker's company only, and the victim's are as they were.
+    expect(await documentsOf(victim)).toEqual(victimDocuments);
+    expect(await documentsOf(attacker)).toContain(PLANTED);
+    await forTenant(attacker, (db) => db.query(`DELETE FROM policy_documents WHERE org_id = $1 AND document_id = '${PLANTED}'`, [attacker.orgId]), {
+      write: true,
+    });
     // And the person they tried to remove is still there.
     await withClient(admins.get(victim)!, async (client) => expect((await client.callTool({ name: "whoami", arguments: {} })).isError).toBeFalsy());
   });

@@ -67,14 +67,14 @@ export default defineConfig({
       // instead, from CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE
       // in .dev.vars.
       HYPERDRIVE: bindings.hyperdrive({
-        id: "REPLACE-WITH-STEP-08-HYPERDRIVE-ID",
+        id: "519c87b1e2c94b32b55703f4424b8562",
       }),
       // A dedicated database, for the one enterprise company whose row in the
       // tenants table names this binding (src/db/router.ts). Same role, same
       // migrations, caching off. Created the same way, named
       // learn-mcp-step-08-retailer.
       HYPERDRIVE_RETAILER: bindings.hyperdrive({
-        id: "REPLACE-WITH-STEP-08-RETAILER-HYPERDRIVE-ID",
+        id: "645adae9ee3d4fcca3562b661b1652b9",
       }),
 
       // A cache of each company's settings (src/tenant/settings.ts). Every key

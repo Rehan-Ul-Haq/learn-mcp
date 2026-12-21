@@ -13,13 +13,25 @@ import { BGE_M3, TEST_EMBEDDER } from "./vectors.ts";
 // The lowest similarity a search accepts (book lesson 19.15). Below it, the
 // tool abstains instead of handing the model the closest wrong rule.
 // Similarity is 1 minus cosine distance: 1 means the same meaning.
-//   bge-m3: the book's starting point, to be set from the question set
-//     (evals/retrieval.json, prompt 7).
+//   bge-m3: set from the question set (npm run eval:retrieval -- --model
+//     bge-m3). The off-topic questions scored at most 0.48 and the weakest
+//     expected rule 0.57, so 0.52 sits between them, with room on both
+//     sides. Measured on twelve questions only: see NOTES.md.
 //   the test embedder: the book's value for its word-list stand-in.
 export const SEARCH_THRESHOLDS: Record<string, number> = {
-  [BGE_M3]: 0.5,
+  [BGE_M3]: 0.52,
   [TEST_EMBEDDER]: 0.3,
 };
+
+// Run first in every search transaction, before a query that orders by
+// distance. With the HNSW indexes (migration 0010), an index scan returns
+// its nearest rows from every company, and only then are other companies'
+// rows removed: a company could get fewer rules than it has, or none. With
+// iterative scan, the index keeps going until it has enough rows that pass
+// the filter, in exact distance order (strict_order). LOCAL: it ends with
+// the transaction, so it can't carry over to another request on a pooled
+// connection.
+export const ITERATIVE_SCAN_SQL = "SET LOCAL hnsw.iterative_scan = strict_order";
 
 export const POLICY_RESULTS = 3;
 export const DEFAULT_PRODUCT_RESULTS = 5;

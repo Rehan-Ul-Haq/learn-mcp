@@ -34,8 +34,9 @@ import { withDb } from "./client";
 import { databaseFor } from "./router";
 
 export interface TenantOptions {
-  // Only create_order writes. Every other tool runs READ ONLY, so even a
-  // bug in one of them can't change data.
+  // Only the tools that save something write (create_order,
+  // update_company_settings, add_policy_document). Every other tool runs
+  // READ ONLY, so even a bug in one of them can't change data.
   write?: boolean;
 }
 

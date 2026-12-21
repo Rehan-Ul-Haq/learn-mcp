@@ -4,6 +4,7 @@ import { forTenant } from "../db/tenant";
 import { databaseErrorResult } from "../sales/format";
 import { embed } from "../search/embed";
 import {
+  ITERATIVE_SCAN_SQL,
   POLICY_MODELS_SQL,
   POLICY_RESULTS,
   roundSimilarity,
@@ -78,6 +79,7 @@ export function registerSearchSalesPolicy(server: McpServer, ctx: TenantContext)
 
       try {
         const { rows, models } = await forTenant(ctx, async (db) => {
+          await db.query(ITERATIVE_SCAN_SQL);
           const found = await db.query<Passage>(SEARCH_POLICIES_SQL, [ctx.orgId, toVectorLiteral(vector), model, POLICY_RESULTS]);
           if (found.rows.length > 0) return { rows: found.rows, models: [] };
           const loaded = await db.query<{ model: string; rows: number }>(POLICY_MODELS_SQL, [ctx.orgId]);

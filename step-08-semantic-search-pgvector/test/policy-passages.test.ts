@@ -102,8 +102,16 @@ describe("the columns refuse what a search couldn't use", () => {
     expect(await attempt(ADD_PASSAGE, [OURS, "returns", 1, "An orphan", embedding(0)])).toBe("23503"); // foreign_key_violation
   });
 
+  // Each sets both columns itself, so the answer doesn't depend on whether
+  // npm run embed has filled them in on this branch.
   it("a product embedding that doesn't say which model made it", async () => {
-    expect(await attempt("UPDATE products SET description_embedding = $1::vector", [embedding(0)])).toBe("23514"); // check_violation
+    const sql = "UPDATE products SET description_embedding = $1::vector, description_model = NULL";
+    expect(await attempt(sql, [embedding(0)])).toBe("23514"); // check_violation
+  });
+
+  it("a product embedding with no description to have come from", async () => {
+    const sql = "UPDATE products SET description_embedding = $1::vector, description_model = 'test', description = NULL";
+    expect(await attempt(sql, [embedding(0)])).toBe("23514");
   });
 });
 

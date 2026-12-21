@@ -25,7 +25,8 @@
     "db:seed:production": "node --env-file=.dev.vars.production scripts/seed-my-company.ts",
     "embed": "node --env-file-if-exists=.dev.vars --env-file-if-exists=.dev.vars.ai scripts/embed.ts",
     "embed:test-fixtures": "node --env-file-if-exists=.dev.vars scripts/embed.ts --test-fixtures",
-    "embed:production": "node --env-file=.dev.vars.production --env-file-if-exists=.dev.vars.ai scripts/embed.ts"
+    "embed:production": "node --env-file=.dev.vars.production --env-file-if-exists=.dev.vars.ai scripts/embed.ts",
+    "eval:retrieval": "node --env-file-if-exists=.dev.vars.ai scripts/eval-retrieval.ts"
   },
   "dependencies": {
     "@better-auth/cimd": "1.7.29",

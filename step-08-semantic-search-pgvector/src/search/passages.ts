@@ -13,6 +13,10 @@ export interface PolicyDocument {
   rules: { line: number; content: string }[];
 }
 
+// A whole document, as pasted into add_policy_document: room for the 50
+// rules below with some text around them, and still small enough to embed in
+// a couple of calls to Workers AI.
+export const MAX_DOCUMENT_LENGTH = 20_000;
 export const MAX_RULES = 50;
 export const MAX_RULE_LENGTH = 1000; // policy_passages.content allows 1,000 characters
 export const MAX_TITLE_LENGTH = 200;
@@ -26,6 +30,11 @@ export class PolicyFormatError extends Error {
 // rules, each on one line ("1. ...", "2. ..."). Only the numbered lines
 // become passages. Lines are counted from 1, as an editor shows them.
 export function parsePolicyDocument(text: string): PolicyDocument {
+  if (text.length > MAX_DOCUMENT_LENGTH) {
+    throw new PolicyFormatError(
+      `The document is ${text.length.toLocaleString("en-US")} characters long; the limit is ${MAX_DOCUMENT_LENGTH.toLocaleString("en-US")}. Split it into smaller documents.`,
+    );
+  }
   const lines = text.replaceAll("\r\n", "\n").split("\n");
   const title = lines.find((line) => line.startsWith("# "))?.slice(2).trim();
   if (!title) throw new PolicyFormatError('The document needs a title line that starts with "# ".');

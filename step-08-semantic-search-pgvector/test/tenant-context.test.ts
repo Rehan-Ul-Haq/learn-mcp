@@ -27,6 +27,7 @@ const VALID_ARGUMENTS: Record<string, Record<string, unknown>> = {
   create_order: { customer: "Someone", items: [{ product: "Something", quantity: 1 }] },
   search_sales_policy: { question: "Can I give a new customer a discount?" },
   find_products: { description: "soap for washing pots and pans" },
+  add_policy_document: { document_id: "test-document", text: "# Test\n\n1. A rule." },
 };
 
 describe("resolveTenant", () => {

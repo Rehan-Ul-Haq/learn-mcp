@@ -41,8 +41,9 @@ import { Client } from "pg";
 import { type DatabaseBinding, SHARED_DATABASE } from "../src/db/databases.ts";
 import { describeDatabaseUrl } from "../src/db/url.ts";
 import { DOCUMENT_ID, parsePolicyDocument } from "../src/search/passages.ts";
-import { BGE_M3, checkVectors, embeddingsMode, TEST_EMBEDDER, testEmbed, toVectorLiteral } from "../src/search/vectors.ts";
+import { embeddingsMode, toVectorLiteral } from "../src/search/vectors.ts";
 import { databaseArgument, ownerUrl } from "./owner-url.ts";
+import { embedTexts } from "./workers-ai.ts";
 
 const STEP_DIR = join(import.meta.dirname, "..");
 const POLICY_SETS = ["indus", "margalla"] as const;
@@ -55,7 +56,6 @@ const TEST_FIXTURES: [string, DatabaseBinding][] = [
   ["retailer_test", "HYPERDRIVE_RETAILER"],
 ];
 const COMPANY_ID = /^[A-Za-z0-9_-]{1,64}$/; // the same rule as the tenant_id domain
-const BATCH = 32; // texts per call to Workers AI
 
 interface LoadedDocument {
   documentId: string;
@@ -103,7 +103,7 @@ async function load(company: string, database: DatabaseBinding, chosen: PolicySe
     // Everything is embedded first, so no transaction stays open while the
     // model works, and nothing is stored unless every vector is good.
     const passages = documents.flatMap((d) => d.rules.map((rule) => rule.content));
-    const { model, vectors } = await embedAll([...passages, ...products.map((p) => p.description)]);
+    const { model, vectors } = await embedTexts([...passages, ...products.map((p) => p.description)], embeddingsMode(process.env.EMBEDDINGS));
     console.log(`  Policies: policies/${policySet}/. Model: ${model}.`);
 
     await db.query("BEGIN");
@@ -187,42 +187,6 @@ async function readPolicies(policySet: PolicySet): Promise<LoadedDocument[]> {
       }
     }),
   );
-}
-
-async function embedAll(texts: string[]): Promise<{ model: string; vectors: number[][] }> {
-  if (embeddingsMode(process.env.EMBEDDINGS) === "test") {
-    return { model: TEST_EMBEDDER, vectors: checkVectors(testEmbed(texts), texts.length, TEST_EMBEDDER) };
-  }
-  const account = process.env.WORKERS_AI_ACCOUNT_ID?.trim();
-  const token = process.env.WORKERS_AI_API_TOKEN?.trim();
-  if (!account || !token) {
-    throw new Error(
-      "WORKERS_AI_ACCOUNT_ID and WORKERS_AI_API_TOKEN are not set. Put them in .dev.vars.ai (see .dev.vars.example), " +
-        "or run with EMBEDDINGS=test to try the script without the real model.",
-    );
-  }
-  const vectors: number[][] = [];
-  for (let start = 0; start < texts.length; start += BATCH) {
-    const batch = texts.slice(start, start + BATCH);
-    const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(account)}/ai/run/${BGE_M3}`, {
-      method: "POST",
-      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-      body: JSON.stringify({ text: batch }),
-    });
-    const body = (await response.json().catch(() => null)) as {
-      success?: boolean;
-      result?: { data?: unknown };
-      errors?: { message?: string }[];
-    } | null;
-    if (!response.ok || !body?.success) {
-      // Cloudflare's own reasons (a token without Workers AI permission, a
-      // wrong account ID, the free allowance used up). They never include the token.
-      const reasons = body?.errors?.map((e) => e.message).filter(Boolean).join("; ") || "no reason given";
-      throw new Error(`Workers AI refused the request (HTTP ${response.status}): ${reasons}`);
-    }
-    vectors.push(...checkVectors(body.result?.data, batch.length, BGE_M3));
-  }
-  return { model: BGE_M3, vectors };
 }
 
 main().catch((error: unknown) => {

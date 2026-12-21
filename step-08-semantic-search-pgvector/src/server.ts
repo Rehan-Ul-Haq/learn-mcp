@@ -3,6 +3,7 @@ import type { TenantContext } from "./tenant/context";
 import { registerAnswerBusinessQuestion } from "./tools/answer-business-question";
 import { registerCompareDesigns } from "./tools/compare-designs";
 import { registerCompanySettings } from "./tools/company-settings";
+import { registerAddPolicyDocument } from "./tools/add-policy-document";
 import { registerCreateOrder } from "./tools/create-order";
 import { registerFindProducts } from "./tools/find-products";
 import { registerSearchSalesPolicy } from "./tools/search-sales-policy";
@@ -55,6 +56,9 @@ export function createServer({ ctx }: ServerOptions): McpServer {
   // descriptions. Both cite what they found, or abstain.
   registerSearchSalesPolicy(server, ctx);
   registerFindProducts(server, ctx);
+  // Admins add or replace a policy document; it is embedded through the
+  // AI binding and searchable at once.
+  registerAddPolicyDocument(server, ctx);
 
   return server;
 }
