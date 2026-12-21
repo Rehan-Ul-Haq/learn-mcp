@@ -87,6 +87,9 @@ async function load(company: string, database: DatabaseBinding, chosen: PolicySe
   }
   const connectionString = ownerUrl(database);
   const db = new Client({ connectionString, connectionTimeoutMillis: 15_000 });
+  // A dropped connection then fails the current query with a message, instead
+  // of crashing the script. Postgres undoes the open transaction either way.
+  db.on("error", () => {});
   await db.connect();
   try {
     console.log(`\n${company} on ${describeDatabaseUrl(connectionString)}`);

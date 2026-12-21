@@ -1,3 +1,5 @@
+**Live MCP URL:** https://learn-mcp-step-08.sr-rehan.workers.dev/mcp
+
 # Step 08 notes: search by meaning with pgvector
 
 ## Retrieval: the question set (prompt 7)
@@ -90,14 +92,48 @@ Without iterative scan, the index handed over its 40 nearest rows from all compa
 
 Embedding is close to free. The real cost is storage, and most of it is the index, not the text. Loading the policies is a one-time cost, paid again only when a document changes or the model changes (then everything is embedded again, because two models' numbers can't be compared).
 
-## Reflection
+## Testing in Claude and ChatGPT (prompt 8)
 
-> **Draft.** Lessons collected while building. At the end of the step, rewrite them in my own words as the three lines the checklist asks for: what I learned, what was hard and how I got past it, and what I will learn next on my own.
+Two companies on the live server, each a new sign-up on step 8's own sign-in database:
 
-### Collected along the way
+| Who | Client | Company | Data and policies | Where its data lives |
+| --- | --- | --- | --- | --- |
+| Me (the Sara role) | Claude | Panaversity Org's company | Indus Traders' (new customers: at most 5% off) | the shared database, row-level security |
+| Omar | ChatGPT | Omar's company | Margalla Supplies' (new customers: up to 10% off) | the retailer's own database (enterprise tier) |
+
+| Prompt | Claude, my company | ChatGPT, Omar's company |
+| --- | --- | --- |
+| "A shop ordering from us for the first time wants 8% off. Can I agree to that?" | **No**: at most 5% (Discounts, line 6). It also cited the 8% rule as for regular customers only (line 7), and cash on delivery for the first three orders (Credit terms, line 5) | **Yes**: up to 10% on a first order (Discounts, line 6), and anything above needs the managing director (line 9) |
+| A question the policies don't cover | "Annual leave": **abstained**, said the sales policies don't cover it, and suggested asking HR | "Delivery on Sundays": **abstained**, and suggested confirming with a manager |
+| A product by what it is for | "Getting grease off pots and pans": Dishwashing Liquid 500ml | "Something to fasten loose sheets of paper together": Stapler |
+
+What I saw:
+
+- **The same question got each company's own rule**, cited by document and line, from two clients, two tiers and two databases.
+- **The 8% trap from prompt 7 didn't fool the model.** Search by meaning ranks the regular-customer "8%" rule high, but the tool returns both rules, and Claude read both and answered from the right one. That is why the tool returns up to three rules, not one.
+- **Product search returns weaker matches too.** For "grease off pots and pans", the other products above the threshold were cooking oils, ghee and saffron ("grease" is close to "oil" in meaning). Claude picked the right one and said so. Product search uses the same 0.52 threshold as the policies, measured only on policy questions: product questions in the question set would show whether it needs its own.
+
+Screenshots: `claude.png` and `chatgpt.png` in this folder.
+
+## Production setup (prompt 8)
+
+- **Neon:** branch `step-08` from `step-07` in both projects; migrations 0009 and 0010 applied to both (`npm run db:migrate:all:production`).
+- **Hyperdrive:** `learn-mcp-step-08` and `learn-mcp-step-08-retailer`, both as the connector role `stockroom_app` with query caching off. `npm run db:connector-password:production` wrote each request with a new password into `hyperdrive.json`, I ran `npx cf hyperdrive create` myself, and deleted the file.
+- **The auth secret:** the first deploy was refused, because a new Worker can't be given a secret in advance. I generated a new `BETTER_AUTH_SECRET` into a git-ignored file, deployed with `--secrets-file`, and deleted the file. It's set once: a new one would sign everyone out.
+- **New sign-ups:** step 8 has its own D1 database, so both accounts are new, with new company IDs. Omar's company is a row in its `tenants` table (`enterprise`, `HYPERDRIVE_RETAILER`).
+- **Omar's database:** the retailer's `step-08` branch still held Omar's old step 7 company, and the seed script refuses a dedicated database with another company's rows. I deleted those rows from the step 8 copy only (step 7's branch keeps them), then copied Margalla Supplies' data across from the shared database, because the dedicated database has no demo companies to copy from.
+- **Embedding:** `npm run embed:production` for both companies with bge-m3. The first run lost its connection to Neon partway through; the transaction was undone and nothing half-saved was left, so running it again was safe.
+
+## Lessons collected along the way
 
 - **Embed before the transaction, not inside it** (prompt 6, `add_policy_document`). Calling the AI model can take a second or two. If that happens inside the database transaction, the transaction sits open the whole time, holding a pooled connection and locking the rows it has changed. So I make the embeddings first, then open `forTenant` only to delete the old document and save the new one. If the model fails, the database hasn't been touched yet. Rule 25 in [learning/learning.md](../learning/learning.md#the-design-rules-i-will-reuse).
 - **What HNSW is** (prompt 8). An index that works like a map of roads between rules, each rule linked to its nearest neighbours in meaning, in layers like motorways, main roads and streets. A search follows the roads that get closer to the question, so it checks only a small part of the rules. It's fast on millions of rows, but approximate: it can miss a true closest rule now and then.
 - **One shared index searches first and filters second** (prompt 8). Without an index, Postgres filters by company first and compares the question with every Indus rule: exact, and instant at about 15 rules. With one HNSW map for all companies, Postgres takes the 40 closest rows from every company and only then drops the ones that aren't Indus's. Sara could get 1 rule, or none and a wrong "not covered". Nothing leaks, but the answer is worse. What confused me at first: I thought an index meant "more work"; it actually means less work, done on the wrong pile.
 - **My idea: one map per company, through partitioning** (prompt 8). Split `policy_passages` by company, each part with its own HNSW map. Postgres opens only Sara's company's part, then searches only Indus's map, so all its candidates are Indus's. It's worth it only for a big company. Small companies need no index, and a company that wants full separation gets its own database (step 7). Rule 26 in [learning/learning.md](../learning/learning.md#the-design-rules-i-will-reuse).
 - **What I will learn next on my own:** build a partitioned `policy_passages` on a throwaway Neon branch with thousands of fake passages for one company, and compare `EXPLAIN`, speed and the question set's scores with and without the per-company index. Also try pgvector's iterative scan.
+
+## Reflection
+
+- **What I learned:** search by meaning needs two separate things: a model to turn text into numbers (bge-m3 on Workers AI), and Neon to keep the numbers and find the nearest ones, under the same row-level security as the orders. The question and the rules must come from the same model, and the threshold must be measured, because a real answer scored 0.57 while an off-topic question scored 0.48.
+- **What was hard, and how I got past it:** I couldn't see why a Cloudflare token was needed when the vectors live in Neon, and the token then failed with "Authentication error". Drawing the two moments (loading rules from my computer with a token, answering questions inside the Worker with a binding) made it clear, and the error turned out to be the wrong account ID, not the token.
+- **What I will learn next on my own:** split `policy_passages` by company on a throwaway Neon branch with thousands of fake rules for one company, and compare `EXPLAIN`, speed and the question set's scores with one HNSW index for everyone, iterative scan on, against one index per company.
