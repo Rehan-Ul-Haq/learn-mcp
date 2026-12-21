@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Stockroom widget preview</title>
+    <style>
+      body { font: 14px system-ui, sans-serif; margin: 0; display: grid; grid-template-columns: 320px 1fr; min-height: 100vh; }
+      aside { padding: 14px; border-right: 1px solid #ccc; background: #f6f7f9; }
+      aside h1 { font-size: 16px; margin: 0 0 8px; }
+      aside label { display: block; margin: 10px 0 4px; font-weight: 600; }
+      aside select { width: 100%; font: inherit; padding: 4px; }
+      #log { font: 12px ui-monospace, monospace; white-space: pre-wrap; background: #fff; border: 1px solid #ddd; padding: 6px; max-height: 45vh; overflow: auto; }
+      main { padding: 16px; }
+      main.dark { background: #111214; }
+      /* The widgets are transparent, like on a real host's card: the frame
+         takes the theme's colour scheme so the browser paints it to match. */
+      main.dark iframe { color-scheme: dark; background: #1e1f22; }
+      main.light iframe { color-scheme: light; background: #ffffff; }
+      iframe { width: 100%; max-width: 720px; border: 1px solid #ccc; border-radius: 10px; height: 200px; }
+    </style>
+  </head>
+  <body>
+    <aside>
+      <h1>Widget preview</h1>
+      <p>A test host: it plays the part of Claude or ChatGPT, using the same MCP Apps protocol (ext-apps' AppBridge), with sample results instead of a server.</p>
+      <label for="scenario">Scenario</label>
+      <select id="scenario"></select>
+      <label for="theme">Host theme</label>
+      <select id="theme">
+        <option value="light">Light</option>
+        <option value="dark">Dark</option>
+      </select>
+      <label>What the widget sent the host</label>
+      <div id="log" aria-live="polite"></div>
+    </aside>
+    <main id="stage"></main>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>
