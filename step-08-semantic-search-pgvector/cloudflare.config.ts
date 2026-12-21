@@ -6,7 +6,17 @@ import * as entrypoint from "./src/index.ts" with { type: "cf-worker" };
 // This step's Cloudflare configuration, read by the Cloudflare CLI (`cf dev`,
 // `cf build`, `cf deploy`), by Cloudflare's Vite plugin (vite.config.ts) and
 // by the tests (vitest.config.ts). It replaces step 7's wrangler.jsonc.
-export default defineConfig({
+
+// The Worker's origin. Better Auth builds every URL it publishes from it, so
+// it must be where the Worker really runs: the local server during `cf dev`
+// (mode "development"), the live URL when built for `cf deploy`. Chosen here
+// because `cf dev` doesn't take these two values from .dev.vars, as Wrangler
+// did: without this, the local server sent sign-in to the live one.
+// (The tests set their own, in vitest.config.ts.)
+const LIVE_ORIGIN = "https://learn-mcp-step-08.sr-rehan.workers.dev";
+const LOCAL_ORIGIN = "http://localhost:5173";
+
+export default defineConfig(({ mode }) => ({
   worker: {
     // Each step deploys as its own Worker, so earlier steps stay live while they are graded.
     name: "learn-mcp-step-08",
@@ -24,11 +34,11 @@ export default defineConfig({
       BETTER_AUTH_SECRET: bindings.secret(),
 
       // Public settings (not secrets: both URLs appear in the discovery
-      // metadata). .dev.vars overrides them with localhost values for `cf dev`.
+      // metadata). Local or live, by mode (above).
       // This Worker's origin. Better Auth builds every URL it publishes from it.
-      BETTER_AUTH_URL: bindings.text("https://learn-mcp-step-08.sr-rehan.workers.dev"),
+      BETTER_AUTH_URL: bindings.text(mode === "development" ? LOCAL_ORIGIN : LIVE_ORIGIN),
       // The MCP endpoint that access tokens are issued for (their audience).
-      MCP_RESOURCE_URL: bindings.text("https://learn-mcp-step-08.sr-rehan.workers.dev/mcp"),
+      MCP_RESOURCE_URL: bindings.text(`${mode === "development" ? LOCAL_ORIGIN : LIVE_ORIGIN}/mcp`),
 
       // Better Auth's database: users, sessions, signing keys, OAuth clients
       // and tokens, companies and members. Auth data only; business data is in
@@ -97,4 +107,4 @@ export default defineConfig({
       EMBEDDINGS: bindings.text("workers-ai"),
     },
   },
-});
+}));

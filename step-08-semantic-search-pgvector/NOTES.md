@@ -2,6 +2,76 @@
 
 # Step 08 notes: search by meaning with pgvector
 
+## In my words
+
+### What I built
+
+The step 7 sales server can now answer questions about each company's own documents, not only its tables, and cite the rule it used.
+
+| Part | What it does |
+| --- | --- |
+| Migration 0009 | Turns on pgvector, and adds `policy_documents` and `policy_passages` (one row per rule, with its line and a 1,024-number embedding) plus a description for every product, all under forced row-level security |
+| Migration 0010 | HNSW indexes for later, when the tables grow |
+| `search_sales_policy` | Finds the three rules closest in meaning for the signed-in company, with document, line and similarity, or abstains below 0.52 |
+| `find_products` | Finds products by what they are for, from their descriptions |
+| `add_policy_document` | Admins add or replace a document; each numbered rule becomes a searchable passage |
+| `npm run embed` | Loads the policies and product descriptions for one company, embedded by bge-m3 |
+| `evals/retrieval.json` and `npm run eval:retrieval` | Twelve questions that measure the search; CI runs them on every push |
+
+I also moved this step from Wrangler to the Cloudflare CLI (`cloudflare.config.ts`, built with Vite).
+
+### The choices I made
+
+- **Vectors stay in Neon**, in the same rows as the company, so the row-level security I already trust protects them too. No separate vector database.
+- **One model for everything.** Every embedding records the model that made it, and a search only compares rows from its own model.
+- **Threshold 0.52**, measured with the question set (below), not guessed.
+- **No hybrid search**: it didn't improve the question set.
+- **Iterative scan** in both search tools, because one shared HNSW index can hand a company too few rules (measured below).
+- **The demo companies are test data.** They are loaded with the test embedder, and my real companies with bge-m3.
+- **The Worker's own address comes from `cloudflare.config.ts`, by mode**: `http://localhost:5173` during `npm run dev`, the live URL when built for deploy. Under Wrangler, `.dev.vars` set it locally; `cf dev` doesn't take it from there, so at first my local server sent sign-in to the live one. I found it while checking these notes.
+
+### How to run it
+
+On your own `step-08-dev` branches (one in the shared Neon project, one in the retailer's):
+
+```
+npm ci
+cp .dev.vars.example .dev.vars            # fill in both dev owner strings and a new BETTER_AUTH_SECRET
+npm run db:migrate:all                    # migrations 0001 to 0010, on both databases
+npm run db:connector-password             # the connector's password, written into .dev.vars
+npm run db:connector-password -- HYPERDRIVE_RETAILER
+npm run db:seed -- retailer_test HYPERDRIVE_RETAILER   # the dedicated test company (from step 7)
+npm run embed:test-fixtures               # the companies the tests search, with the test embedder
+npm test
+npm run eval:retrieval                    # what CI runs
+npm run dev                               # the local server, at http://localhost:5173/mcp
+```
+
+On a fresh database, `npm test` needs the last two setup lines: without `embed:test-fixtures` the data matrix stops with "Load the search test fixtures first", and without the `retailer_test` seed the cross-tenant tests have no dedicated company to attack.
+
+The real model: put `WORKERS_AI_ACCOUNT_ID` and `WORKERS_AI_API_TOKEN` (a token with Workers AI permission) in a git-ignored `.dev.vars.ai`, then:
+
+```
+npm run eval:retrieval -- --model bge-m3  # the measured run
+npm run embed -- <companyId> [HYPERDRIVE_RETAILER] [indus|margalla]
+```
+
+Production is in [Production setup](#production-setup-prompt-8) below.
+
+### Tests
+
+All on 2026-12-21, against my own `step-08-dev` branches (shared and retailer):
+
+| Check | Result |
+| --- | --- |
+| `npm test`, twice in a row | **428 of 428** both times (25 files, including the cross-tenant suite against real Postgres on both tiers) |
+| An earlier full run | 8 failures, all dropped connections to Neon with no Postgres error code; the six files ran again clean (165 of 165) |
+| `npm run eval:retrieval` (test embedder) | 10 of 10 found, 2 of 2 abstained |
+| CI, "step-08 retrieval" on GitHub | passed (run 50758956478) |
+| `npm run eval:retrieval -- --model bge-m3` | 9 of 10 found, 2 of 2 abstained, at threshold 0.52 |
+| `npm ci` and `npm run typecheck` on a clean copy of the `step-08-done` tag | both clean |
+| After moving the Worker's address into `cloudflare.config.ts` | the config loads in the tests (36 of 36 database-free tests), a deploy build still uses the live URL, and `npm run dev` now advertises `http://localhost:5173` |
+
 ## Retrieval: the question set (prompt 7)
 
 `evals/retrieval.json` has twelve questions, six per company: five the policies answer, each with the one rule that must come back in the top three, and one off-topic question that must abstain. `npm run eval:retrieval` runs it.
@@ -92,7 +162,7 @@ Without iterative scan, the index handed over its 40 nearest rows from all compa
 
 Embedding is close to free. The real cost is storage, and most of it is the index, not the text. Loading the policies is a one-time cost, paid again only when a document changes or the model changes (then everything is embedded again, because two models' numbers can't be compared).
 
-## Testing in Claude and ChatGPT (prompt 8)
+## Testing in Claude and ChatGPT (prompt 8, 2026-12-21)
 
 Two companies on the live server, each a new sign-up on step 8's own sign-in database:
 
@@ -113,7 +183,7 @@ What I saw:
 - **The 8% trap from prompt 7 didn't fool the model.** Search by meaning ranks the regular-customer "8%" rule high, but the tool returns both rules, and Claude read both and answered from the right one. That is why the tool returns up to three rules, not one.
 - **Product search returns weaker matches too.** For "grease off pots and pans", the other products above the threshold were cooking oils, ghee and saffron ("grease" is close to "oil" in meaning). Claude picked the right one and said so. Product search uses the same 0.52 threshold as the policies, measured only on policy questions: product questions in the question set would show whether it needs its own.
 
-Screenshots: `claude.png` and `chatgpt.png` in this folder.
+Screenshots: `claude.png` and `chatgpt.png` in this folder. ChatGPT doesn't show which tool it called (checked 2026-12-21): expanded, "Worked for…" shows only a short label such as "Checking Sunday Delivery Policies". The answers show the tools ran: they cite Margalla's own rules by line (Discounts, lines 6 and 9) and name the Stapler from the catalog, none of which ChatGPT could know otherwise. Claude shows each tool call by name.
 
 ## Production setup (prompt 8)
 
@@ -126,14 +196,14 @@ Screenshots: `claude.png` and `chatgpt.png` in this folder.
 
 ## Lessons collected along the way
 
-- **Embed before the transaction, not inside it** (prompt 6, `add_policy_document`). Calling the AI model can take a second or two. If that happens inside the database transaction, the transaction sits open the whole time, holding a pooled connection and locking the rows it has changed. So I make the embeddings first, then open `forTenant` only to delete the old document and save the new one. If the model fails, the database hasn't been touched yet. Rule 25 in [learning/learning.md](../learning/learning.md#the-design-rules-i-will-reuse).
+- **Embed before the transaction, not inside it** (prompt 6, `add_policy_document`). Calling the AI model can take a second or two. If that happens inside the database transaction, the transaction sits open the whole time, holding a pooled connection and locking the rows it has changed. So I make the embeddings first, then open `forTenant` only to delete the old document and save the new one. If the model fails, the database hasn't been touched yet.
 - **What HNSW is** (prompt 8). An index that works like a map of roads between rules, each rule linked to its nearest neighbours in meaning, in layers like motorways, main roads and streets. A search follows the roads that get closer to the question, so it checks only a small part of the rules. It's fast on millions of rows, but approximate: it can miss a true closest rule now and then.
 - **One shared index searches first and filters second** (prompt 8). Without an index, Postgres filters by company first and compares the question with every Indus rule: exact, and instant at about 15 rules. With one HNSW map for all companies, Postgres takes the 40 closest rows from every company and only then drops the ones that aren't Indus's. Sara could get 1 rule, or none and a wrong "not covered". Nothing leaks, but the answer is worse. What confused me at first: I thought an index meant "more work"; it actually means less work, done on the wrong pile.
-- **My idea: one map per company, through partitioning** (prompt 8). Split `policy_passages` by company, each part with its own HNSW map. Postgres opens only Sara's company's part, then searches only Indus's map, so all its candidates are Indus's. It's worth it only for a big company. Small companies need no index, and a company that wants full separation gets its own database (step 7). Rule 26 in [learning/learning.md](../learning/learning.md#the-design-rules-i-will-reuse).
+- **My idea: one map per company, through partitioning** (prompt 8). Split `policy_passages` by company, each part with its own HNSW map. Postgres opens only Sara's company's part, then searches only Indus's map, so all its candidates are Indus's. It's worth it only for a big company. Small companies need no index, and a company that wants full separation gets its own database (step 7).
 - **What I will learn next on my own:** build a partitioned `policy_passages` on a throwaway Neon branch with thousands of fake passages for one company, and compare `EXPLAIN`, speed and the question set's scores with and without the per-company index. Also try pgvector's iterative scan.
 
 ## Reflection
 
-- **What I learned:** search by meaning needs two separate things: a model to turn text into numbers (bge-m3 on Workers AI), and Neon to keep the numbers and find the nearest ones, under the same row-level security as the orders. The question and the rules must come from the same model, and the threshold must be measured, because a real answer scored 0.57 while an off-topic question scored 0.48.
-- **What was hard, and how I got past it:** I couldn't see why a Cloudflare token was needed when the vectors live in Neon, and the token then failed with "Authentication error". Drawing the two moments (loading rules from my computer with a token, answering questions inside the Worker with a binding) made it clear, and the error turned out to be the wrong account ID, not the token.
-- **What I will learn next on my own:** split `policy_passages` by company on a throwaway Neon branch with thousands of fake rules for one company, and compare `EXPLAIN`, speed and the question set's scores with one HNSW index for everyone, iterative scan on, against one index per company.
+- **What I learned:** search by meaning has two parts. A model turns a sentence into numbers (bge-m3 on Workers AI), and Neon keeps the numbers and finds the closest ones, under the same row-level security as my orders. The question and the rules must come from the same model, and the threshold has to be measured: my weakest real answer scored 0.57 and an off-topic question 0.48.
+- **What was hard, and how I got past it:** I didn't understand why I needed a Cloudflare token when the vectors are stored in Neon, and then the token was refused. It made sense once I separated the two moments: loading rules from my laptop needs a token, and answering a question inside the Worker uses the AI binding. The refusal was the wrong account ID in my file, not the token.
+- **What I will learn next on my own:** split `policy_passages` by company on a throwaway Neon branch with thousands of fake rules for one company, and compare `EXPLAIN`, speed and the question set with one shared HNSW index against one index per company.

@@ -9,9 +9,9 @@
 #   npx cf workers secrets update BETTER_AUTH_SECRET
 BETTER_AUTH_SECRET=replace-with-a-random-32-byte-value
 
-# Your local Worker's origin and its MCP endpoint.
-BETTER_AUTH_URL=http://localhost:8787
-MCP_RESOURCE_URL=http://localhost:8787/mcp
+# Your local Worker's origin and its MCP endpoint are set in
+# cloudflare.config.ts (http://localhost:5173 during `npm run dev`), because
+# `cf dev` doesn't take them from this file.
 
 # Which embedder the local Worker uses for search by meaning:
 #   workers-ai  bge-m3, the real model. `npm run dev` then calls Cloudflare:
