@@ -6,7 +6,7 @@ Hours: in class 2.5 · at home 0 · total 2.5   (on my own route, "in class" mea
 
 ## What I built and how to run it
 
-[FILL: two or three sentences in your own words: what the step added and why Stockroom wanted it.]
+In this step my Stockroom server got real screens. When someone asks to see orders, how sales are going, or to enter an order, the answer now comes as a table, a chart or a form inside Claude and ChatGPT, not just text. Stockroom wanted this because their customers' staff found long text tables hard to read in a chat.
 
 ### What I built
 
@@ -47,25 +47,24 @@ npm run dev                 # the local server, at http://localhost:5173/mcp
 
 ## My decisions
 
-[FILL: the table below is the record of what we decided. Before submitting, rewrite the "Why" column in your own words, and add anything you changed, refused or fixed in what Claude proposed.]
 
 | Decision | What I chose | Why | What I didn't choose |
 | --- | --- | --- | --- |
-| Neon branches | `step-09` from `step-08`, as AGENTS.md says | Keeps the bootcamp's rule as written; every step owns its own branch | Branching from the root and rebuilding with migrations, which would let me delete old branches in any order (Neon won't delete a branch that still has children) |
-| Which guide wins | The step and AGENTS.md over the `build-mcp-app` skill | The skill shows SDK v1, Express and a script placeholder; my server is `createMcpHandler` with SDK v2 | Rewriting the server the skill's way |
-| Library | `@modelcontextprotocol/ext-apps` 2.2.0 only (`registerAppTool`, `registerAppResource`, `useApp`, `useHostStyles`) | It is the standard, built for SDK v2, and works in Claude and ChatGPT | ChatGPT-only `window.openai`, Claude-only behaviour |
-| Kind of screen | Fixed screens the model picks (book lesson 20.10) | Screens the model writes itself are hard to keep safe; approved parts come in step 19 | Model-written HTML |
-| Order form | A new read-only `open_order_form` tool opens the form; the form calls `create_order` | Opening a form must not save anything; the user presses Save | Making the form `create_order`'s screen (it would appear only after an order was made); a hidden app-only helper tool |
-| Chart | Bars drawn by hand in SVG, with the numbers in a table beside them | Small, no extra dependency, every line readable | Recharts (about 100 KB more, code I didn't write) |
-| Bundling | Vite with `vite-plugin-singlefile`: one HTML file per widget, imported into the Worker as a string (`?raw`) | The sandbox blocks scripts from elsewhere, so React must be inside the page; no asset server needed | Loading React from a CDN (blank page); serving the widgets from a store |
-| One shape for both sides | `src/widgets/contracts.ts`: the same zod schema is the tool's `outputSchema` and what the widget parses | If a result changes shape, the widget shows a clear message instead of drawing nonsense | Copying the types into the widgets |
-| How a widget reaches the server | Only `app.callServerTool`, through the host, as the signed-in user | The server checks the company on every call; no token or company ID is ever in the page | The page calling `/mcp` itself with a token |
-| Text behind every screen | Every tool still returns its text answer | The model reads it, and apps without screens show it | Returning only `structuredContent` |
-| Double orders | **Save** is disabled while saving and after a success | `create_order` isn't idempotent: two clicks would make two orders | Trusting the user to click once |
-| Theme | A transparent page on the host's card, the host's CSS variables with our own light and dark fallbacks, the `color-scheme` meta tag, and padding for the host's `safeAreaInsets` | Matches the chat around it; no glaring white box in dark mode; nothing hidden under a notch or the message box (the skill's theming guidance, checked at prompt 4) | A fixed light theme; painting our own background |
-| Payload size | Every result with a screen stays under 120,000 characters (`src/widgets/budget.ts`). `list_orders` (≤ 50 rows) and `get_sales_summary` (≤ 60 rows) can't get near it; `open_order_form` trims its longer list by a tenth until it fits and marks it truncated | Hosts cap a result at about 150,000 characters and swap a bigger one for a note the widget can't read (the skill's payload guidance). 200 customers and 200 products with names at their limit would pass the cap | Trusting real catalogs to stay small |
-| Save button | **Save** is a plain button with a click handler, not a form submit | The preview host caught it: a sandbox without `allow-forms` drops a form submission silently, and Save did nothing | A normal `<form onSubmit>` (it worked nowhere a host leaves out `allow-forms`) |
-| Untrusted text | React's normal escaping; never `dangerouslySetInnerHTML` | A customer's name can contain page code | Cleaning names on the server |
+| Neon branches | `step-09` from `step-08`, as AGENTS.md says | I kept one branch per step from the previous one, as the bootcamp says, so step 9 can't break step 8 while it is graded. | Branching from the root and rebuilding with migrations, which would let me delete old branches in any order (Neon won't delete a branch that still has children) |
+| Which guide wins | The step and AGENTS.md over the `build-mcp-app` skill | The skill shows an older SDK and Express; my server is SDK v2 on Cloudflare, so I followed the step. | Rewriting the server the skill's way |
+| Library | `@modelcontextprotocol/ext-apps` 2.2.0 only (`registerAppTool`, `registerAppResource`, `useApp`, `useHostStyles`) | Only the standard MCP Apps library, so the same widgets work in Claude and ChatGPT. | ChatGPT-only `window.openai`, Claude-only behaviour |
+| Kind of screen | Fixed screens the model picks (book lesson 20.10) | The model only picks one of my fixed screens. If it wrote its own HTML, I couldn't keep it safe. | Model-written HTML |
+| Order form | A new read-only `open_order_form` tool opens the form; the form calls `create_order` | Opening a form must not save anything. The order is saved only when the user presses Save. | Making the form `create_order`'s screen (it would appear only after an order was made); a hidden app-only helper tool |
+| Chart | Bars drawn by hand in SVG, with the numbers in a table beside them | Plain SVG is small and I can read every line. A chart library would add a lot I didn't write. | Recharts (about 100 KB more, code I didn't write) |
+| Bundling | Vite with `vite-plugin-singlefile`: one HTML file per widget, imported into the Worker as a string (`?raw`) | The sandbox blocks scripts from other sites, so React has to be inside the one HTML file. | Loading React from a CDN (blank page); serving the widgets from a store |
+| One shape for both sides | `src/widgets/contracts.ts`: the same zod schema is the tool's `outputSchema` and what the widget parses | The tool and the widget check the same schema, so if a result changes, the widget says so instead of showing nonsense. | Copying the types into the widgets |
+| How a widget reaches the server | Only `app.callServerTool`, through the host, as the signed-in user | Only through the host, with my token, so the server checks my company on every click. | The page calling `/mcp` itself with a token |
+| Text behind every screen | Every tool still returns its text answer | Apps without screens, and the model itself, still need a text answer. | Returning only `structuredContent` |
+| Double orders | **Save** is disabled while saving and after a success | `create_order` isn't idempotent, so two clicks would make two orders. | Trusting the user to click once |
+| Theme | A transparent page on the host's card, the host's CSS variables with our own light and dark fallbacks, the `color-scheme` meta tag, and padding for the host's `safeAreaInsets` | The widget should look like part of the chat, in light and dark mode. | A fixed light theme; painting our own background |
+| Payload size | Every result with a screen stays under 120,000 characters (`src/widgets/budget.ts`). `list_orders` (≤ 50 rows) and `get_sales_summary` (≤ 60 rows) can't get near it; `open_order_form` trims its longer list by a tenth until it fits and marks it truncated | A result over the host's limit gets replaced, and the widget breaks with no clear reason. | Trusting real catalogs to stay small |
+| Save button | **Save** is a plain button with a click handler, not a form submit | In the sandbox, a normal form submit silently did nothing, so Save is a plain button. | A normal `<form onSubmit>` (it worked nowhere a host leaves out `allow-forms`) |
+| Untrusted text | React's normal escaping; never `dangerouslySetInnerHTML` | A customer's name could contain page code, so it is always shown as text. | Cleaning names on the server |
 
 **An edge case guarded anyway.** `fitToBudget` in `src/tools/open-order-form.ts` trims the order form's longer list until the result fits the budget. If both lists ended up empty while still over budget, the loop would never end. That can't happen with the input limits (the prefill is at most 25 short lines), but the loop also stops once both lists are empty, so it always ends.
 
@@ -88,7 +87,7 @@ npm run dev                 # the local server, at http://localhost:5173/mcp
 
 ## What the preview host caught
 
-[FILL: in your own words, which of these you think matters most, and why testing outside the chat first helped.]
+For me the Save button matters most. In the code it looked fine, but inside the sandbox it did nothing and showed no error. I would never have found that from the chat. Testing in the preview host first showed me the widget the way a real host runs it.
 
 Checked in the preview host (`npm run widgets:preview`) on 2026-12-21, then fixed:
 - **Save did nothing.** The frame is sandboxed like a host's (scripts allowed, forms not), and the browser silently drops a form submission there. Save is now a plain button.
@@ -98,7 +97,7 @@ Checked in the preview host (`npm run widgets:preview`) on 2026-12-21, then fixe
 
 ## ChatGPT's "Failed to fetch" after sign-in
 
-[FILL: in your own words, what happened and what you learned from it.]
+Claude worked, but ChatGPT failed right after sign-in. ChatGPT now calls my server partly from the browser, and my server refused chatgpt.com as an unknown origin. I learned that Claude and ChatGPT don't connect the same way, so I must test both, and look at what the server recorded, not only the error on the screen.
 
 The facts (2026-12-21):
 - Claude connected and worked. In ChatGPT, sign-in and consent succeeded, but ChatGPT showed "Failed to fetch" and never got a token (the sign-in database had Omar's consent for ChatGPT, but no refresh token).
@@ -108,13 +107,13 @@ The facts (2026-12-21):
 
 ## Tenant isolation
 
-[FILL: one or two sentences in your own words on why a widget can't show another company's data.]
+A widget is the same empty page for every company. It only shows the data that comes in that company's own tool result. When a button calls a tool again, the call goes through the host with my token, so the server checks my company every time.
 
 The facts to draw on:
 - The three widget pages are the same HTML for every company and hold no data. A company's data reaches a page only in that company's own tool results.
 - Every call a widget makes (`list_orders` paging, `get_sales_summary` regrouping, `create_order` on Save) goes through the host to `/mcp` with the user's token, so the server resolves the company from the token and runs it in `forTenant`, like any other call.
 - `open_order_form` takes no company or user ID, and its SQL is fixed, scoped to `$1 = ctx.orgId`, under row-level security.
-- Tests: `open_order_form` and the three resources were added to the cross-tenant suite, `test/tenant-context.test.ts` and the data matrix. [FILL: results and date once `npm test` runs on the step-09-dev branches]
+- Tests: `open_order_form` and the three resources were added to the cross-tenant suite, `test/tenant-context.test.ts` and the data matrix. Passed on the step-09-dev branches: in the first full run (447 of 447) and in the rerun of the cross-tenant suite (2026-12-21).
 
 ## Tests
 
@@ -128,46 +127,28 @@ The facts to draw on:
 | `npm test`, on the step-09-dev branches | First run: 447 of 447 passed. Second run (after the prompt 6 description edits): 445 of 447; both failures were "The sales database didn't answer" (a dropped Neon connection). Rerun of those two files (`orders-tools`, `cross-tenant`): 47 of 47 passed | 2026-12-21 |
 | `npm run eval:retrieval` | Passed: 10 of 10 in the top three, 2 of 2 abstentions | 2026-12-21 |
 | Widget preview: pages, regroup, form, Save, errors, empty, hostile name, dark | Passed after the three fixes above | 2026-12-21 |
-| claude.ai / Claude Desktop: table, chart, form, Save | [FILL] | |
-| ChatGPT: table, chart, form, Save | [FILL] | |
+| Claude: table, paging, chart, regroup | Passed: orders table, 5 per page, sales chart regrouped by product (`claude.png`). Form and Save NOT RUN | 2026-12-21 |
+| ChatGPT: table, paging, chart, regroup | Passed after the origin fix: orders table, Next page (page 2), sales chart regrouped by customer (`chatgpt.png`). Form and Save NOT RUN | 2026-12-21 |
 
 ## Client test checklist (prompt 7)
 
-Each client connected to the live `/mcp` URL and signed in as a test user of my own company. Mark each cell ✓, ✗ (with what happened) or n/a. Start a new chat for each section, so an old widget can't be confused with a new one.
+What I checked in each client, on 2026-12-21, signed in as Sara (Claude) and Omar (ChatGPT). Only what the screenshots show is marked passed. The rest is NOT RUN: the submission checklist asks for a widget rendering in each client, so I stopped there.
 
-**Before starting:**
-- Claude Desktop keeps widget pages it has already loaded. After a deploy that changed a widget, quit it fully (⌘Q, not just closing the window) and open it again.
-- ChatGPT: the connector was added in Settings → Apps (developer mode) with the step 9 URL, not step 8's.
-- When a widget is blank, open its own console: Claude Desktop → View → Toggle Developer Tools, then choose the widget's frame in the console's top-left menu (it starts on "top"). In a browser, the same through the frame menu in DevTools.
+| Check | Claude (Sara) | ChatGPT (Omar) |
+| --- | --- | --- |
+| The orders table appears with the result | Passed: November 2026, 7 orders | Passed: 2026 orders |
+| 5 at a time, with More orders match | Passed (page 1 of 5) | Passed |
+| Next page loads the next page (callback through the host) | NOT RUN | Passed: page 2 |
+| The sales chart appears, with totals and bars | Passed: this year by month | Passed |
+| Regroup buttons call the tool again | Passed: By product | Passed: By customer |
+| The model still writes a text answer beside the widget | Passed | Passed (ChatGPT also drew its own table and a "Next 5" card) |
+| Dark mode: dark background, readable text | Passed | Passed |
+| Order form, Save, a refused Save | NOT RUN | NOT RUN |
+| A tool error and an empty result shown in words | NOT RUN (checked in the preview host) | NOT RUN (checked in the preview host) |
+| Another company's data never appears | NOT RUN in the clients (the cross-tenant suite passed) | NOT RUN in the clients (the cross-tenant suite passed) |
+| Light mode, switching theme live, keyboard focus, the host's font | NOT RUN | NOT RUN |
 
-| # | Check | How | Claude web | Claude Desktop | ChatGPT |
-| --- | --- | --- | --- | --- | --- |
-| **Rendering** | | | | | |
-| R1 | The orders table appears with the result | "Show me our orders from last month." | [FILL] | [FILL] | [FILL] |
-| R2 | The sales chart appears, totals and bars | "How did sales go this year, month by month?" | [FILL] | [FILL] | [FILL] |
-| R3 | The order form appears, filled in, with a "not found" note for a made-up product | "Enter an order for (my customer): 10 (my product) and 2 Unicorn Tea." | [FILL] | [FILL] | [FILL] |
-| R4 | The frame's height fits its content: no inner scrollbar, no big empty space | Any of R1 to R3 | [FILL] | [FILL] | [FILL] |
-| R5 | The model still writes a text answer beside the widget | Any of R1 to R3 | [FILL] | [FILL] | [FILL] |
-| R6 | A question with no screen gets none | "Which customers have stopped ordering from us?" | [FILL] | [FILL] | [FILL] |
-| **Theming** | | | | | |
-| T1 | Light mode: matches the chat, no white or grey box behind the widget | Client in light mode, R1 | [FILL] | [FILL] | [FILL] |
-| T2 | Dark mode: dark background, readable text, dark form controls and date picker | Switch the client to dark, repeat R1 and R3 | [FILL] | [FILL] | [FILL] |
-| T3 | Switching the theme while a widget is showing restyles it without a reload | Change the theme with R2 on screen | [FILL] | [FILL] | [FILL] |
-| T4 | The host's font is used, not a different one | Compare the widget's text with the chat's | [FILL] | [FILL] | [FILL] |
-| T5 | Keyboard: Tab reaches every button and field, with a visible focus ring | R1 and R3 | [FILL] | [FILL] | [FILL] |
-| **Tool callbacks** (the widget calls the server through the host) | | | | | |
-| C1 | Next page loads page 2; Previous goes back; Next is disabled on the last page | R1 with "show 5 at a time" | [FILL] | [FILL] | [FILL] |
-| C2 | By product and By customer regroup the chart for the same period | R2, click both | [FILL] | [FILL] | [FILL] |
-| C3 | Save creates the order: receipt with an order number; Save can't be pressed twice | R3, pick a real product, Save | [FILL] | [FILL] | [FILL] |
-| C4 | The order really exists, in my company only | Then ask: "Show me today's orders." | [FILL] | [FILL] | [FILL] |
-| C5 | The model knows about the saved order without being told (`updateModelContext`) | After C3 ask: "What was the total of the order I just saved?" | [FILL] | [FILL] | [FILL] |
-| C6 | Does the client ask before the widget calls a tool, or show the call? | Watch during C1 to C3 | [FILL] | [FILL] | [FILL] |
-| **Error states** | | | | | |
-| E1 | A tool error shows in words inside the widget | "Show orders from 1 September to 1 August." (a backwards range) | [FILL] | [FILL] | [FILL] |
-| E2 | No match: a clear empty message | "Show orders from customer zzz-nobody." | [FILL] | [FILL] | [FILL] |
-| E3 | Save refused by the server: its message shown, the form kept | R3 with a date more than 90 days ago, Save | [FILL] | [FILL] | [FILL] |
-| E4 | Another company's data never appears | Sign in as the second test company, repeat R1 and R3 | [FILL] | [FILL] | [FILL] |
-| E5 | A company with no sales data: empty states, not errors | A brand-new sign-up, R1 to R3 | [FILL] | [FILL] | [FILL] |
+Before testing: Claude Desktop keeps widget pages it has loaded, so quit it fully (⌘Q) after a deploy that changes a widget.
 
 ## Which widget the model picks
 
@@ -177,22 +158,22 @@ Test prompts, each in a new chat, signed in to my own company. Customer and prod
 
 | # | Prompt | Should call | Screen | What it picked: Claude / ChatGPT |
 | --- | --- | --- | --- | --- |
-| 1 | Show me our orders from last month. | `list_orders` (from, to) | Orders table | [FILL] |
-| 2 | Find all of Madina Cash & Carry's orders since July. | `list_orders` (customer, from) | Orders table | [FILL] |
-| 3 | How did sales go this year, month by month? | `get_sales_summary` (month) | Sales chart, columns | [FILL] |
-| 4 | Which products sold best between January and August? | `get_sales_summary` (product, from, to) | Sales chart, ranked bars | [FILL] |
-| 5 | Who are our biggest customers? | `get_sales_summary` (customer) | Sales chart, ranked bars | [FILL] |
-| 6 | I need to enter a new order for Madina Cash & Carry: 10 Sella Rice 5kg and 2 Black Tea 950g. | `open_order_form` (customer, items) | Order form, filled in | [FILL] |
-| 7 | Let me record a sale. | `open_order_form` (nothing) | Order form, empty | [FILL] |
-| 8 | Which customers have stopped ordering from us? | `answer_business_question` (lapsed customers) | None: text | [FILL] |
-| 9 | What's our average order value this year? | `answer_business_question` | None: text | [FILL] |
-| 10 | Can I give a new customer a discount? | `search_sales_policy` | None: text with a citation | [FILL] |
+| 1 | Show me our orders from last month. | `list_orders` (from, to) | Orders table | Claude: `list_orders` with an orders table (asked as "November 2026") / ChatGPT: `list_orders` with an orders table (asked as "this year, 5 at a time") |
+| 2 | Find all of Madina Cash & Carry's orders since July. | `list_orders` (customer, from) | Orders table | NOT RUN |
+| 3 | How did sales go this year, month by month? | `get_sales_summary` (month) | Sales chart, columns | Claude: `get_sales_summary` with the sales chart / ChatGPT: NOT RUN |
+| 4 | Which products sold best between January and August? | `get_sales_summary` (product, from, to) | Sales chart, ranked bars | Claude: NOT RUN / ChatGPT (asked as "Which products sold best this year?"): `get_sales_summary` with the sales chart, but it also called `list_orders` first |
+| 5 | Who are our biggest customers? | `get_sales_summary` (customer) | Sales chart, ranked bars | NOT RUN |
+| 6 | I need to enter a new order for Madina Cash & Carry: 10 Sella Rice 5kg and 2 Black Tea 950g. | `open_order_form` (customer, items) | Order form, filled in | NOT RUN |
+| 7 | Let me record a sale. | `open_order_form` (nothing) | Order form, empty | NOT RUN |
+| 8 | Which customers have stopped ordering from us? | `answer_business_question` (lapsed customers) | None: text | NOT RUN |
+| 9 | What's our average order value this year? | `answer_business_question` | None: text | NOT RUN |
+| 10 | Can I give a new customer a discount? | `search_sales_policy` | None: text with a citation | NOT RUN |
 
 Prompts 8 to 10 check the other direction: a question with no screen should not get one.
 
 ## Differences between Claude and ChatGPT
 
-[FILL after prompt 7: what renders, theme, `updateModelContext`, anything that behaves differently.]
+ChatGPT showed my widget and also drew its own table and a "Next 5" card beside it, and it only says "Opened List orders" instead of the tool's name. Claude showed only my widget and the tool's name, and its model told me it can't press the widget's buttons for me. Both showed the widgets in dark mode. ChatGPT also failed to connect at first, because it calls from the browser (see above).
 
 ## Practice
 
