@@ -1,8 +1,11 @@
-**Live MCP URL:** https://learn-mcp-step-08.sr-rehan.workers.dev/mcp
+Live server: https://learn-mcp-step-08.sr-rehan.workers.dev/mcp
+Route: FDE Hackathon
+Hours: in class 4 · at home 1 · total 5   (on my own route, "in class" means my build sessions; at home, the book lessons 19.13 to 19.16 and field guide F4)
+Defence video: not done
 
 # Step 08 notes: search by meaning with pgvector
 
-## In my words
+## What I built and how to run it
 
 ### What I built
 
@@ -19,16 +22,6 @@ The step 7 sales server can now answer questions about each company's own docume
 | `evals/retrieval.json` and `npm run eval:retrieval` | Twelve questions that measure the search; CI runs them on every push |
 
 I also moved this step from Wrangler to the Cloudflare CLI (`cloudflare.config.ts`, built with Vite).
-
-### The choices I made
-
-- **Vectors stay in Neon**, in the same rows as the company, so the row-level security I already trust protects them too. No separate vector database.
-- **One model for everything.** Every embedding records the model that made it, and a search only compares rows from its own model.
-- **Threshold 0.52**, measured with the question set (below), not guessed.
-- **No hybrid search**: it didn't improve the question set.
-- **Iterative scan** in both search tools, because one shared HNSW index can hand a company too few rules (measured below).
-- **The demo companies are test data.** They are loaded with the test embedder, and my real companies with bge-m3.
-- **The Worker's own address comes from `cloudflare.config.ts`, by mode**: `http://localhost:5173` during `npm run dev`, the live URL when built for deploy. Under Wrangler, `.dev.vars` set it locally; `cf dev` doesn't take it from there, so at first my local server sent sign-in to the live one. I found it while checking these notes.
 
 ### How to run it
 
@@ -71,6 +64,23 @@ All on 2026-12-21, against my own `step-08-dev` branches (shared and retailer):
 | `npm run eval:retrieval -- --model bge-m3` | 9 of 10 found, 2 of 2 abstained, at threshold 0.52 |
 | `npm ci` and `npm run typecheck` on a clean copy of the `step-08-done` tag | both clean |
 | After moving the Worker's address into `cloudflare.config.ts` | the config loads in the tests (36 of 36 database-free tests), a deploy build still uses the live URL, and `npm run dev` now advertises `http://localhost:5173` |
+
+## My decisions
+
+- **Vectors stay in Neon**, in the same rows as the company, so the row-level security I already trust protects them too. No separate vector database.
+- **One model for everything.** Every embedding records the model that made it, and a search only compares rows from its own model.
+- **Threshold 0.52**, measured with the question set (below), not guessed.
+- **No hybrid search**: it didn't improve the question set.
+- **Iterative scan** in both search tools, because one shared HNSW index can hand a company too few rules (measured below).
+- **The demo companies are test data.** They are loaded with the test embedder, and my real companies with bge-m3.
+- **The Worker's own address comes from `cloudflare.config.ts`, by mode**: `http://localhost:5173` during `npm run dev`, the live URL when built for deploy. Under Wrangler, `.dev.vars` set it locally; `cf dev` doesn't take it from there, so at first my local server sent sign-in to the live one. I found it while checking these notes.
+
+What Claude proposed that I changed or refused:
+
+- **Embedding product names with their descriptions** (so "950g" and "5L" questions would work): refused. The step README says products are found by meaning from their descriptions, and sizes and codes are a job for search by words, added only if the question set shows it helps. It's a known limit, below.
+- **Letting question indus-5 accept either of two credit rules**, after bge-m3 ranked the other one first: refused. The README gives each question one expected rule, and changing the label after seeing the result would only hide a weak spot. So I record 9 of 10.
+- **Threshold 0.50 or 0.52:** Claude gave me both; I chose 0.52, the midpoint between the off-topic and the weakest real scores, for room on both sides.
+- **Moving the `step-08-done` tag** after fixing these notes: not done. A moved tag costs marks; new evidence goes on `main`.
 
 ## Retrieval: the question set (prompt 7)
 
@@ -202,8 +212,12 @@ Screenshots: `claude.png` and `chatgpt.png` in this folder. ChatGPT doesn't show
 - **My idea: one map per company, through partitioning** (prompt 8). Split `policy_passages` by company, each part with its own HNSW map. Postgres opens only Sara's company's part, then searches only Indus's map, so all its candidates are Indus's. It's worth it only for a big company. Small companies need no index, and a company that wants full separation gets its own database (step 7).
 - **What I will learn next on my own:** build a partitioned `policy_passages` on a throwaway Neon branch with thousands of fake passages for one company, and compare `EXPLAIN`, speed and the question set's scores with and without the per-company index. Also try pgvector's iterative scan.
 
+## Practice
+
+Practice: not taken yet. I will answer the fifteen practice questions with the practice-questions skill, before opening the key, and put my answers here.
+
 ## Reflection
 
-- **What I learned:** search by meaning has two parts. A model turns a sentence into numbers (bge-m3 on Workers AI), and Neon keeps the numbers and finds the closest ones, under the same row-level security as my orders. The question and the rules must come from the same model, and the threshold has to be measured: my weakest real answer scored 0.57 and an off-topic question 0.48.
-- **What was hard, and how I got past it:** I didn't understand why I needed a Cloudflare token when the vectors are stored in Neon, and then the token was refused. It made sense once I separated the two moments: loading rules from my laptop needs a token, and answering a question inside the Worker uses the AI binding. The refusal was the wrong account ID in my file, not the token.
-- **What I will learn next on my own:** split `policy_passages` by company on a throwaway Neon branch with thousands of fake rules for one company, and compare `EXPLAIN`, speed and the question set with one shared HNSW index against one index per company.
+- **What I learned:** I thought Neon would make the embeddings, because that's where they are stored. It doesn't: bge-m3 on Workers AI turns each rule into 1,024 numbers, and Neon only keeps them and finds the closest ones, with the same row-level security as my orders. I also learned the threshold is not a guess. I measured it: my weakest real answer scored 0.57 and an off-topic question 0.48, so I picked 0.52.
+- **What was hard, and how I got past it:** the Cloudflare API token. I kept asking why I need it if my data is in Neon, and then it failed with "Authentication error". What helped was seeing when the model is used: once when I load the rules from my laptop (that needs the token), and on every question inside the Worker (that uses the AI binding, no token). The error was my wrong account ID, not the token.
+- **What I will learn next on my own:** I want to try my own idea: split `policy_passages` by company on a throwaway Neon branch, load thousands of fake rules for one company, and compare `EXPLAIN`, speed and the question set with one shared HNSW index against one index per company.
