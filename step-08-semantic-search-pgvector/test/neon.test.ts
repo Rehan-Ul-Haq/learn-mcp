@@ -77,7 +77,7 @@ describe("the Worker connects to Neon", () => {
 describe("the connector role has only the rights the tools need", () => {
   const BUSINESS = ["customers", "categories", "products", "orders", "order_items"];
 
-  it("reads the business tables and staging.flat_sales, and writes only orders, their lines and settings", async () => {
+  it("reads the business tables and staging.flat_sales, and writes only orders, their lines, settings and policies", async () => {
     requireConnector();
     const rights = await withDb(env.HYPERDRIVE, async (db) => {
       const { rows } = await db.query<{ table_name: string; can: string }>(
@@ -93,6 +93,8 @@ describe("the connector role has only the rights the tools need", () => {
           [
             ...BUSINESS,
             "company_settings",
+            "policy_documents",
+            "policy_passages",
             "staging.flat_sales",
             "staging.sales_1nf",
             "staging.orders_2nf",
@@ -111,6 +113,9 @@ describe("the connector role has only the rights the tools need", () => {
       orders: "select,insert",
       order_items: "select,insert",
       company_settings: "select,insert,update",
+      // Replacing a document deletes it; its passages go with it.
+      policy_documents: "select,insert,delete",
+      policy_passages: "select,insert",
       "staging.flat_sales": "select",
       // Not used by any tool, so not reachable at all.
       "staging.sales_1nf": "",

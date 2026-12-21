@@ -26,6 +26,7 @@ import { withDb } from "../src/db/client";
 import { forTenant } from "../src/db/tenant";
 import { COMPARISON_NAMES } from "../src/sales/comparisons";
 import { QUESTION_NAMES } from "../src/sales/questions";
+import { SCHEMA_TABLES } from "../src/sales/schema";
 import { requireConnector, withOwnerDb } from "./helpers/db";
 import { connectMemberOf, connectNewUser, mcpClient } from "./helpers/oauth";
 
@@ -33,9 +34,11 @@ const INDUS = "demo_indus_traders";
 const MARGALLA = "demo_margalla_supplies";
 const COMPANIES = [INDUS, MARGALLA] as const;
 
-// The tables the connector may read (0006), all under row-level security
-// (0007). The staging tables from the 1NF and 2NF steps aren't granted at all.
-const READABLE = ["customers", "categories", "products", "orders", "order_items", "staging.flat_sales"];
+// The tables the connector may read (0006, 0009), all under row-level security
+// (0007, 0009). The staging tables from the 1NF and 2NF steps aren't granted at all.
+const READABLE = [
+  "customers", "categories", "products", "orders", "order_items", "staging.flat_sales", "policy_documents", "policy_passages",
+];
 const NOT_GRANTED = ["staging.sales_1nf", "staging.orders_2nf", "staging.products_2nf", "staging.order_lines_2nf"];
 
 // The Postgres error code an operation fails with, or "accepted".
@@ -109,6 +112,8 @@ async function readTruth(): Promise<Truth> {
         ...(await only("SELECT email AS v FROM customers WHERE org_id = $1", mine, theirs)),
         ...(await only("SELECT name AS v FROM products WHERE org_id = $1", mine, theirs)),
         ...(await only("SELECT order_no AS v FROM orders WHERE org_id = $1", mine, theirs)),
+        // Policy rules the other company doesn't have word for word.
+        ...(await only("SELECT content AS v FROM policy_passages WHERE org_id = $1", mine, theirs)),
       ].filter((marker) => !comments.includes(marker));
     }
     const one = async (sql: string, orgId: string) => String((await db.query(sql, [orgId])).rows[0].id);
@@ -128,6 +133,18 @@ async function readTruth(): Promise<Truth> {
 let truth: Truth;
 beforeAll(async () => {
   requireConnector();
+  // The search tools need the demo companies' policies and products loaded
+  // with the test embedder, the one the tests embed questions with.
+  const fixtures = await withOwnerDb(
+    async (db) =>
+      (
+        await db.query<{ n: number }>(
+          "SELECT count(DISTINCT org_id)::int AS n FROM policy_passages WHERE org_id = ANY($1) AND embedding_model = 'test-lexicon-v1'",
+          [COMPANIES],
+        )
+      ).rows[0].n,
+  );
+  if (fixtures < COMPANIES.length) throw new Error("Load the search test fixtures first: npm run embed:test-fixtures");
   truth = await readTruth();
   // A sanity check on the matrix itself: it needs real data on both sides.
   for (const company of COMPANIES) expect(truth.markers[company].length, company).toBeGreaterThan(10);
@@ -266,6 +283,20 @@ describe("4. tools", { timeout: 180_000 }, () => {
       { group_by: "product", limit: 50 },
       { group_by: "customer", limit: 50 },
     ],
+    // Questions each company's own policies or catalog answer, and ones only
+    // the other company's do.
+    search_sales_policy: [
+      { question: "Can I give a new customer a discount?" },
+      { question: "Can a customer return goods and get a refund?" },
+      { question: "How long does a customer have to pay an invoice on credit?" },
+      { question: "Do schools get a discount on paper?" },
+      { question: "Are cooking oil and sugar ever discounted?" },
+    ],
+    find_products: [
+      { description: "soap for washing pots and pans", limit: 10 },
+      { description: "plain white sheets for printers", limit: 10 },
+      { description: "a spice mix for biryani", limit: 10 },
+    ],
   };
   // Tools that read no sales data, and where they are tested instead.
   const NOT_SALES: Record<string, string> = {
@@ -349,7 +380,9 @@ describe("4. tools", { timeout: 180_000 }, () => {
       const calls = results.filter((r) => r.tool === tool);
       if (tool === "describe_schema") {
         const tables = (calls[0].structured as { tables: { name: string; rowsInYourCompany: number }[] }).tables;
-        expect(Object.fromEntries(tables.map((t) => [t.name, t.rowsInYourCompany])), tool).toEqual(truth.counts[mine]);
+        // It shows the sales tables only (SCHEMA_TABLES), not the policy ones.
+        const shown = Object.fromEntries(SCHEMA_TABLES.map((name) => [name, truth.counts[mine][name]]));
+        expect(Object.fromEntries(tables.map((t) => [t.name, t.rowsInYourCompany])), tool).toEqual(shown);
       } else if (tool === "compare_designs") {
         // It reports differences, which may name nothing unique to the
         // company, so check it compared something: with no company, 0.

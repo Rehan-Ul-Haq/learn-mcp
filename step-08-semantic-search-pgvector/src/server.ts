@@ -4,6 +4,8 @@ import { registerAnswerBusinessQuestion } from "./tools/answer-business-question
 import { registerCompareDesigns } from "./tools/compare-designs";
 import { registerCompanySettings } from "./tools/company-settings";
 import { registerCreateOrder } from "./tools/create-order";
+import { registerFindProducts } from "./tools/find-products";
+import { registerSearchSalesPolicy } from "./tools/search-sales-policy";
 import { registerDescribeSchema } from "./tools/describe-schema";
 import { registerGetSalesSummary } from "./tools/get-sales-summary";
 import { registerListCompanyMembers } from "./tools/list-company-members";
@@ -49,6 +51,10 @@ export function createServer({ ctx }: ServerOptions): McpServer {
   registerGetSalesSummary(server, ctx);
   // Step 6's first write tool: a new order and its lines, in one transaction.
   registerCreateOrder(server, ctx);
+  // Step 8: search by meaning, over the company's policies and product
+  // descriptions. Both cite what they found, or abstain.
+  registerSearchSalesPolicy(server, ctx);
+  registerFindProducts(server, ctx);
 
   return server;
 }

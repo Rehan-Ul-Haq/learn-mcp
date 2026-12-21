@@ -13,6 +13,21 @@ BETTER_AUTH_SECRET=replace-with-a-random-32-byte-value
 BETTER_AUTH_URL=http://localhost:8787
 MCP_RESOURCE_URL=http://localhost:8787/mcp
 
+# Which embedder the local Worker uses for search by meaning:
+#   workers-ai  bge-m3, the real model. `npm run dev` then calls Cloudflare:
+#               be signed in to cf; it counts against the daily free allowance.
+#   test        the word-list stand-in (src/search/vectors.ts): no network, but
+#               it only finds passages loaded with EMBEDDINGS=test too.
+EMBEDDINGS=workers-ai
+
+# `npm run embed` (scripts/embed.ts) calls Workers AI from your computer with
+# an API token. Keep it OUT of this file, in a second git-ignored file,
+# .dev.vars.ai, with these two lines:
+#   WORKERS_AI_ACCOUNT_ID=<your Cloudflare account ID>
+#   WORKERS_AI_API_TOKEN=<an API token with Workers AI permission>
+# Neither name starts with CLOUDFLARE_, so cf never uses them for deploys,
+# and the Worker never sees the token.
+
 # Neon uses two roles (db/migrations/0006_connector_role.sql):
 #
 # 1. The OWNER (neondb_owner): runs `npm run db:migrate`, `db:seed` and

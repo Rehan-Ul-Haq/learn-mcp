@@ -37,6 +37,8 @@ const TENANT_TABLES = [
   "orders",
   "order_items",
   "company_settings",
+  "policy_documents",
+  "policy_passages",
   "staging.flat_sales",
   "staging.sales_1nf",
   "staging.orders_2nf",

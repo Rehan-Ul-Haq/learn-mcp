@@ -84,6 +84,17 @@ export default defineConfig({
       SETTINGS: bindings.kv({
         id: "ab5a6d147bf34c54b521949e68b83bc0",
       }),
+
+      // Workers AI, for embeddings: env.AI.run("@cf/baai/bge-m3", ...) in
+      // src/search/embed.ts. Workers AI can't run on your computer, so during
+      // `npm run dev` the calls go to Cloudflare (remote: true): you need to
+      // be signed in to cf, and they count against the daily free allowance.
+      // The tests never call it (vitest.config.ts turns remote bindings off).
+      AI: bindings.ai({ dev: { remote: true } }),
+      // Which embedder the server uses: "workers-ai" (bge-m3) or "test" (the
+      // word-list stand-in in src/search/vectors.ts, for tests). The question
+      // and the passages must come from the same one.
+      EMBEDDINGS: bindings.text("workers-ai"),
     },
   },
 });

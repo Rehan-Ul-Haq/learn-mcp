@@ -56,8 +56,9 @@ const COPY_STEPS: { table: string; sql: string }[] = [
   },
   {
     table: "products",
-    sql: `INSERT INTO products (org_id, category_id, name, list_price)
-          SELECT $2::text, mine.category_id, p.name, p.list_price
+    // The description is copied, its embedding isn't: npm run embed makes that.
+    sql: `INSERT INTO products (org_id, category_id, name, list_price, description)
+          SELECT $2::text, mine.category_id, p.name, p.list_price, p.description
             FROM products AS p
             JOIN categories AS demo ON demo.org_id = p.org_id AND demo.category_id = p.category_id
             JOIN categories AS mine ON mine.org_id = $2 AND mine.name = demo.name
@@ -98,7 +99,7 @@ const COPY_STEPS: { table: string; sql: string }[] = [
 
 // Children before parents, so foreign keys never block a delete.
 const TENANT_TABLES = [
-  "company_settings", "order_items", "orders", "products", "categories", "customers",
+  "policy_passages", "policy_documents", "company_settings", "order_items", "orders", "products", "categories", "customers",
   "staging.order_lines_2nf", "staging.orders_2nf", "staging.products_2nf", "staging.sales_1nf", "staging.flat_sales",
 ];
 

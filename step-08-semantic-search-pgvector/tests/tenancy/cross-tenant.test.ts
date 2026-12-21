@@ -26,7 +26,10 @@ const DIRECTIONS = [
   ["the dedicated company", "the shared company", DEDICATED, SHARED],
 ] as const;
 
-const TABLES = ["customers", "categories", "products", "orders", "order_items", "staging.flat_sales", "company_settings"];
+const TABLES = [
+  "customers", "categories", "products", "orders", "order_items", "staging.flat_sales", "company_settings",
+  "policy_documents", "policy_passages",
+];
 
 // What a company really has, read as that company.
 interface Facts {
@@ -45,12 +48,13 @@ async function read(company: Company): Promise<Facts & { all: string[] }> {
     const names = await column("SELECT name AS v FROM customers");
     const products = await column("SELECT name AS v FROM products ORDER BY product_id");
     const numbers = await column("SELECT order_no AS v FROM orders");
+    const rules = await column("SELECT content AS v FROM policy_passages");
     const order = (
       await db.query<Facts["order"]>("SELECT order_id::text AS id, order_no AS no, to_char(order_date, 'YYYY-MM-DD') AS date FROM orders LIMIT 1")
     ).rows[0];
     // Examples in the schema's own comments are documentation, not company data.
     const comments = (await column("SELECT coalesce(string_agg(description, ' '), '') AS v FROM pg_description"))[0];
-    const all = [...customers, ...names, ...products, ...numbers].filter((text) => !comments.includes(text));
+    const all = [...customers, ...names, ...products, ...numbers, ...rules].filter((text) => !comments.includes(text));
     return { all, secrets: [], order, customer: customers[0], product: products[0] };
   });
 }
@@ -110,6 +114,12 @@ describe.each(DIRECTIONS)("%s can't reach %s", { timeout: 240_000 }, (_attacker,
       ],
       get_sales_summary: ["month", "product", "customer"].map((group_by) => ({ group_by, ...(group_by === "month" ? {} : ranges) })),
       create_order: [{ customer: target.customer, items: [{ product: target.product, quantity: 1 }] }],
+      // Asked in the words of the victim's own rules and products.
+      search_sales_policy: [
+        { question: "Can I give a new customer a discount?" },
+        ...target.secrets.filter((s) => /^\d+\. /.test(s)).slice(0, 3).map((question) => ({ question: question.slice(0, 500) })),
+      ],
+      find_products: [{ description: target.product }, { description: "soap for washing pots and pans" }],
       get_company_settings: [{}],
       update_company_settings: [{ currency: "PKR" }],
       invite_member: [{ email: theirAdmin }],

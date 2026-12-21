@@ -41,6 +41,10 @@ export default defineConfig(async () => {
       cloudflareTest({
         // Read the Worker's name, date and bindings from cloudflare.config.ts.
         config: true,
+        // No binding reaches Cloudflare: Workers AI is never called, so the
+        // tests need no network to Cloudflare and no login. Embeddings come
+        // from the test embedder instead (EMBEDDINGS below).
+        remoteBindings: false,
         miniflare: {
           bindings: {
             TEST_MIGRATIONS: migrations,
@@ -49,6 +53,7 @@ export default defineConfig(async () => {
             BETTER_AUTH_SECRET: "test-only-secret-at-least-32-characters-long",
             BETTER_AUTH_URL: "http://localhost:8787",
             MCP_RESOURCE_URL: "http://localhost:8787/mcp",
+            EMBEDDINGS: "test",
             TEST_OWNER_DATABASE_URL,
           },
         },
