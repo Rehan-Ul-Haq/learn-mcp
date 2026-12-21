@@ -14,6 +14,8 @@ import {
 } from "../search/passages";
 import { toVectorLiteral } from "../search/vectors";
 import type { TenantContext } from "../tenant/context";
+import { checkWriteLimit } from "../state/rate-limit";
+import { WRITE_LIMIT } from "../state/user-state";
 import { refuseUnlessAdmin } from "./admin-only";
 import { embeddingErrorResult } from "./search-errors";
 
@@ -23,7 +25,9 @@ import { embeddingErrorResult } from "./search-errors";
 // search_sales_policy finds and cites its rules.
 //
 // Admins only. In order, so nothing is spent or changed for a refused call:
-//   1. the role check (a member gets 403 before anything else);
+//   0. the per-user write limit (step 11), first of all, so even a refused
+//      member's calls count and a loop of them can't run free;
+//   1. the role check (a member gets 403 before anything else is read);
 //   2. the document's shape and size;
 //   3. embedding, before the transaction opens, so no transaction waits on
 //      Workers AI, and nothing is stored unless every rule was embedded;
@@ -43,7 +47,8 @@ export function registerAddPolicyDocument(server: McpServer, ctx: TenantContext)
         `of search. Limits: ${MAX_RULES} rules, ${MAX_RULE_LENGTH} characters per rule, ` +
         `${MAX_DOCUMENT_LENGTH.toLocaleString("en-US")} characters in all. Giving a document_id the company already ` +
         "has REPLACES that whole document: its old rules are deleted, so confirm with the user before replacing one. " +
-        "Use the user's own words for the rules: don't write or change policy yourself.",
+        "Use the user's own words for the rules: don't write or change policy yourself. " +
+        `Counts toward the user's limit of ${WRITE_LIMIT} changes a minute.`,
       inputSchema: z.strictObject({
         document_id: z
           .string()
@@ -69,6 +74,8 @@ export function registerAddPolicyDocument(server: McpServer, ctx: TenantContext)
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
     async ({ document_id, text }) => {
+      const limited = await checkWriteLimit(ctx);
+      if (limited) return limited;
       const refused = refuseUnlessAdmin(ctx, "add or replace policy documents");
       if (refused) return refused;
 

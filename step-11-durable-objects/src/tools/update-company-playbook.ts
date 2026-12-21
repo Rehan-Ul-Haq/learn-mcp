@@ -3,6 +3,8 @@ import { z } from "zod";
 import { databaseErrorResult } from "../sales/format";
 import type { TenantContext } from "../tenant/context";
 import { MAX_STEP, MAX_STEPS, MAX_TERMS, playbookShape, updatePlaybook } from "../tenant/playbook";
+import { checkWriteLimit } from "../state/rate-limit";
+import { WRITE_LIMIT } from "../state/user-state";
 import { refuseUnlessAdmin } from "./admin-only";
 
 // Admins set their company's playbook: the values the company-playbook skill
@@ -13,6 +15,9 @@ import { refuseUnlessAdmin } from "./admin-only";
 // It replaces the whole playbook at once, so the stored values are always
 // exactly the last ones an admin confirmed. It takes no company or user ID:
 // the company is the one the admin signed in to (the tenant context).
+//
+// It starts with the per-user write limit (step 11), before the admin check,
+// so even a refused member's calls count and nothing runs unmetered.
 export function registerUpdateCompanyPlaybook(server: McpServer, ctx: TenantContext): void {
   server.registerTool(
     "update_company_playbook",
@@ -23,7 +28,8 @@ export function registerUpdateCompanyPlaybook(server: McpServer, ctx: TenantCont
         "monthly review. Every member then gets these values in the company-playbook skill. Give all three fields: values you " +
         "leave out are not kept. Only company admins may use this; for anyone else it returns a 'Forbidden (403)' error, " +
         "which you should explain rather than retry. It changes the playbook for everyone in the company, so show the user " +
-        "the new values and get their confirmation first.",
+        "the new values and get their confirmation first. " +
+        `Counts toward the user's limit of ${WRITE_LIMIT} changes a minute.`,
       inputSchema: z.strictObject({
         monthly_target: playbookShape.shape.monthly_target.describe(
           "The revenue the company aims for each month, in Pakistani rupees, from 0 (no target) to 9,999,999,999.",
@@ -43,6 +49,8 @@ export function registerUpdateCompanyPlaybook(server: McpServer, ctx: TenantCont
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
     async (input) => {
+      const limited = await checkWriteLimit(ctx);
+      if (limited) return limited;
       const refused = refuseUnlessAdmin(ctx, "change the company playbook");
       if (refused) return refused;
       try {

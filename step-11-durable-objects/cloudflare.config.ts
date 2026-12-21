@@ -1,4 +1,4 @@
-import { bindings, defineConfig } from "cf/config";
+import { bindings, defineConfig, exports } from "cf/config";
 // The Worker's entry point. Importing it this way (instead of giving its path
 // as a string) lets `cf workers types` work out the Worker's exports.
 import * as entrypoint from "./src/index.ts" with { type: "cf-worker" };
@@ -13,15 +13,21 @@ import * as entrypoint from "./src/index.ts" with { type: "cf-worker" };
 // because `cf dev` doesn't take these two values from .dev.vars, as Wrangler
 // did: without this, the local server sent sign-in to the live one.
 // (The tests set their own, in vitest.config.ts.)
-const LIVE_ORIGIN = "https://learn-mcp-step-11.sr-rehan.workers.dev";
+const LIVE_ORIGIN = "https://learn-mcp-step-11.rehan-panaversity.workers.dev";
 const LOCAL_ORIGIN = "http://localhost:5173";
 
 export default defineConfig(({ mode }) => ({
+  // Step 11 onward deploys to my second Cloudflare account (the first one
+  // reached the free plan's limit of 10 Hyperdrive configs). Naming it here
+  // makes a deploy from any other account fail, so step 11 can never land on
+  // the first account, next to the steps waiting to be graded. An account ID
+  // isn't a secret; it can't be used without a login.
+  accountId: "ff344a492948616aa3e336d7a632fd67",
   worker: {
     // Each step deploys as its own Worker, so earlier steps stay live while they are graded.
     name: "learn-mcp-step-11",
     // The day this step was created, in UTC. Node.js compatibility is on by
-    // default from 2026-08-04, so no nodejs_compat flag is needed.
+    // default from 2026-08-04, so this step sets no compatibility flags.
     compatibilityDate: "2026-12-21",
     entrypoint,
     // Everything the Worker reads from `env`. There is no DATABASE_URL: the
@@ -56,7 +62,7 @@ export default defineConfig(({ mode }) => ({
       // `cf dev` and the tests use a local copy of D1, not this database.
       AUTH_DB: bindings.d1({
         name: "learn-mcp-step-11-auth",
-        id: "2cebb4a5-02c4-4147-8ee5-2ee3e17810a2",
+        id: "59f9c7c0-546e-4b39-aaa9-3d80aefc33b0",
       }),
 
       // Neon, through Cloudflare Hyperdrive: a pool of connections to the
@@ -77,9 +83,7 @@ export default defineConfig(({ mode }) => ({
       // instead, from CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE
       // in .dev.vars.
       HYPERDRIVE: bindings.hyperdrive({
-        // Placeholder: create it with npx cf hyperdrive create --body "$(cat hyperdrive.json)"
-        // and paste its ID here. Never reuse step 10's ID (that hits step 10's branch).
-        id: "REPLACE_WITH_learn-mcp-step-11_HYPERDRIVE_ID",
+        id: "5033d11f9e004db087330ae0f224cf82", // learn-mcp-step-11 (second Cloudflare account)
       }),
       // A dedicated database, for the one enterprise company whose row in the
       // tenants table names this binding (src/db/router.ts). Same role, same
@@ -87,7 +91,7 @@ export default defineConfig(({ mode }) => ({
       // learn-mcp-step-11-retailer.
       HYPERDRIVE_RETAILER: bindings.hyperdrive({
         // Placeholder: create learn-mcp-step-11-retailer the same way and paste its ID.
-        id: "REPLACE_WITH_learn-mcp-step-11-retailer_HYPERDRIVE_ID",
+        id: "519d944271eb4beeb5cf455346f17a8f",
       }),
 
       // A cache of each company's settings (src/tenant/settings.ts). Every key
@@ -95,7 +99,7 @@ export default defineConfig(({ mode }) => ({
       // originals. Created with:
       //   npx cf kv namespaces create --title learn-mcp-step-11-settings
       SETTINGS: bindings.kv({
-        id: "6952b7c5c2544a86af876a5761b87150",
+        id: "a5c5e3489ee049aca0c8dbe4a7bcd63f",
       }),
 
       // Workers AI, for embeddings: env.AI.run("@cf/baai/bge-m3", ...) in
@@ -108,6 +112,21 @@ export default defineConfig(({ mode }) => ({
       // word-list stand-in in src/search/vectors.ts, for tests). The question
       // and the passages must come from the same one.
       EMBEDDINGS: bindings.text("workers-ai"),
+
+      // Step 11: one UserState Durable Object per signed-in user, holding their
+      // draft order and rate-limit count (src/state/user-state.ts). The class
+      // lives in this same Worker, exported below; the binding names it by
+      // this Worker's name. Code reaches it only through userState(ctx) in
+      // src/state/user-state-client.ts, which names the object from the
+      // verified company and user.
+      USER_STATE: bindings.durableObject({ worker: "learn-mcp-step-11", exportName: "UserState" }),
+    },
+    // Classes the Worker exports. Declaring UserState as a Durable Object
+    // with SQLite storage stands in for Wrangler's `migrations` list: the
+    // CLI works out the migration on deploy. SQLite is the only backend on
+    // the Workers Free plan, and the one Cloudflare recommends for new classes.
+    exports: {
+      UserState: exports.durableObject({ storage: "sqlite" }),
     },
   },
 }));

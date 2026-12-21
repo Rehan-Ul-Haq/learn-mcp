@@ -5,6 +5,7 @@ import { registerCompareDesigns } from "./tools/compare-designs";
 import { registerCompanySettings } from "./tools/company-settings";
 import { registerAddPolicyDocument } from "./tools/add-policy-document";
 import { registerCreateOrder } from "./tools/create-order";
+import { registerDraftOrder } from "./tools/draft-order";
 import { registerFindProducts } from "./tools/find-products";
 import { registerSearchSalesPolicy } from "./tools/search-sales-policy";
 import { registerDescribeSchema } from "./tools/describe-schema";
@@ -70,6 +71,10 @@ export function createServer({ ctx }: ServerOptions): McpServer {
   // The widgets themselves: three ui:// resources, the same HTML for every
   // company. They hold no data; data reaches them only in tool results.
   registerWidgetResources(server);
+
+  // Step 11: a draft order built over several messages, kept in the user's
+  // UserState Durable Object; submit_draft saves it like create_order.
+  registerDraftOrder(server, ctx);
 
   // Step 10: skills. Admins set the company's playbook here; every member
   // gets it as the company-playbook skill.

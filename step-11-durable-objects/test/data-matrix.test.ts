@@ -313,6 +313,13 @@ describe("4. tools", { timeout: 180_000 }, () => {
     remove_member: "writes the auth database (D1); test/company-tools.test.ts",
     create_order: "writes; checked below for identical not-found answers, and in test/create-order.test.ts",
     add_policy_document: "writes the company's own documents; test/add-policy-document.test.ts",
+    // Step 11: the draft lives in the user's UserState Durable Object, not in
+    // the sales tables; submit_draft writes through the same code as create_order.
+    add_to_draft: "the user's own draft (Durable Object); test/draft-order.test.ts and test/user-state.test.ts",
+    view_draft: "the user's own draft (Durable Object); test/draft-order.test.ts",
+    remove_from_draft: "the user's own draft (Durable Object); test/draft-order.test.ts",
+    clear_draft: "the user's own draft (Durable Object); test/draft-order.test.ts",
+    submit_draft: "writes an order like create_order; test/draft-order.test.ts",
   };
 
   const clients: Record<string, McpClient> = {};

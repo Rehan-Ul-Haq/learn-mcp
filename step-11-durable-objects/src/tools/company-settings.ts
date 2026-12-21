@@ -3,6 +3,8 @@ import { z } from "zod";
 import { databaseErrorResult } from "../sales/format";
 import type { TenantContext } from "../tenant/context";
 import { type CompanySettings, getSettings, settingsShape, updateSettings } from "../tenant/settings";
+import { checkWriteLimit } from "../state/rate-limit";
+import { WRITE_LIMIT } from "../state/user-state";
 import { refuseUnlessAdmin } from "./admin-only";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -35,7 +37,8 @@ export function registerCompanySettings(server: McpServer, ctx: TenantContext): 
       description:
         "Change one or more of the company's settings. Settings you leave out stay as they are. Only company admins may use this; " +
         "for anyone else it returns a 'Forbidden (403)' error, which you should explain rather than retry. It changes the settings for " +
-        "everyone in the company, so confirm the new values with the user first. Changing the currency doesn't convert any amounts.",
+        "everyone in the company, so confirm the new values with the user first. Changing the currency doesn't convert any amounts. " +
+        `Counts toward the user's limit of ${WRITE_LIMIT} changes a minute.`,
       inputSchema: z
         .strictObject({
           currency: fields.currency.optional(),
@@ -47,7 +50,12 @@ export function registerCompanySettings(server: McpServer, ctx: TenantContext): 
       // It overwrites the old values, and doing it twice changes nothing more.
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
-    async (changes) => refuseUnlessAdmin(ctx, "change company settings") ?? answer("Settings saved", () => updateSettings(ctx, changes)),
+    // The write limit (step 11) comes first, before the admin check, so even a
+    // refused member's calls count: nothing runs unmetered, however it ends.
+    async (changes) =>
+      (await checkWriteLimit(ctx)) ??
+      refuseUnlessAdmin(ctx, "change company settings") ??
+      answer("Settings saved", () => updateSettings(ctx, changes)),
   );
 }
 

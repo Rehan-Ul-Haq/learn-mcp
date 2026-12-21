@@ -1,18 +1,11 @@
 import type { CallToolResult, McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { TenantContext } from "../tenant/context";
-import { DatabaseError } from "../db/client";
-import { forTenant } from "../db/tenant";
-import {
-  type CreatedOrder,
-  insertOrder,
-  MAX_LINES,
-  MAX_NAME_LENGTH,
-  MAX_QUANTITY,
-  newOrderNo,
-  type OrderProblem,
-} from "../sales/create-order";
+import { type CreatedOrder, MAX_LINES, MAX_NAME_LENGTH, MAX_QUANTITY } from "../sales/create-order";
 import { databaseErrorResult, textTable } from "../sales/format";
+import { MAX_DAYS_BACK, placeOrder } from "../sales/place-order";
+import { checkWriteLimit } from "../state/rate-limit";
+import { WRITE_LIMIT } from "../state/user-state";
 import { createOrderOutput } from "../widgets/contracts";
 
 // Records a new order for the caller's company: one customer, one or more
@@ -30,15 +23,9 @@ import { createOrderOutput } from "../widgets/contracts";
 // user, so it gets exactly the checks below: nothing is trusted because it
 // came from our own screen.
 
-// Orders are dated in Pakistan time, where Stockroom's customers trade, so
-// "today" doesn't flip a day early or late around midnight UTC. (Per-company
-// settings, such as a time zone, come with per-company config in later steps.)
-const TIME_ZONE = "Asia/Karachi";
-// How far back an order may be dated: enough to record last month's paper
-// orders, not so far that a typo in the year slips through.
-const MAX_DAYS_BACK = 90;
-// How many times to pick a new order number if one is already taken.
-const ORDER_NO_ATTEMPTS = 3;
+// Step 11: the checks and the save moved to placeOrder (src/sales/place-order.ts),
+// so submit_draft runs exactly the same logic. This tool keeps its input
+// schema and how it reports the result.
 
 const isoDate = z.iso.date(); // YYYY-MM-DD, a real calendar day
 const name = z.string().trim().min(1).max(MAX_NAME_LENGTH);
@@ -57,7 +44,8 @@ export function registerCreateOrder(server: McpServer, ctx: TenantContext): void
         "list_orders filtered by customer. Confirm the " +
         "customer, products and quantities with the user before calling: each call creates a new order. " +
         "Customers and products must already exist; this tool can't create them. If the user would rather fill " +
-        "in the order themselves, or details are missing, use open_order_form to show them a form instead.",
+        "in the order themselves, or details are missing, use open_order_form to show them a form instead. " +
+        `Counts toward the user's limit of ${WRITE_LIMIT} changes a minute.`,
       inputSchema: z.strictObject({
         customer: name.describe("The customer's exact email or exact name, as stored (not case-sensitive)."),
         order_date: isoDate
@@ -85,46 +73,22 @@ export function registerCreateOrder(server: McpServer, ctx: TenantContext): void
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
     async ({ customer, order_date, items }) => {
-      // Checks the schema can't express: the date window and repeated products.
-      const today = todayIn(TIME_ZONE);
-      const orderDate = order_date ?? today;
-      if (orderDate > today) {
-        return problem(`The order date ${orderDate} is in the future (today is ${today}). Use today or an earlier date.`);
-      }
-      const earliest = addDays(today, -MAX_DAYS_BACK);
-      if (orderDate < earliest) {
-        return problem(
-          `The order date ${orderDate} is more than ${MAX_DAYS_BACK} days ago (the earliest allowed is ${earliest}). Check the year.`,
-        );
-      }
-      const repeated = repeatedProducts(items.map((item) => item.product));
-      if (repeated.length > 0) {
-        return problem(
-          `Each product can appear only once; ${quoteList(repeated)} is listed more than once. Add the quantities together into one line.`,
-        );
-      }
+      // Step 11: every write tool starts with the user's rate limit, so a
+      // refused call has changed nothing.
+      const limited = await checkWriteLimit(ctx);
+      if (limited) return limited;
 
-      const input = { customer, orderDate, items };
-      for (let attempt = 1; ; attempt++) {
-        try {
-          const result = await forTenant(ctx, (db) => insertOrder(db, ctx.orgId, newOrderNo(orderDate), input), {
-            write: true,
-          });
-          if (!result.ok) return problem(describeProblem(result.problem));
-          return created(result.order);
-        } catch (error) {
-          // 23505: unique_violation. With names and lines checked above, the
-          // only unique rule left to break is (org_id, order_no): the random
-          // number was taken. Nothing was saved, so try a new number.
-          if (error instanceof DatabaseError && error.code === "23505" && attempt < ORDER_NO_ATTEMPTS) continue;
-          return databaseErrorResult(error);
-        }
+      try {
+        const result = await placeOrder(ctx, { customer, orderDate: order_date, items });
+        return result.ok ? createdResult(result.order) : problemResult(result.message);
+      } catch (error) {
+        return databaseErrorResult(error);
       }
     },
   );
 }
 
-function created(order: CreatedOrder): CallToolResult {
+export function createdResult(order: CreatedOrder): CallToolResult {
   const table = textTable(order.lines.map((line) => ({ ...line })));
   const text =
     `Created order ${order.order_no} for ${order.customer.name} (${order.customer.city}), dated ${order.order_date}. ` +
@@ -134,52 +98,6 @@ function created(order: CreatedOrder): CallToolResult {
 
 // A recoverable error: the model can read it, fix the request and try again.
 // Nothing was saved.
-function problem(message: string): CallToolResult {
+export function problemResult(message: string): CallToolResult {
   return { isError: true, content: [{ type: "text", text: `${message} Nothing was saved.` }] };
-}
-
-function describeProblem(problem: OrderProblem): string {
-  switch (problem.kind) {
-    case "unknown_customer":
-      return (
-        `Your company has no customer with the email or name "${problem.customer}". ` +
-        "Check the spelling, or find the customer with list_orders. New customers can't be added here."
-      );
-    case "ambiguous_customer":
-      return `More than one of your customers is called "${problem.customer}". Use the customer's email instead.`;
-    case "unknown_products":
-      return (
-        `Your company has no product named ${quoteList(problem.products)}. ` +
-        "Use exact product names, for example from get_sales_summary grouped by product."
-      );
-    case "ambiguous_products":
-      return `More than one product matches ${quoteList(problem.products)} when capitals are ignored. Use the exact capitals.`;
-  }
-}
-
-// "Today" as YYYY-MM-DD in a time zone. en-CA formats dates as YYYY-MM-DD.
-function todayIn(timeZone: string): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
-}
-
-function addDays(isoDay: string, days: number): string {
-  const date = new Date(`${isoDay}T00:00:00Z`);
-  date.setUTCDate(date.getUTCDate() + days);
-  return date.toISOString().slice(0, 10);
-}
-
-// Products named more than once, ignoring capitals (as the look-up does).
-function repeatedProducts(products: string[]): string[] {
-  const seen = new Set<string>();
-  const repeated = new Set<string>();
-  for (const product of products) {
-    const key = product.toLowerCase();
-    if (seen.has(key)) repeated.add(product);
-    seen.add(key);
-  }
-  return [...repeated];
-}
-
-function quoteList(values: string[]): string {
-  return values.map((v) => `"${v}"`).join(", ");
 }

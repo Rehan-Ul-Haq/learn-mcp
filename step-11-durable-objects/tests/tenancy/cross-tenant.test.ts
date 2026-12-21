@@ -144,6 +144,15 @@ describe.each(DIRECTIONS)("%s can't reach %s", { timeout: 240_000 }, (_attacker,
       open_order_form: [{}, { customer: target.customer, items: [{ product: target.product, quantity: 1 }] }],
       // Step 10: saves only the attacker's own playbook (the skills test below checks the victim's).
       update_company_playbook: [{ monthly_target: 1, product_terms: target.product, signoff_steps: [theirAdmin] }],
+      // Step 11: a draft in the attacker's own UserState object, filled with the
+      // victim's customer and product. The draft tools take no company or user,
+      // so the object can only be the attacker's; submitting it must find
+      // neither name (the order is looked up in the attacker's company).
+      add_to_draft: [{ customer: target.customer, items: [{ product: target.product, quantity: 1 }] }],
+      view_draft: [{}],
+      remove_from_draft: [{ products: [target.product] }],
+      submit_draft: [{}],
+      clear_draft: [{}],
     };
     const secrets = [...target.secrets, theirAdmin, victim.orgId];
     let sawOwnData = false;
@@ -152,15 +161,21 @@ describe.each(DIRECTIONS)("%s can't reach %s", { timeout: 240_000 }, (_attacker,
     await withClient(admins.get(attacker)!, async (client) => {
       // A new tool must be attacked here too, or this fails.
       expect((await client.listTools()).tools.map((t) => t.name).sort()).toEqual(Object.keys(attempts).sort());
+      // Step 11: what the attacker put in their OWN draft with add_to_draft
+      // may come back in a later draft tool's answer (view_draft, submit_draft).
+      const typedIntoDraft: string[] = [];
+      const quoted = (args: Record<string, unknown>) => (JSON.stringify(args).match(/"[^"]+"/g) ?? []).map((t) => t.slice(1, -1));
       for (const [name, calls] of Object.entries(attempts)) {
         for (const args of calls) {
           const result = await client.callTool({ name, arguments: args });
           let text = JSON.stringify([result.content, result.structuredContent]);
           if (facts.get(attacker)!.secrets.some((s) => text.includes(s))) sawOwnData = true;
           // What the attacker typed may be repeated back. Only new text is a leak.
-          for (const typed of JSON.stringify(args).match(/"[^"]+"/g) ?? []) text = text.replaceAll(typed.slice(1, -1), "");
+          if (name === "add_to_draft") typedIntoDraft.push(...quoted(args));
+          const echoes = name.endsWith("_draft") ? [...quoted(args), ...typedIntoDraft] : quoted(args);
+          for (const typed of echoes) text = text.replaceAll(typed, "");
           expect(secrets.filter((s) => text.includes(s)), `${name} ${JSON.stringify(args)}`).toEqual([]);
-          if (name === "create_order" || name === "remove_member") expect(result.isError, name).toBe(true);
+          if (["create_order", "remove_member", "submit_draft"].includes(name)) expect(result.isError, name).toBe(true);
         }
       }
     });

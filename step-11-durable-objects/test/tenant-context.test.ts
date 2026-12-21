@@ -30,6 +30,13 @@ const VALID_ARGUMENTS: Record<string, Record<string, unknown>> = {
   find_products: { description: "soap for washing pots and pans" },
   add_policy_document: { document_id: "test-document", text: "# Test\n\n1. A rule." },
   open_order_form: {},
+  // Step 11: the draft tools. A company or user argument must be refused
+  // before the draft object is even reached.
+  add_to_draft: { items: [{ product: "Something", quantity: 1 }] },
+  view_draft: {},
+  remove_from_draft: { products: ["Something"] },
+  clear_draft: {},
+  submit_draft: {},
 };
 
 describe("resolveTenant", () => {

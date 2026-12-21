@@ -9,6 +9,12 @@ import { ssoSetupAction, ssoSetupPage } from "./auth/sso-setup";
 import { createServer } from "./server";
 import { resolveTenant, tenantFrom, toAuthInfo } from "./tenant/context";
 
+// Step 11: the Durable Object class must be exported from the Worker's entry
+// module for Cloudflare to run it (cloudflare.config.ts declares it, under
+// `exports`). The handler below stays stateless; tools reach a user's object
+// through userState(ctx) in src/state/user-state-client.ts.
+export { UserState } from "./state/user-state";
+
 // Created once, when the Worker starts. The handler holds no request data:
 // it calls createServer() for every request, so each request gets its own
 // fresh McpServer, built for the one verified user making that request.
