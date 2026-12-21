@@ -1,0 +1,18 @@
+{
+  "about": "The retrieval question set (book lesson 19.16). Six questions per company, in a customer's or salesperson's own words rather than the policy's: five the policies answer, each with the rule that must come back in the top three, and one they don't cover, which must abstain. npm run eval:retrieval runs it; CI runs it with the test embedder and fails below the pass mark. Don't change a question to make a run pass: change the code, the policies or the threshold, and record why in NOTES.md.",
+  "pass": { "found_in_top_three": 10, "abstained": 2 },
+  "questions": [
+    { "id": "indus-1", "company": "indus", "question": "How much discount can I give a brand-new shop?", "expect": { "document": "discounts", "line": 6 } },
+    { "id": "indus-2", "company": "indus", "question": "Can we knock something off the price of cooking oil?", "expect": { "document": "discounts", "line": 8 } },
+    { "id": "indus-3", "company": "indus", "question": "A customer opened a packet of spices and now wants their money back. Is that allowed?", "expect": { "document": "returns", "line": 6 } },
+    { "id": "indus-4", "company": "indus", "question": "The delivery arrived with broken bottles. What should the customer do?", "expect": { "document": "returns", "line": 7 } },
+    { "id": "indus-5", "company": "indus", "question": "Can a new shop buy on credit straight away?", "expect": { "document": "credit-terms", "line": 5 } },
+    { "id": "indus-6", "company": "indus", "question": "How many days of annual leave do staff get?", "expect": "abstain" },
+    { "id": "margalla-1", "company": "margalla", "question": "What discount does a school get on a big order?", "expect": { "document": "discounts", "line": 7 } },
+    { "id": "margalla-2", "company": "margalla", "question": "Can a customer get the school discount and the new customer discount together?", "expect": { "document": "discounts", "line": 8 } },
+    { "id": "margalla-3", "company": "margalla", "question": "Our stapler broke after two months. What can we do?", "expect": { "document": "returns", "line": 7 } },
+    { "id": "margalla-4", "company": "margalla", "question": "Can we send back a ream of paper we already opened?", "expect": { "document": "returns", "line": 6 } },
+    { "id": "margalla-5", "company": "margalla", "question": "What happens when a customer's bill is two months late?", "expect": { "document": "credit-terms", "line": 9 } },
+    { "id": "margalla-6", "company": "margalla", "question": "Do you deliver on Sundays?", "expect": "abstain" }
+  ]
+}
