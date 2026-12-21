@@ -13,7 +13,9 @@ import { registerListCompanyMembers } from "./tools/list-company-members";
 import { registerListMyCompanies } from "./tools/list-my-companies";
 import { registerListOrders } from "./tools/list-orders";
 import { registerManageMembers } from "./tools/manage-members";
+import { registerOpenOrderForm } from "./tools/open-order-form";
 import { registerWhoAmI } from "./tools/whoami";
+import { registerWidgetResources } from "./widgets/resources";
 
 export interface ServerOptions {
   // Who is calling, and for which company (src/tenant/context.ts). index.ts
@@ -59,6 +61,13 @@ export function createServer({ ctx }: ServerOptions): McpServer {
   // Admins add or replace a policy document; it is embedded through the
   // AI binding and searchable at once.
   registerAddPolicyDocument(server, ctx);
+  // Step 9: screens. list_orders shows the orders table and get_sales_summary
+  // the sales chart (both linked above, in their own files), and
+  // open_order_form shows the order form, which saves through create_order.
+  registerOpenOrderForm(server, ctx);
+  // The widgets themselves: three ui:// resources, the same HTML for every
+  // company. They hold no data; data reaches them only in tool results.
+  registerWidgetResources(server);
 
   return server;
 }

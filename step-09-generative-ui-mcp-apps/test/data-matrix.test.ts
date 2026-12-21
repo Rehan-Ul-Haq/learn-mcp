@@ -298,6 +298,8 @@ describe("4. tools", { timeout: 180_000 }, () => {
       { description: "plain white sheets for printers", limit: 10 },
       { description: "a spice mix for biryani", limit: 10 },
     ],
+    // Step 9: the order form's lists of customers and products.
+    open_order_form: [{}],
   };
   // Tools that read no sales data, and where they are tested instead.
   const NOT_SALES: Record<string, string> = {

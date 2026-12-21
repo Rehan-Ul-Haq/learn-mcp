@@ -13,6 +13,7 @@ import {
   type OrderProblem,
 } from "../sales/create-order";
 import { databaseErrorResult, textTable } from "../sales/format";
+import { createOrderOutput } from "../widgets/contracts";
 
 // Records a new order for the caller's company: one customer, one or more
 // products with quantities. The order and all its lines are saved in one
@@ -23,6 +24,11 @@ import { databaseErrorResult, textTable } from "../sales/format";
 // company). Anything the model can fix (an unknown product, a date in the
 // future) comes back as a clear error naming what to change, and nothing is
 // saved.
+//
+// Step 9: the order form widget (open_order_form) calls this same tool when
+// the user presses Save. The call comes through the host, as the signed-in
+// user, so it gets exactly the checks below: nothing is trusted because it
+// came from our own screen.
 
 // Orders are dated in Pakistan time, where Stockroom's customers trade, so
 // "today" doesn't flip a day early or late around midnight UTC. (Per-company
@@ -37,8 +43,6 @@ const ORDER_NO_ATTEMPTS = 3;
 const isoDate = z.iso.date(); // YYYY-MM-DD, a real calendar day
 const name = z.string().trim().min(1).max(MAX_NAME_LENGTH);
 
-const lineShape = z.object({ product: z.string(), quantity: z.number(), unit_price: z.number(), line_total: z.number() });
-
 export function registerCreateOrder(server: McpServer, ctx: TenantContext): void {
   server.registerTool(
     "create_order",
@@ -51,7 +55,8 @@ export function registerCreateOrder(server: McpServer, ctx: TenantContext): void
         "Name the customer by their exact email or exact name, and each product by its exact name (capitals don't " +
         "matter); if you aren't sure of a name, look it up with list_orders or get_sales_summary first. Confirm the " +
         "customer, products and quantities with the user before calling: each call creates a new order. " +
-        "Customers and products must already exist; this tool can't create them.",
+        "Customers and products must already exist; this tool can't create them. If the user would rather fill " +
+        "in the order themselves, or details are missing, use open_order_form to show them a form instead.",
       inputSchema: z.strictObject({
         customer: name.describe("The customer's exact email or exact name, as stored (not case-sensitive)."),
         order_date: isoDate
@@ -73,13 +78,7 @@ export function registerCreateOrder(server: McpServer, ctx: TenantContext): void
           .max(MAX_LINES)
           .describe(`The products ordered, 1 to ${MAX_LINES} lines, each product once.`),
       }),
-      outputSchema: z.object({
-        order_no: z.string().describe("The new order's number, for invoices and later look-ups."),
-        order_date: z.string(),
-        customer: z.object({ name: z.string(), city: z.string() }),
-        lines: z.array(lineShape).describe("Each line at the price charged (today's list price), in rupees."),
-        total: z.number().describe("The order total in rupees."),
-      }),
+      outputSchema: createOrderOutput,
       // It adds an order and changes nothing that exists, so it isn't
       // destructive. It isn't idempotent: calling it twice creates two orders.
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },

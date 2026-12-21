@@ -1,9 +1,12 @@
 import type { McpServer } from "@modelcontextprotocol/server";
+import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import { z } from "zod";
 import type { TenantContext } from "../tenant/context";
 import { forTenant } from "../db/tenant";
 import { databaseErrorResult, NO_DATA, textTable } from "../sales/format";
 import { DEFAULT_LIMIT, MAX_LIMIT, MAX_ROWS, type QuestionName, QUESTIONS } from "../sales/questions";
+import { salesSummaryOutput, type salesTotals, SUMMARY_GROUPS, type SummaryGroup } from "../widgets/contracts";
+import { SALES_CHART_URI } from "../widgets/uris";
 
 // Sales totals for the caller's company, grouped by month, product or
 // customer, plus the period's overall totals: the answer to "how are we
@@ -14,26 +17,24 @@ import { DEFAULT_LIMIT, MAX_LIMIT, MAX_ROWS, type QuestionName, QUESTIONS } from
 // the date range and return small, typed rows. The overall line is the
 // average_order_value question. Reusing them means one place to review and
 // one place to fix, and the two tools can never disagree about a total.
+//
+// Step 9: in apps that show screens, the result also appears as the sales
+// chart widget (widgets/sales-chart/), whose "by month / product / customer"
+// buttons call this same tool through the host. The text answer stays.
 
 const GROUPINGS = {
   month: { question: "monthly_revenue", ranked: false },
   product: { question: "top_products", ranked: true },
   customer: { question: "top_customers", ranked: true },
-} as const satisfies Record<string, { question: QuestionName; ranked: boolean }>;
-const GROUP_NAMES = Object.keys(GROUPINGS) as (keyof typeof GROUPINGS)[];
+} as const satisfies Record<SummaryGroup, { question: QuestionName; ranked: boolean }>;
 
 const isoDate = z.iso.date(); // YYYY-MM-DD, a real calendar day
 type Row = Record<string, string | number | null>;
 
-const totalsShape = z.object({
-  orders: z.number(),
-  revenue: z.number(),
-  average_order_value: z.number().nullable(),
-  largest_order: z.number().nullable(),
-});
-
 export function registerGetSalesSummary(server: McpServer, ctx: TenantContext): void {
-  server.registerTool(
+  // registerAppTool: the SDK's registerTool plus the widget link (see list_orders).
+  registerAppTool(
+    server,
     "get_sales_summary",
     {
       title: "Sales summary",
@@ -41,9 +42,13 @@ export function registerGetSalesSummary(server: McpServer, ctx: TenantContext): 
         "Summarize the user's company's sales for a period: the overall totals (orders, revenue, average and " +
         "largest order) and the revenue grouped by month (oldest first), by product (best-selling first) or by " +
         "customer (biggest first), with each group's share of the revenue. Amounts are in Pakistani rupees (Rs). " +
-        "Use this for totals, trends and rankings; use list_orders to see individual orders.",
+        "Use this when the user asks how sales are going or wants to see them: totals for a period, revenue month " +
+        "by month, a trend, best-selling products or biggest customers. The answer appears as a sales chart with " +
+        "the period's totals, which the user can regroup. Choose month for questions about time (\"how did we do " +
+        "this year\", \"is revenue growing\"), product for what sells best, customer for who buys most. Use " +
+        "list_orders instead to see individual orders, and open_order_form to enter one.",
       inputSchema: z.strictObject({
-        group_by: z.enum(GROUP_NAMES).describe("How to group the revenue: month, product or customer."),
+        group_by: z.enum(SUMMARY_GROUPS).describe("How to group the revenue: month, product or customer."),
         from: isoDate.optional().describe("First day to include, as YYYY-MM-DD. Omit to start from the first order."),
         to: isoDate.optional().describe("Last day to include, as YYYY-MM-DD. Omit to go up to the latest order."),
         limit: z
@@ -57,16 +62,9 @@ export function registerGetSalesSummary(server: McpServer, ctx: TenantContext): 
               `Defaults to ${DEFAULT_LIMIT}. Months are always all returned (up to ${MAX_ROWS}).`,
           ),
       }),
-      outputSchema: z.object({
-        group_by: z.enum(GROUP_NAMES),
-        period: z.object({ from: z.string().nullable(), to: z.string().nullable() }),
-        totals: totalsShape.describe("The whole period, every group included."),
-        rows: z
-          .array(z.record(z.string(), z.union([z.string(), z.number(), z.null()])))
-          .describe("One object per group, with revenue_share_pct: its share of the period's revenue."),
-        truncated: z.boolean().describe("True when more groups exist than were returned; totals still include them."),
-      }),
+      outputSchema: salesSummaryOutput,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      _meta: { ui: { resourceUri: SALES_CHART_URI } },
     },
     async ({ group_by, from, to, limit }) => {
       if (from && to && from > to) {
@@ -82,7 +80,7 @@ export function registerGetSalesSummary(server: McpServer, ctx: TenantContext): 
       const params = (rows: number) => [ctx.orgId, from ?? null, to ?? null, rows];
       try {
         const { totals, rows } = await forTenant(ctx, async (db) => {
-          const overall = await db.query<z.infer<typeof totalsShape>>(QUESTIONS.average_order_value.sql, params(1));
+          const overall = await db.query<z.infer<typeof salesTotals>>(QUESTIONS.average_order_value.sql, params(1));
           // One row more than we return, to know whether there are more.
           const grouped = await db.query<Row>(QUESTIONS[question].sql, params(rowLimit + 1));
           return { totals: overall.rows[0], rows: grouped.rows };

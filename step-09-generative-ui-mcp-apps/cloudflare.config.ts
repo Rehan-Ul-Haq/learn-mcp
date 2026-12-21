@@ -76,19 +76,15 @@ export default defineConfig(({ mode }) => ({
       // Locally, `npm run dev` and the tests use your step-09-dev branch
       // instead, from CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE
       // in .dev.vars.
-      // TODO before the first deploy: the ID of the learn-mcp-step-09 config.
-      // Until then this placeholder keeps step 9 off step 8's pool; locally the
-      // binding uses .dev.vars instead, so `npm run dev` and the tests work.
       HYPERDRIVE: bindings.hyperdrive({
-        id: "00000000000000000000000000000009",
+        id: "17a199a3943a4120a6ab1908b4dd95ee", // learn-mcp-step-09
       }),
       // A dedicated database, for the one enterprise company whose row in the
       // tenants table names this binding (src/db/router.ts). Same role, same
       // migrations, caching off. Created the same way, named
       // learn-mcp-step-09-retailer.
-      // TODO before the first deploy: the ID of learn-mcp-step-09-retailer.
       HYPERDRIVE_RETAILER: bindings.hyperdrive({
-        id: "00000000000000000000000000000019",
+        id: "e181cc12841644c2b28348c8f03bc16a", // learn-mcp-step-09-retailer
       }),
 
       // A cache of each company's settings (src/tenant/settings.ts). Every key

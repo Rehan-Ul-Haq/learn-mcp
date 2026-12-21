@@ -25,9 +25,12 @@ export function registerAnswerBusinessQuestion(server: McpServer, ctx: TenantCon
         "Answer a business question about the user's company's sales, from its own orders, customers and products. " +
         `Pick the closest of these ten questions: ${questionList}. ` +
         "Optionally limit it to a date range (from and to, inclusive) and, for ranked questions, how many rows to return. " +
-        "Use this whenever the user asks about revenue, sales, best or worst products, customers, cities, categories, " +
-        "order values or price changes. Amounts are in Pakistani rupees (Rs). If no question fits, say so instead of " +
-        "guessing; this tool can't run other queries. For how the data is structured use describe_schema.",
+        "Use this for slow-selling products, customers who stopped ordering, one-time and repeat customers, revenue " +
+        "by category or city, average order value and price changes, or for a single figure the user wants in a " +
+        "sentence. It answers in text, with no chart. When the user wants to see revenue over time, best-selling " +
+        "products or biggest customers, use get_sales_summary instead: it answers the same questions with a chart. " +
+        "Amounts are in Pakistani rupees (Rs). If no question fits, say so instead of guessing; this tool can't run " +
+        "other queries. For how the data is structured use describe_schema.",
       inputSchema: z.strictObject({
         question: z.enum(QUESTION_NAMES).describe("Which question to answer."),
         from: isoDate.optional().describe("First day to include, as YYYY-MM-DD. Omit to start from the first order."),

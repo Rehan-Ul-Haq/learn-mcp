@@ -1,4 +1,5 @@
 import type { McpServer } from "@modelcontextprotocol/server";
+import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import { z } from "zod";
 import type { TenantContext } from "../tenant/context";
 import { forTenant } from "../db/tenant";
@@ -12,6 +13,8 @@ import {
   MAX_PAGE_SIZE,
   MAX_SEARCH_LENGTH,
 } from "../sales/orders";
+import { listOrdersOutput, type OrderRow } from "../widgets/contracts";
+import { ORDERS_TABLE_URI } from "../widgets/uris";
 
 // Lists the caller's company's orders, newest first, one page at a time.
 //
@@ -20,23 +23,20 @@ import {
 // conversation. Each order is one summary row (who, when, how many lines and
 // units, the total), not its lines. For totals over many orders, the model
 // should use get_sales_summary instead of paging through everything.
+//
+// Step 9: in apps that show screens, the result also appears as the orders
+// table widget (widgets/orders-table/), whose Next and Previous buttons call
+// this same tool through the host. The text answer below stays, for the model
+// and for apps that show no screens.
 
 const isoDate = z.iso.date(); // YYYY-MM-DD, a real calendar day
 const search = z.string().trim().min(1).max(MAX_SEARCH_LENGTH);
 
-const orderRow = z.object({
-  order_no: z.string(),
-  order_date: z.string(),
-  customer: z.string(),
-  city: z.string(),
-  lines: z.number(),
-  units: z.number(),
-  total: z.number(),
-});
-type OrderRow = z.infer<typeof orderRow>;
-
 export function registerListOrders(server: McpServer, ctx: TenantContext): void {
-  server.registerTool(
+  // registerAppTool is the SDK's registerTool plus the widget link: it also
+  // writes the older _meta["ui/resourceUri"] key, for hosts that still read it.
+  registerAppTool(
+    server,
     "list_orders",
     {
       title: "List orders",
@@ -45,9 +45,11 @@ export function registerListOrders(server: McpServer, ctx: TenantContext): void 
         "number of lines, units and order total in Pakistani rupees (Rs). Optionally filter by a date range, a " +
         "customer (part of their name or email) and a product (part of its name); filters combine. " +
         `Returns up to ${DEFAULT_PAGE_SIZE} orders by default (at most ${MAX_PAGE_SIZE}). When more match, the result ` +
-        "has a next_cursor: pass it back as cursor, with the same filters, to get the next page. Use this to look " +
-        "up or browse specific orders. For totals by month, product or customer use get_sales_summary instead of " +
-        "paging through every order.",
+        "has a next_cursor: pass it back as cursor, with the same filters, to get the next page. Use this when the " +
+        "user wants to see, browse, find or check individual orders: recent orders, a customer's orders, orders " +
+        "for a product, or orders in a date range. The orders appear as a table the user can page through. For " +
+        "totals, trends or rankings use get_sales_summary instead of paging through every order; to enter a new " +
+        "order use open_order_form.",
       inputSchema: z.strictObject({
         from: isoDate.optional().describe("First day to include, as YYYY-MM-DD. Omit to start from the first order."),
         to: isoDate.optional().describe("Last day to include, as YYYY-MM-DD. Omit to go up to the latest order."),
@@ -70,14 +72,9 @@ export function registerListOrders(server: McpServer, ctx: TenantContext): void 
           .optional()
           .describe("The next_cursor from the previous page, unchanged. Omit for the first page."),
       }),
-      outputSchema: z.object({
-        orders: z.array(orderRow).describe("This page of orders, newest first. Dates are YYYY-MM-DD; totals are rupees."),
-        next_cursor: z
-          .string()
-          .nullable()
-          .describe("Pass this back as cursor for the next page; null when this is the last page."),
-      }),
+      outputSchema: listOrdersOutput,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      _meta: { ui: { resourceUri: ORDERS_TABLE_URI } },
     },
     async ({ from, to, customer, product, limit, cursor }) => {
       if (from && to && from > to) {

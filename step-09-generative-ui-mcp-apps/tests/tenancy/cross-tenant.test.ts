@@ -15,6 +15,7 @@ import { COMPARISON_NAMES } from "../../src/sales/comparisons";
 import { encodeCursor } from "../../src/sales/orders";
 import { QUESTION_NAMES } from "../../src/sales/questions";
 import { tenantKey } from "../../src/tenant/names";
+import { ORDER_FORM_URI, ORDERS_TABLE_URI, SALES_CHART_URI } from "../../src/widgets/uris";
 import { requireConnector } from "../../test/helpers/db";
 import { connectBrowser, connectMemberOf, connectNewUser, type Connection, mcpClient } from "../../test/helpers/oauth";
 
@@ -133,6 +134,8 @@ describe.each(DIRECTIONS)("%s can't reach %s", { timeout: 240_000 }, (_attacker,
       update_company_settings: [{ currency: "PKR" }],
       invite_member: [{ email: theirAdmin }],
       remove_member: [{ email: theirAdmin }],
+      // Step 9: the order form lists only the caller's company, whatever it is asked to start with.
+      open_order_form: [{}, { customer: target.customer, items: [{ product: target.product, quantity: 1 }] }],
     };
     const secrets = [...target.secrets, theirAdmin, victim.orgId];
     let sawOwnData = false;
@@ -219,11 +222,32 @@ describe.each(DIRECTIONS)("%s can't reach %s", { timeout: 240_000 }, (_attacker,
   });
 
   it("through a resource or a prompt", async () => {
+    const WIDGETS = [ORDERS_TABLE_URI, SALES_CHART_URI, ORDER_FORM_URI];
+    const read = (user: Connection) =>
+      withClient(user, async (client) => {
+        const { resources } = await client.listResources();
+        const pages = await Promise.all(resources.map(async ({ uri }) => (await client.readResource({ uri })).contents));
+        return { uris: resources.map((r) => r.uri).sort(), pages: JSON.stringify(pages), client: client.getServerCapabilities() };
+      });
+    const [mine, theirs] = [await read(admins.get(attacker)!), await read(admins.get(victim)!)];
+    // Step 9's three widgets are the only resources, and there are no prompts.
+    // Adding one fails this line, as a reminder to attack it here.
+    expect(mine.uris).toEqual([...WIDGETS].sort());
+    expect(mine.client?.prompts).toBeUndefined();
+    // The pages are the same for every company and hold none of its data:
+    // data reaches a widget only in that company's own tool results.
+    expect(mine.pages).toBe(theirs.pages);
+    const secrets = [...facts.get(victim)!.secrets, victim.orgId];
+    expect(secrets.filter((s) => mine.pages.includes(s))).toEqual([]);
+
     await withClient(admins.get(attacker)!, async (client) => {
-      // The server has none today. Adding one fails this line, as a reminder to attack it here.
-      const capabilities = client.getServerCapabilities();
-      expect([capabilities?.resources, capabilities?.prompts]).toEqual([undefined, undefined]);
-      for (const uri of [`notes://${victim.orgId}/1`, `orders://${victim.orgId}/${facts.get(victim)!.order.id}`]) {
+      // No resource takes a company or an ID: a made-up address is refused.
+      for (const uri of [
+        `notes://${victim.orgId}/1`,
+        `orders://${victim.orgId}/${facts.get(victim)!.order.id}`,
+        `ui://stockroom/orders-table.html?org=${victim.orgId}`,
+        `ui://${victim.orgId}/orders-table.html`,
+      ]) {
         await expect(client.readResource({ uri }), uri).rejects.toThrow();
       }
       await expect(client.getPrompt({ name: "sales_review", arguments: { company: victim.orgId } })).rejects.toThrow();
