@@ -1,6 +1,6 @@
-Live server: https://learn-mcp-step-09.sr-rehan.workers.dev/mcp   [FILL: not deployed yet; check it answers before submitting]
+Live server: https://learn-mcp-step-09.sr-rehan.workers.dev/mcp
 Route: FDE Hackathon
-Hours: in class [FILL] · at home [FILL] · total [FILL]
+Hours: in class 2.5 · at home 0 · total 2.5   (on my own route, "in class" means my build sessions)
 
 # Step 09 notes: Generative UI with MCP Apps
 
@@ -37,8 +37,12 @@ npm run dev                 # the local server, at http://localhost:5173/mcp
 
 - **Copied** from step 8: code, tests, migrations, policies, evals and config. **Not copied:** README, NOTES, screenshots, step 8's check reports, `node_modules`, `.dev.vars*` (except `.dev.vars.ai`, copied unopened).
 - **Own resources:** Worker `learn-mcp-step-09`, D1 `learn-mcp-step-09-auth` (5 auth migrations applied, local then remote), KV `learn-mcp-step-09-settings`, a new `BETTER_AUTH_SECRET` in `.dev.vars`, CI workflow `step-09-retrieval.yml`.
-- **Neon:** branches `step-09` from `step-08` and `step-09-dev` from `step-08-dev`, in both projects. [FILL: done on (date)]
-- **Hyperdrive:** `learn-mcp-step-09` and `learn-mcp-step-09-retailer`, connector role, caching off. [FILL: created on (date); IDs put in cloudflare.config.ts]
+- **Neon:** branches `step-09` from `step-08` and `step-09-dev` from `step-08-dev`, in both projects (2026-12-21). All four already had migrations 0001 to 0010 from their step 8 parents; step 9 adds none.
+- **Connector role:** a new `stockroom_app` password on all four branches. The dev ones are in `.dev.vars`; the production ones are only in Hyperdrive.
+- **Hyperdrive:** `learn-mcp-step-09` and `learn-mcp-step-09-retailer`, as `stockroom_app`, caching off, created by me in my own terminal (2026-12-21); both IDs in `cloudflare.config.ts`; `hyperdrive.json` deleted.
+- **Deploy (2026-12-21):** the first deploy with `--secrets-file` and a new `BETTER_AUTH_SECRET`, made and deleted in my own terminal. Checked live: `/mcp` without a token answers 401 with `WWW-Authenticate` pointing to `/.well-known/oauth-protected-resource/mcp`, and the discovery documents name the step 9 server.
+- **Omar's old data:** the retailer's `step-09` branch was a copy of step 8's, holding Omar's step 8 company (`NfRJux2m…`: 4 customers, 5 products, 18 orders, 40 lines, 3 policy documents, 15 passages). The seed script refuses a dedicated database holding another company's rows, so those 129 rows were deleted from the step 9 copy only, in one transaction that committed only after checking nothing of that company was left. Step 8's branch keeps them.
+- **Sign-ups and data (2026-12-21):** Sara (Claude, `mmrhaqyt@…`) → Sara's company `bu6bweSF…`, shared tier, seeded with Indus Traders (13 customers, 19 products, 150 orders) and its policies. Omar (ChatGPT, `panaversity.org@…`) → Omar's company `0kIqf0E2…`, a `tenants` row (`enterprise`, `HYPERDRIVE_RETAILER`), seeded with Margalla Supplies (4 customers, 5 products, 18 orders) and its policies. The dedicated database had no demo company left to copy from, so a one-off script first copied the Margalla demo company in from the shared database (counts checked), then the seed script copied it into Omar's company and deleted the demo rows. Policies and product descriptions embedded with bge-m3 for both.
 - `compatibilityDate` 2026-12-21 (the UTC day the step was created).
 
 ## My decisions
@@ -92,6 +96,16 @@ Checked in the preview host (`npm run widgets:preview`) on 2026-12-21, then fixe
 - **The orders table ran off the right edge** in a frame about 720 px wide. Long customer names now wrap.
 - Worked first time: paging (Next and Previous call `list_orders` with the same filters plus the cursor), regrouping the chart, the prefill matching names despite different capitals and flagging an unknown product, the receipt after Save plus `updateModelContext`, tool errors shown in the tool's own words, the empty states, dark mode, and a customer called `<img src=x onerror=...>` shown as text.
 
+## ChatGPT's "Failed to fetch" after sign-in
+
+[FILL: in your own words, what happened and what you learned from it.]
+
+The facts (2026-12-21):
+- Claude connected and worked. In ChatGPT, sign-in and consent succeeded, but ChatGPT showed "Failed to fetch" and never got a token (the sign-in database had Omar's consent for ChatGPT, but no refresh token).
+- ChatGPT now makes part of the connection from the user's browser: the discovery documents and signing keys were fetched from my own IP address. A browser on chatgpt.com calling `/mcp` first sends a CORS preflight, and the MCP handler answered it `403 Invalid Origin: chatgpt.com` (its DNS-rebinding protection allows only localhost and the Worker's own address by default). A failed preflight shows as "Failed to fetch". Claude calls from its servers, with no `Origin` header, so it was never affected.
+- Fix: `allowedOriginHostnames: ["chatgpt.com", "claude.ai", "localhost", "127.0.0.1", "[::1]"]` on `createMcpHandler` in `src/index.ts`. It weakens nothing else: every call still needs a valid access token (no cookies are used), and the company still comes only from the token.
+- Tests: `test/widgets.test.ts` ("browser pages calling /mcp"): chatgpt.com, claude.ai and localhost pass the preflight, any other site gets 403, and an allowed site still needs a token (401). Checked live after the redeploy: chatgpt.com 200, another site 403, no token 401.
+
 ## Tenant isolation
 
 [FILL: one or two sentences in your own words on why a widget can't show another company's data.]
@@ -111,7 +125,7 @@ The facts to draw on:
 | `cf build` (widgets inside the Worker) | Built; the Worker grew from 4.2 MB to 5.6 MB (1.44 MB gzipped, under the free plan's 3 MB) | 2026-12-21 |
 | `test/widgets.test.ts` (links, resources, self-contained pages, same for every company, payload budget) | 10 of 10 passed | 2026-12-21 |
 | `npm test`, before the Neon dev branches | 269 passed, 71 failed, 104 skipped. Every failure is a Neon test (`neon.connect_failed`): `.dev.vars` still has placeholder strings | 2026-12-21 |
-| `npm test`, on the step-09-dev branches | [FILL] | |
+| `npm test`, on the step-09-dev branches | First run: 447 of 447 passed. Second run (after the prompt 6 description edits): 445 of 447; both failures were "The sales database didn't answer" (a dropped Neon connection). Rerun of those two files (`orders-tools`, `cross-tenant`): 47 of 47 passed | 2026-12-21 |
 | `npm run eval:retrieval` | Passed: 10 of 10 in the top three, 2 of 2 abstentions | 2026-12-21 |
 | Widget preview: pages, regroup, form, Save, errors, empty, hostile name, dark | Passed after the three fixes above | 2026-12-21 |
 | claude.ai / Claude Desktop: table, chart, form, Save | [FILL] | |
@@ -186,11 +200,9 @@ Practice: [FILL: your 15 answers, before opening the key]
 
 ## Reflection
 
-[FILL: three lines, written by you. Questions to start from, not answers:]
-
-- What I learned: three mistakes that look fine in code but break the app:
+- What I learned: how the four steps work. The React widget is packaged into one HTML file, and it is the same for every company, without any data. At run time the data comes through the tool from Neon, along with the text and the `ui://` link. Then the host, whether Claude or ChatGPT, takes the structured data and the URI, puts the data into that component and shows it. I also learned three mistakes that look fine in code but break the app:
   - Loading React from a CDN gives a blank widget, because the sandbox blocks scripts from outside, so React has to be bundled into the one HTML file.
   - Returning only `structuredContent` with no text leaves ChatGPT users (and any app that shows no screens) an empty reply, so every screen needs a text answer behind it.
   - An "app-only" or hidden button isn't security: anyone with a token can call the tool, so the server must still check the role on every call.
-- What was hard, and how I got past it: [FILL] (For example: the skill and the step disagreeing on the SDK; the Neon branch quota; a Save button that silently did nothing until a sandboxed test host showed why.)
-- What I will learn next on my own: [FILL] (For example: how step 19's "approved parts" screens differ from these fixed ones, or how `visibility: ["app"]` tools behave in ChatGPT.)
+- What was hard, and how I got past it: this flow was actually hard for me to learn. I got past it by asking Claude to explain it to me with Mermaid diagrams, and then I learned it the proper way. The other hard part was ChatGPT: it worked in Claude, but in ChatGPT the connection failed after sign-in with "Failed to fetch". The problem was that ChatGPT now makes part of the connection from my browser on chatgpt.com, and my server's MCP handler refused that browser request (403 "Invalid Origin: chatgpt.com"), which the browser shows as "Failed to fetch". Claude never hit it because it calls from its servers. I got past it by checking the sign-in database (consent was there, but no token) and testing the requests myself, then allowing chatgpt.com and claude.ai in the handler's allowed origins, with a test so it can't come back. Every call still needs a valid token, so nothing else got weaker.
+- What I will learn next on my own: Skills over MCP.

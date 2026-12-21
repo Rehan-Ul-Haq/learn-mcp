@@ -11,7 +11,7 @@ import { fitToBudget, summaryText } from "../src/tools/open-order-form";
 import { RESULT_BUDGET, resultSize } from "../src/widgets/budget";
 import type { OrderFormOutput } from "../src/widgets/contracts";
 import { ORDER_FORM_URI, ORDERS_TABLE_URI, SALES_CHART_URI } from "../src/widgets/uris";
-import { connectNewUser, mcpClient } from "./helpers/oauth";
+import { call, connectNewUser, mcpClient } from "./helpers/oauth";
 
 // Which tool shows which screen. Every other tool shows none.
 const LINKS: Record<string, string> = {
@@ -124,5 +124,42 @@ describe("the size of a result with a screen", () => {
   it("leaves a normal catalog alone", () => {
     const small = { ...worst(), customers: worst().customers.slice(0, 20), products: worst().products.slice(0, 20) };
     expect(fitToBudget(small)).toEqual(small);
+  });
+});
+
+// ChatGPT now makes part of the connection from the user's browser on
+// chatgpt.com. Its CORS preflight must pass, or the browser reports "Failed to
+// fetch" after sign-in (found in step 9). Any other site stays refused.
+describe("browser pages calling /mcp", () => {
+  const preflight = (origin: string) =>
+    call("/mcp", {
+      method: "OPTIONS",
+      headers: {
+        host: "localhost:8787",
+        origin,
+        "access-control-request-method": "POST",
+        "access-control-request-headers": "authorization, content-type, mcp-protocol-version",
+      },
+    });
+
+  it.each(["https://chatgpt.com", "https://claude.ai", "http://localhost:6274"])("lets %s through the preflight", async (origin) => {
+    const response = await preflight(origin);
+    expect(response.status, origin).toBeLessThan(300);
+    expect(response.headers.get("access-control-allow-origin")).toBeTruthy();
+  });
+
+  it("still refuses any other site", async () => {
+    const response = await preflight("https://evil.example");
+    expect(response.status).toBe(403);
+    expect(await response.text()).toContain("Invalid Origin");
+  });
+
+  it("still needs a token, from an allowed site too", async () => {
+    const response = await call("/mcp", {
+      method: "POST",
+      headers: { host: "localhost:8787", origin: "https://chatgpt.com", "content-type": "application/json", accept: "application/json, text/event-stream" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+    });
+    expect(response.status).toBe(401);
   });
 });

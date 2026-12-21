@@ -20,7 +20,20 @@ const handler = createMcpHandler(
       // passed in by the MCP SDK as authInfo.
       ctx: tenantFrom(request.authInfo),
     }),
-  { route: "/mcp" },
+  {
+    route: "/mcp",
+    // Browser pages allowed to call /mcp. A request with no Origin header (a
+    // server, such as Claude's) always passes; one from a browser page must
+    // come from a site on this list, or the handler answers 403 (protection
+    // against DNS rebinding). Step 9 found that ChatGPT now makes part of the
+    // connection from the user's browser on chatgpt.com: its CORS preflight
+    // got "403 Invalid Origin: chatgpt.com" and ChatGPT showed "Failed to
+    // fetch" after sign-in. Allowing these sites weakens nothing else: every
+    // call still needs a valid access token (no cookies are used), and the
+    // company still comes only from that token. Listing them replaces the
+    // default list, so localhost (the MCP Inspector) is listed again here.
+    allowedOriginHostnames: ["chatgpt.com", "claude.ai", "localhost", "127.0.0.1", "[::1]"],
+  },
 );
 
 // The sign-in pages Better Auth's authorize step sends people to, plus the
