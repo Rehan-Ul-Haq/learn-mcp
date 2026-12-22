@@ -75,11 +75,28 @@ describe("confirming with a form (elicitation)", () => {
     expect(await stillMember(member)).toBe(false);
   });
 
-  it("changes nothing when the person declines", async () => {
+  it("changes nothing when the person declines, records it as refused, and logs the answer", async () => {
     const { admin, member, memberEmail } = await companyWithMember();
     const requestState = await ask(admin, memberEmail);
+    const logged = vi.spyOn(console, "log");
     const answer = await rpc(admin.accessToken, "tools/call", removeCall(memberEmail, { inputResponses: { confirm: { action: "decline" } }, requestState }), form);
     expect(textOf(answer)).toContain("declined");
+    expect((answer.result?._meta as Record<string, unknown> | undefined)?.["com.stockroom/outcome"]).toBe("refused");
+    expect(logged).toHaveBeenCalledWith("confirm.answered", { tool: "remove_member", answer: "decline" });
+    logged.mockRestore();
+    expect(await stillMember(member)).toBe(true);
+  });
+
+  // Step 16: what Claude's form did once when it closed on its own.
+  it("treats a form closed with cancel the same way: nothing changes, refused, logged as cancel", async () => {
+    const { admin, member, memberEmail } = await companyWithMember();
+    const requestState = await ask(admin, memberEmail);
+    const logged = vi.spyOn(console, "log");
+    const answer = await rpc(admin.accessToken, "tools/call", removeCall(memberEmail, { inputResponses: { confirm: { action: "cancel" } }, requestState }), form);
+    expect(textOf(answer)).toContain("cancelled");
+    expect((answer.result?._meta as Record<string, unknown> | undefined)?.["com.stockroom/outcome"]).toBe("refused");
+    expect(logged).toHaveBeenCalledWith("confirm.answered", { tool: "remove_member", answer: "cancel" });
+    logged.mockRestore();
     expect(await stillMember(member)).toBe(true);
   });
 

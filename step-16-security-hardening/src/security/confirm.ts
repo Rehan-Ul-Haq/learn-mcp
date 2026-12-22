@@ -126,6 +126,7 @@ export async function confirmAction(
     if (formsSupported) {
       return refused("This app can show forms, so a confirmation token isn't accepted: call again without `confirmation` and the user will be asked.");
     }
+    logAnswer(request.tool, "token");
     return redeem(codec, call, token, "token", tenant);
   }
 
@@ -134,8 +135,15 @@ export async function confirmAction(
     const opened = await open(codec, call, state, "form");
     if (!opened.ok) return refused(opened.message);
     const answer = inputResponse(call.mcpReq.inputResponses, "confirm");
+    // Which answer the app sent back, so a form that closed on its own (a
+    // timeout, the chat moving on) can be told apart from a person's click.
+    logAnswer(request.tool, answer.kind === "elicit" ? answer.action : "missing");
     if (answer.kind !== "elicit") return askWithForm(codec, call, request, "The form wasn't answered.");
-    if (answer.action !== "accept") return notConfirmed(`The user ${answer.action === "decline" ? "declined" : "cancelled"}. Nothing was changed.`);
+    if (answer.action !== "accept") {
+      // The person (or their app) didn't go ahead: a refusal, not a
+      // confirmation still to come.
+      return declined(`The confirmation was ${answer.action === "decline" ? "declined" : "cancelled"}, so nothing was changed. Ask the user before trying again.`);
+    }
     const typed = CONFIRM_FORM.safeParse(answer.content ?? {});
     if (!typed.success || !matches(typed.data.typed, request.typeThis)) {
       // A mistyped value asks again, with a fresh state, rather than failing.
@@ -290,6 +298,12 @@ function supportsForms(call: ServerContext): boolean {
   return elicitation.form !== undefined || elicitation.url === undefined;
 }
 
+// One plain word per answer, and the tool: never what was typed, never the
+// state or token (src/security/log.ts has why logs stay this small).
+function logAnswer(tool: string, answer: "accept" | "decline" | "cancel" | "missing" | "token"): void {
+  console.log("confirm.answered", { tool, answer });
+}
+
 // Case and surrounding spaces don't matter; everything else must match.
 function matches(typed: string, expected: string): boolean {
   return typed.trim().toLowerCase() === expected.trim().toLowerCase();
@@ -302,6 +316,11 @@ function refused(text: string): Confirmation {
 // Not an error the model should retry on its own: the person said no, or
 // hasn't been asked yet. isError keeps the tool's output schema from
 // applying to a result that has no output.
+// The person declined or cancelled the form: recorded as refused.
+function declined(text: string): Confirmation {
+  return { confirmed: false, result: withOutcome({ isError: true, content: [{ type: "text", text }] }, "refused") };
+}
+
 function notConfirmed(text: string): Confirmation {
   return { confirmed: false, result: withOutcome({ isError: true, content: [{ type: "text", text }] }, "confirmation_needed") };
 }
