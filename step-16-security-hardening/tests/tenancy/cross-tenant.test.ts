@@ -142,6 +142,8 @@ describe.each(DIRECTIONS)("%s can't reach %s", { timeout: 240_000 }, (_attacker,
       whoami: [{}],
       list_my_companies: [{}],
       list_company_members: [{}],
+      // Step 16: the audit log, as far back and for every action.
+      list_audit_log: [{ days: 30, limit: 50 }],
       describe_schema: [{}],
       answer_business_question: QUESTION_NAMES.map((question) => ({ question, ...ranges })),
       compare_designs: COMPARISON_NAMES.map((comparison) => ({ comparison })),

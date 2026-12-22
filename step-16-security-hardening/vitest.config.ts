@@ -66,6 +66,12 @@ export default defineConfig(async () => {
       // Many tests open real connections to Neon, at a second or two each from
       // far away. Vitest's default of 5 seconds fails them on a slow moment.
       testTimeout: 30_000,
+      // Step 16: every tool call now writes an audit row too (src/security/audit.ts),
+      // so each test file opens more connections to Neon. Locally they go
+      // straight to Neon, without Hyperdrive's pool, and eight files at once
+      // (one per core) made some connections time out. Four at a time keeps
+      // the suite reliable on a cold Neon compute, at the cost of speed.
+      maxWorkers: 4,
     },
   };
 });

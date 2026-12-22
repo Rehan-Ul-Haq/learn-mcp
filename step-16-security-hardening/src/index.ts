@@ -107,7 +107,12 @@ export default {
     // The MCP endpoint needs a valid token. A browser's CORS preflight
     // (OPTIONS) never carries one, so it goes straight to the handler, which
     // answers it without running any tool.
-    if (pathname === "/mcp" && request.method !== "OPTIONS") return mcpWithAuth(request, env);
+    if (pathname === "/mcp" && request.method !== "OPTIONS") {
+      // Step 16 (SECURITY.md R8): a size cap before anything reads the body.
+      const capped = await capBody(request, MAX_MCP_BODY_BYTES);
+      if (!capped.ok) return withCors(tooLarge());
+      return mcpWithAuth(capped.request, env);
+    }
 
     return handler(request, env, ctx);
   },
@@ -201,6 +206,48 @@ function invalidToken(env: Env, reason: string): Response {
       status: 401,
       headers: { "www-authenticate": `Bearer error="invalid_token", resource_metadata="${metadata}"` },
     },
+  );
+}
+
+// Step 16 (SECURITY.md R8): the largest real request is a bulk import's CSV
+// (200,000 characters) wrapped in JSON, well under this. The body is read
+// once, here, at most this far; the checks after it (scopes, the Events
+// header, the SDK) read the copy in memory instead of the network again.
+export const MAX_MCP_BODY_BYTES = 1024 * 1024;
+
+type Capped = { ok: true; request: Request } | { ok: false };
+
+async function capBody(request: Request, max: number): Promise<Capped> {
+  const declared = Number(request.headers.get("content-length") ?? "0");
+  if (declared > max) return { ok: false };
+  if (request.body === null) return { ok: true, request };
+  // No (honest) Content-Length: count as it arrives, and stop past the cap.
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) {
+      await reader.cancel();
+      return { ok: false };
+    }
+    chunks.push(value);
+  }
+  const body = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    body.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return { ok: true, request: new Request(request, { body }) };
+}
+
+function tooLarge(): Response {
+  return Response.json(
+    { jsonrpc: "2.0", error: { code: -32600, message: `The request is larger than ${MAX_MCP_BODY_BYTES / 1024 / 1024} MiB.` }, id: null },
+    { status: 413 },
   );
 }
 

@@ -306,6 +306,7 @@ describe("4. tools", { timeout: 180_000 }, () => {
     whoami: "reads only the token; test/mcp-auth.test.ts",
     list_company_members: "reads the auth database (D1); test/isolation.test.ts",
     list_my_companies: "reads the auth database (D1); test/company-tools.test.ts",
+    list_audit_log: "the audit log, not sales, under the same row-level security; test/audit.test.ts",
     get_company_settings: "settings, not sales; test/company-tools.test.ts",
     update_company_settings: "settings, not sales; test/company-tools.test.ts",
     update_company_playbook: "the playbook, not sales; test/skills.test.ts",

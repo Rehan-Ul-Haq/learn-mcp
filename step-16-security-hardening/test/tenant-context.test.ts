@@ -15,6 +15,7 @@ const VALID_ARGUMENTS: Record<string, Record<string, unknown>> = {
   whoami: {},
   list_company_members: {},
   list_my_companies: {},
+  list_audit_log: {}, // step 16
   get_company_settings: {},
   update_company_settings: { currency: "USD" },
   update_company_playbook: { monthly_target: 1000, product_terms: "", signoff_steps: [] },

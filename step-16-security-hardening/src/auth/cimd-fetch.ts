@@ -28,7 +28,9 @@ const MAX_BYTES = 64 * 1024;
 const LOCAL_SUFFIXES = [".localhost", ".local", ".internal", ".lan", ".home.arpa"];
 
 export function isPublicHostname(hostname: string): boolean {
-  const host = hostname.toLowerCase();
+  // Step 16 (SECURITY.md R16): "localhost." and "x.internal." are the same
+  // names as without the final dot, so the dot comes off before any check.
+  const host = hostname.toLowerCase().replace(/\.+$/, "");
   if (host.startsWith("[")) return false; // IPv6 literal
   if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host)) return false; // IPv4 literal
   if (!host.includes(".")) return false; // "localhost", "intranet", ...
@@ -43,6 +45,9 @@ export const fetchClientMetadataResource: MetadataFetch = async (input, init) =>
   if (method !== "GET" && method !== "HEAD") throw new Error(`Client metadata fetch must be GET or HEAD, not ${method}`);
   if (url.username || url.password) throw new Error("Client metadata URLs must not contain credentials");
   if (!isPublicHostname(url.hostname)) throw new Error(`Client metadata host is not a public name: ${url.hostname}`);
+  // Step 16 (R16): HTTPS on its own port only, so the fetch can't be aimed at
+  // another service on a public host (an admin panel on :8443, say).
+  if (url.port !== "") throw new Error(`Client metadata must be served on the default HTTPS port, not :${url.port}`);
 
   // Stop on whichever comes first: our timeout or the caller's own signal.
   const signals = [AbortSignal.timeout(TIMEOUT_MS)];

@@ -91,6 +91,33 @@ describe("token validation", () => {
   });
 });
 
+// Step 16 (SECURITY.md R8): a size cap before anything reads the body.
+describe("request size", () => {
+  const big = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: { padding: "x".repeat(1_100_000) } });
+
+  it("refuses a body over 1 MiB with 413, before the token is even checked", async () => {
+    const response = await call("/mcp", { method: "POST", headers: { "content-type": "application/json" }, body: big });
+    expect(response.status).toBe(413);
+  });
+
+  it("refuses it with a valid token too, and still answers a normal request", async () => {
+    const { accessToken } = await connectNewUser();
+    const response = await call("/mcp", {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${accessToken}`,
+        host: new URL(BASE).host,
+        "content-type": "application/json",
+        accept: "application/json, text/event-stream",
+        "mcp-protocol-version": "2025-06-18",
+      },
+      body: big,
+    });
+    expect(response.status).toBe(413);
+    expect((await mcpWithToken(accessToken)).status).toBe(200); // the body is read once and passed on
+  });
+});
+
 describe("rate limiting", () => {
   it("blocks password guessing: a 6th sign-in attempt in a minute from one IP gets 429", async () => {
     const ip = randomIp();
@@ -217,6 +244,10 @@ describe("CIMD fetcher limits", () => {
     ["plain http", "http://client.example/metadata.json", /HTTPS/],
     ["credentials in the URL", "https://user:pass@client.example/metadata.json", /credentials/],
     ["an IP address host", "https://169.254.169.254/latest/meta-data", /public name/],
+    // Step 16 (SECURITY.md R16): a trailing dot names the same local host.
+    ["a local name with a trailing dot", "https://localhost./metadata.json", /public name/],
+    ["an internal name with a trailing dot", "https://admin.internal./metadata.json", /public name/],
+    ["a port other than 443", "https://client.example:8443/metadata.json", /default HTTPS port/],
   ])("refuses %s without fetching", async (_label, url, message) => {
     const fetchSpy = vi.spyOn(globalThis, "fetch");
     await expect(fetchClientMetadataResource(url)).rejects.toThrow(message);
