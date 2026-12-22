@@ -1,0 +1,17 @@
+order_ref,order_date,customer,product,quantity
+G-2001,2026-10-02,khanbros@mail.example,Chakki Atta 10kg,6
+G-2001,2026-10-02,khanbros@mail.example,Banaspati Ghee 1kg,4
+G-2002,2026-10-06,Green Valley Caterers,Basmati Rice 5kg,8
+G-2002,2026-10-06,Green Valley Caterers,Biryani Masala 50g,30
+G-2003,2026-10-09,Faisal Super Mart,Black Tea 950g,5
+G-2004,2026-10-14,bismillah.kiryana@mail.example,Daal Masoor 1kg,10
+G-2004,2026-10-14,bismillah.kiryana@mail.example,Daal Chana 1kg,10
+G-2005,2024-03-11,Karachi Biryani Centre,Canola Oil 5L,2
+G-2006,2026-10-20,Shalimar Banquet Hall,Basmati Ryce 5kg,3
+G-2007,2026-10-22,Green Valley Caterers,Black Tea 950g,0
+G-2008,2026-13-01,Faisal Super Mart,Daal Chana 1kg,2
+G-2009,2026-10-25,Quetta Tea House,Black Tea 950g,4
+G-2010,2026-10-27,khanbros@mail.example,Canola Oil 5L,1
+G-2010,2026-10-28,khanbros@mail.example,Chakki Atta 10kg,1
+G-2011,1999-12-31,Karachi Biryani Centre,Daal Masoor 1kg,2
+G-2012,2026-10-30,"Bismillah Kiryana Store","Biryani Masala 50g",12
