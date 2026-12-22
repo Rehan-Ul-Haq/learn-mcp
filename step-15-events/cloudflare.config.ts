@@ -1,4 +1,5 @@
 import { bindings, defineConfig, exports, triggers } from "cf/config";
+import type { EventMessage } from "./src/events/outbox.ts";
 import type { OrderImportMessage } from "./src/imports/messages.ts";
 // The Worker's entry point. Importing it this way (instead of giving its path
 // as a string) lets `cf workers types` work out the Worker's exports.
@@ -84,14 +85,14 @@ export default defineConfig(({ mode }) => ({
       // instead, from CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE
       // in .dev.vars.
       HYPERDRIVE: bindings.hyperdrive({
-        id: "REPLACE_WITH_STEP_15_HYPERDRIVE_ID", // learn-mcp-step-15 (second Cloudflare account)
+        id: "75b21b73d6494583ba3b836fecab3174", // learn-mcp-step-15 (second Cloudflare account)
       }),
       // A dedicated database, for the one enterprise company whose row in the
       // tenants table names this binding (src/db/router.ts). Same role, same
       // migrations, caching off. Created the same way, named
       // learn-mcp-step-15-retailer.
       HYPERDRIVE_RETAILER: bindings.hyperdrive({
-        id: "REPLACE_WITH_STEP_15_RETAILER_HYPERDRIVE_ID", // learn-mcp-step-15-retailer (second Cloudflare account)
+        id: "9ff5a66b681645c8b3f7ac305c1d06f6", // learn-mcp-step-15-retailer (second Cloudflare account)
       }),
 
       // A cache of each company's settings (src/tenant/settings.ts). Every key
@@ -137,6 +138,13 @@ export default defineConfig(({ mode }) => ({
       // Worker, like USER_STATE; the tests use it to drive runs step by step.
       // The name must match the export's, and carries the step number so a
       // later step's Workflow is a different one.
+      // Step 15: the PRODUCER side of the events queue. After an order (or an
+      // import batch) commits, its events go here (src/events/outbox.ts,
+      // publishEvents), and the relay re-sends any that never made it.
+      // Created with:
+      //   npx cf queues create --queue-name learn-mcp-step-15-events
+      EVENT_QUEUE: bindings.queue<EventMessage>({ name: "learn-mcp-step-15-events" }),
+
       SALES_REPORT: bindings.workflow({
         name: "learn-mcp-step-15-sales-report",
         worker: "learn-mcp-step-15",
@@ -178,6 +186,33 @@ export default defineConfig(({ mode }) => ({
         maxRetries: 3,
         retryDelay: 60,
       }),
+      // Step 15: the CONSUMER of the events queue (src/events/delivery.ts):
+      // delivers each event to its company's webhook subscribers. Small
+      // batches, because each event can mean several POSTs of up to 5 s.
+      triggers.queue({
+        name: "learn-mcp-step-15-events",
+        maxBatchSize: 5,
+        maxBatchTimeout: 2,
+        // 4 retries (5 tries) at 30, 60, 120 and 240 s (msg.retry): about 7.5
+        // minutes in all, inside the 10 to 15 the Events extension suggests.
+        maxRetries: 4,
+        retryDelay: 30,
+        maxConcurrency: 5,
+        deadLetterQueue: "learn-mcp-step-15-events-dlq",
+      }),
+      // An event that ran out of tries: marked published, so the relay
+      // doesn't send it round again. It stays in the outbox for polling.
+      triggers.queue({
+        name: "learn-mcp-step-15-events-dlq",
+        maxBatchSize: 10,
+        maxBatchTimeout: 5,
+        maxRetries: 3,
+        retryDelay: 60,
+      }),
+      // Step 15: the outbox relay (src/events/relay.ts), at minute 17 of every
+      // hour: off the hour, when many jobs run. Once an hour, not every
+      // minute, so Neon's compute can sleep between runs.
+      triggers.scheduled({ schedule: "17 * * * *" }),
     ],
     // Classes the Worker exports. Declaring UserState as a Durable Object
     // with SQLite storage stands in for Wrangler's `migrations` list: the

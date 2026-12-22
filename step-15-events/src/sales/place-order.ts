@@ -10,6 +10,7 @@
 import type { TenantContext } from "../tenant/context";
 import { DatabaseError } from "../db/client";
 import { forTenant } from "../db/tenant";
+import { publishEvents, recordOrderEvents } from "../events/outbox";
 import { type CreatedOrder, insertOrder, newOrderNo, type OrderProblem } from "./create-order";
 
 // Orders are dated in Pakistan time, where Stockroom's customers trade, so
@@ -34,7 +35,7 @@ export interface PlaceOrderInput {
 export type PlaceOrderResult = { ok: true; order: CreatedOrder } | { ok: false; message: string };
 
 export async function placeOrder(
-  ctx: Pick<TenantContext, "orgId" | "database">,
+  ctx: Pick<TenantContext, "orgId" | "userId" | "database">,
   { customer, orderDate: requestedDate, items }: PlaceOrderInput,
 ): Promise<PlaceOrderResult> {
   // Checks the schema can't express: the date window and repeated products.
@@ -55,10 +56,26 @@ export async function placeOrder(
   }
 
   const input = { customer, orderDate, items };
+  // Step 15: the tenant envelope every event carries. The request ID ties the
+  // event to this call in the logs.
+  const envelope = { orgId: ctx.orgId, userId: ctx.userId, requestId: crypto.randomUUID() };
   for (let attempt = 1; ; attempt++) {
     try {
-      const result = await forTenant(ctx, (db) => insertOrder(db, ctx.orgId, newOrderNo(orderDate), input), { write: true });
+      const result = await forTenant(
+        ctx,
+        async (db) => {
+          const inserted = await insertOrder(db, ctx.orgId, newOrderNo(orderDate), input);
+          if (!inserted.ok) return inserted;
+          // Step 15: the order's events, in the SAME transaction (the
+          // transactional outbox): they commit with the order or not at all.
+          return { ...inserted, events: await recordOrderEvents(db, envelope, inserted.order) };
+        },
+        { write: true },
+      );
       if (!result.ok) return fail(describeProblem(result.problem));
+      // Committed: now hand the events to the queue. This never throws and
+      // never waits for a client; a failed send is left for the relay.
+      await publishEvents(result.events);
       return { ok: true, order: result.order };
     } catch (error) {
       // 23505: unique_violation. With names and lines checked above, the

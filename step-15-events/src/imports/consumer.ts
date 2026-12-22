@@ -25,6 +25,7 @@
 
 import { DatabaseError } from "../db/client";
 import { forTenant } from "../db/tenant";
+import { publishEvents, type RecordedEvent, recordTargetCheck } from "../events/outbox";
 import { insertOrder, MAX_QUANTITY, newOrderNo, type OrderProblem } from "../sales/create-order";
 import { describeProblem, repeatedProducts, TIME_ZONE, todayIn } from "../sales/place-order";
 import { loadCompanyDatabase, loadMembership } from "../tenant/context";
@@ -136,7 +137,10 @@ async function handleOrder(message: OrderImportMessage, order: ImportOrder, auth
         ? "the user who started it is no longer a company admin"
         : null;
 
-  return forTenant(
+  // Step 15: a crossed monthly target found while saving this order, sent
+  // only once the transaction has committed.
+  const events: RecordedEvent[] = [];
+  const outcome = await forTenant(
     tenant,
     async (db): Promise<OrderOutcome> => {
       // The import must belong to this company AND this user. Row-level
@@ -174,10 +178,20 @@ async function handleOrder(message: OrderImportMessage, order: ImportOrder, auth
         await recordRows(db, record, { status: "failed", ...problem });
         return { kind: "failed" };
       }
-      return { kind: await saveOrder(db, orgId, order, record) };
+      const saved = await saveOrder(db, orgId, order, record);
+      // Step 15: imported orders count toward the monthly target, so check it
+      // in the same transaction. They send no order.created: one import can
+      // hold hundreds of orders, and an event per row would flood a client.
+      if (saved === "saved") {
+        const reached = await recordTargetCheck(db, message.tenant, order.rows[0].orderDate);
+        if (reached) events.push(reached);
+      }
+      return { kind: saved };
     },
     { write: true },
   );
+  await publishEvents(events);
+  return outcome;
 }
 
 async function saveOrder(

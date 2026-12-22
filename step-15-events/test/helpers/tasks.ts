@@ -20,8 +20,21 @@ let nextId = 1;
 // One request, the way a 2026-07-28 client sends it: the envelope in
 // params._meta (protocol version, client info and capabilities, which declare
 // the Tasks extension only when `tasks` is true), and the standard headers.
-export async function rpc(token: string, method: string, params: Record<string, unknown>, { tasks = true } = {}): Promise<Rpc> {
-  const nameHeader = method === "tools/call" ? String(params.name) : method.startsWith("tasks/") ? String(params.taskId) : undefined;
+// Step 15: the Events methods carry Mcp-Name too (params.name); `mcpName`
+// overrides it, to test a mismatch.
+export async function rpc(
+  token: string,
+  method: string,
+  params: Record<string, unknown>,
+  { tasks = true, mcpName }: { tasks?: boolean; mcpName?: string } = {},
+): Promise<Rpc> {
+  const nameHeader =
+    mcpName ??
+    (method === "tools/call" || (method.startsWith("events/") && method !== "events/list")
+      ? String(params.name)
+      : method.startsWith("tasks/")
+        ? String(params.taskId)
+        : undefined);
   const body = {
     jsonrpc: "2.0",
     id: nextId++,

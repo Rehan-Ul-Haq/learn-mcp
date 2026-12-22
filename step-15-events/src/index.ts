@@ -6,6 +6,9 @@ import { isAccessTokenType } from "./auth/access-token";
 import { getAuth } from "./auth/auth";
 import { acceptInvitePage, consentPage, selectAccountPage, selectCompanyPage, signedInPage, signInPage } from "./auth/pages";
 import { ssoSetupAction, ssoSetupPage } from "./auth/sso-setup";
+import { EVENT_DEAD_LETTER_QUEUE, EVENT_QUEUE, handleEventBatch, handleEventDeadLetters } from "./events/delivery";
+import { checkEventsNameHeader } from "./events/extension";
+import { relayUnpublished } from "./events/relay";
 import { handleQueueBatch } from "./imports/consumer";
 import { createServer } from "./server";
 import { resolveTenant, tenantFrom, toAuthInfo } from "./tenant/context";
@@ -110,8 +113,17 @@ export default {
   // Step 12: the consumer of both import queues (the import queue and its
   // dead-letter queue), declared under `triggers` in cloudflare.config.ts.
   // Cloudflare calls it with a batch of messages; it acks or retries each one.
+  // Step 15 adds the events queue and its dead-letter queue.
   async queue(batch, env): Promise<void> {
+    if (batch.queue === EVENT_QUEUE) return handleEventBatch(batch, env);
+    if (batch.queue === EVENT_DEAD_LETTER_QUEUE) return handleEventDeadLetters(batch, env);
     await handleQueueBatch(batch, env);
+  },
+
+  // Step 15: the outbox relay, once an hour (cloudflare.config.ts): sends
+  // events that committed but were never published. It acts for no person.
+  async scheduled(_controller, env, ctx): Promise<void> {
+    ctx.waitUntil(relayUnpublished(env));
   },
 } satisfies ExportedHandler<Env>;
 
@@ -135,6 +147,9 @@ async function mcpWithAuth(request: Request, env: Env): Promise<Response> {
       const result = await resolveTenant(env.AUTH_DB, claims);
       // Valid token, but no right to act in that company (any more): 403.
       if (!result.ok) return forbidden(result.reason);
+      // Step 15: the Events methods' Mcp-Name header, which the SDK doesn't check.
+      const mismatch = await checkEventsNameHeader(verifiedRequest);
+      if (mismatch) return mismatch;
       return handler.fetch(verifiedRequest, { authInfo: toAuthInfo(result.ctx, token, claims) });
     },
     { resource: env.MCP_RESOURCE_URL },

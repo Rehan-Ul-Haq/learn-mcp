@@ -6,7 +6,9 @@
 // request from that user, from any client, reaches this same object, and its
 // storage gives them exact, up-to-date state:
 //   - a draft order, built over several messages (this step's draft tools);
-//   - a count of their recent write-tool calls (the rate limit, next).
+//   - a count of their recent write-tool calls (the rate limit, next);
+//   - their webhook subscriptions to events, and which events each has
+//     already been sent (step 15, below).
 //
 // Why a Durable Object and not the places we already have: the Worker forgets
 // everything after each request, Workers KV can be up to a minute out of date
@@ -40,6 +42,10 @@ export const SUBMIT_HOLD_MS = 60_000;
 // A draft nobody has touched for this long is thrown away by the alarm.
 export const DRAFT_TTL_MS = 24 * 60 * 60 * 1000;
 
+// Step 15: webhook subscriptions per user, and how long a delivery is remembered.
+export const MAX_WEBHOOKS = 10;
+export const DELIVERY_LOG_MS = 2 * 24 * 60 * 60 * 1000;
+
 export type WriteToken = { ok: true; remaining: number } | { ok: false; retryAfterSeconds: number };
 
 export class UserState extends DurableObject<Env> {
@@ -72,6 +78,28 @@ export class UserState extends DurableObject<Env> {
       CREATE TABLE IF NOT EXISTS draft_lines (
         product  TEXT PRIMARY KEY COLLATE NOCASE,    -- "Widget" and "widget" are one line
         quantity INTEGER NOT NULL CHECK (quantity BETWEEN 1 AND ${MAX_QUANTITY})
+      );
+      -- Step 15: this user's webhook subscriptions (events/subscribe). The
+      -- Events extension keys a subscription by (principal, url, name,
+      -- arguments); the principal is this object, so the rest is the key.
+      CREATE TABLE IF NOT EXISTS webhook_subscriptions (
+        id          TEXT PRIMARY KEY,                -- sub_..., made by the caller from the key
+        event_name  TEXT NOT NULL,
+        url         TEXT NOT NULL,
+        arguments   TEXT NOT NULL,                   -- canonical JSON
+        secret      TEXT NOT NULL,                   -- the client's whsec_ secret, to sign each delivery
+        expires_at  INTEGER NOT NULL,                -- ms; the client must subscribe again before this
+        verified_at INTEGER,                         -- when the receiver echoed our challenge
+        created_at  INTEGER NOT NULL,
+        UNIQUE (url, event_name, arguments)
+      );
+      -- Which events each subscription has been sent, so a queue message
+      -- delivered twice doesn't POST the same event twice.
+      CREATE TABLE IF NOT EXISTS webhook_deliveries (
+        subscription_id TEXT NOT NULL,
+        event_id        TEXT NOT NULL,
+        delivered_at    INTEGER NOT NULL,
+        PRIMARY KEY (subscription_id, event_id)
       );
     `);
   }
@@ -247,6 +275,99 @@ export class UserState extends DurableObject<Env> {
       }
       sql.exec("INSERT INTO write_calls (at) VALUES (?)", now);
       return { ok: true, remaining: WRITE_LIMIT - used - 1 };
+    });
+  }
+
+  // ---- Step 15: webhook subscriptions ----------------------------------------
+  //
+  // The rules of this class still hold: no fetch() here. The Worker checks
+  // the URL and sends the verification challenge and every delivery; this
+  // object only remembers.
+
+  // Adds a subscription, or refreshes the same one (same URL, event and
+  // arguments): a new expiry and secret, the same ID. A URL this user has
+  // already verified stays verified (the extension lets the check be cached
+  // per principal and URL), so a refresh doesn't send a new challenge.
+  async saveWebhook(
+    input: { id: string; eventName: string; url: string; arguments: string; secret: string; expiresAt: number },
+    now: number = Date.now(),
+  ): Promise<{ ok: true; verified: boolean } | { ok: false; problem: string }> {
+    return this.ctx.storage.transactionSync(() => {
+      const sql = this.ctx.storage.sql;
+      sql.exec("DELETE FROM webhook_subscriptions WHERE expires_at <= ?", now);
+      const exists = sql.exec("SELECT 1 FROM webhook_subscriptions WHERE id = ?", input.id).toArray().length > 0;
+      if (!exists) {
+        const { active } = sql.exec<{ active: number }>("SELECT count(*) AS active FROM webhook_subscriptions").one();
+        if (active >= MAX_WEBHOOKS) {
+          return { ok: false as const, problem: `You already have ${MAX_WEBHOOKS} webhook subscriptions; unsubscribe one first.` };
+        }
+      }
+      const verified = sql
+        .exec<{ at: number | null }>("SELECT max(verified_at) AS at FROM webhook_subscriptions WHERE url = ?", input.url)
+        .one().at;
+      sql.exec(
+        `INSERT INTO webhook_subscriptions (id, event_name, url, arguments, secret, expires_at, verified_at, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (id) DO UPDATE SET secret = excluded.secret, expires_at = excluded.expires_at`,
+        input.id,
+        input.eventName,
+        input.url,
+        input.arguments,
+        input.secret,
+        input.expiresAt,
+        verified,
+        now,
+      );
+      return { ok: true as const, verified: verified !== null };
+    });
+  }
+
+  async markWebhookVerified(id: string, now: number = Date.now()): Promise<void> {
+    this.ctx.storage.sql.exec("UPDATE webhook_subscriptions SET verified_at = ? WHERE id = ?", now, id);
+  }
+
+  // Removes a subscription. Returns whether there was one.
+  async removeWebhook(id: string): Promise<boolean> {
+    const before = this.ctx.storage.sql.exec("SELECT 1 FROM webhook_subscriptions WHERE id = ?", id).toArray().length;
+    this.ctx.storage.transactionSync(() => {
+      this.ctx.storage.sql.exec("DELETE FROM webhook_subscriptions WHERE id = ?", id);
+      this.ctx.storage.sql.exec("DELETE FROM webhook_deliveries WHERE subscription_id = ?", id);
+    });
+    return before > 0;
+  }
+
+  // The verified, unexpired subscriptions to one event, for the queue consumer.
+  // Expired ones are deleted on the way.
+  async webhooksFor(eventName: string, now: number = Date.now()): Promise<{ id: string; url: string; secret: string }[]> {
+    this.ctx.storage.sql.exec("DELETE FROM webhook_subscriptions WHERE expires_at <= ?", now);
+    return this.ctx.storage.sql
+      .exec<{ id: string; url: string; secret: string }>(
+        "SELECT id, url, secret FROM webhook_subscriptions WHERE event_name = ? AND verified_at IS NOT NULL ORDER BY id",
+        eventName,
+      )
+      .toArray()
+      .map(({ id, url, secret }) => ({ id, url, secret }));
+  }
+
+  async wasDelivered(subscriptionId: string, eventId: string): Promise<boolean> {
+    return (
+      this.ctx.storage.sql
+        .exec("SELECT 1 FROM webhook_deliveries WHERE subscription_id = ? AND event_id = ?", subscriptionId, eventId)
+        .toArray().length > 0
+    );
+  }
+
+  // Records a delivery. Entries older than DELIVERY_LOG_MS go: by then the
+  // queue has long stopped retrying that event.
+  async markDelivered(subscriptionId: string, eventId: string, now: number = Date.now()): Promise<void> {
+    this.ctx.storage.transactionSync(() => {
+      this.ctx.storage.sql.exec("DELETE FROM webhook_deliveries WHERE delivered_at <= ?", now - DELIVERY_LOG_MS);
+      this.ctx.storage.sql.exec(
+        "INSERT OR IGNORE INTO webhook_deliveries (subscription_id, event_id, delivered_at) VALUES (?, ?, ?)",
+        subscriptionId,
+        eventId,
+        now,
+      );
     });
   }
 
