@@ -46,6 +46,8 @@ const VALID_ARGUMENTS: Record<string, Record<string, unknown>> = {
   approve_report: { report_id: "00000000-0000-4000-8000-000000000000" },
   // Step 14: a report for a period, as a task for clients that support Tasks.
   generate_sales_report: { from_month: "2024-01", to_month: "2024-06" },
+  // Step 15: the events fallback.
+  list_recent_events: {},
 };
 
 describe("resolveTenant", () => {

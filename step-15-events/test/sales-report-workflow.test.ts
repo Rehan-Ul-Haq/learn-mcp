@@ -82,7 +82,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await withOwnerDb(async (db) => {
-    for (const table of ["sales_reports", "orders", "products", "categories", "customers"]) {
+    for (const table of ["event_outbox", "sales_reports", "orders", "products", "categories", "customers"]) {
       await db.query(`DELETE FROM ${table} WHERE org_id = $1`, [ORG]);
     }
   });

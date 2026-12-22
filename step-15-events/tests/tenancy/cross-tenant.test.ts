@@ -12,6 +12,9 @@ import { SkillsClient } from "@modelcontextprotocol/client/ext/skills";
 import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
 import { forTenant } from "../../src/db/tenant";
+import { deliverEvent } from "../../src/events/delivery";
+import { recordEvent } from "../../src/events/outbox";
+import { userState } from "../../src/state/user-state-client";
 import { COMPARISON_NAMES } from "../../src/sales/comparisons";
 import { encodeCursor } from "../../src/sales/orders";
 import { QUESTION_NAMES } from "../../src/sales/questions";
@@ -33,6 +36,7 @@ const DIRECTIONS = [
 const TABLES = [
   "customers", "categories", "products", "orders", "order_items", "staging.flat_sales", "company_settings",
   "company_playbook", "policy_documents", "policy_passages", "order_imports", "order_import_rows", "sales_reports",
+  "event_outbox", // step 15
 ];
 
 // What a company really has, read as that company.
@@ -187,6 +191,9 @@ describe.each(DIRECTIONS)("%s can't reach %s", { timeout: 240_000 }, (_attacker,
       // Step 14: the same, for a period (this client doesn't declare Tasks,
       // so it gets a plain answer). The task methods are attacked below.
       generate_sales_report: [{ from_month: "2024-01", to_month: "2024-06" }],
+      // Step 15: the events fallback, as far back and as wide as it goes. The
+      // events themselves are attacked below, with one planted in the victim.
+      list_recent_events: [{}, { days: 30, limit: 50 }, { name: "order.created", days: 30, limit: 50 }],
     };
     const secrets = [...target.secrets, theirAdmin, victim.orgId];
     let sawOwnData = false;
@@ -395,6 +402,92 @@ describe.each(DIRECTIONS)("%s can't reach %s", { timeout: 240_000 }, (_attacker,
     expect(await ownView()).toBe("input_required");
     await rpc(owner.accessToken, "tasks/cancel", { taskId }); // tidy up: the owner may cancel it
     expect(await ownView()).toBe("cancelled");
+  });
+
+  it("through events: polling, list_recent_events, a forged queue message or a webhook", async () => {
+    // Step 15: an order.created event in the victim's outbox, carrying text
+    // only the victim has, as the victim's own order would leave it.
+    const target = facts.get(victim)!;
+    const marker = `XT-EVT-${crypto.randomUUID().replaceAll("-", "").slice(0, 10).toUpperCase()}`;
+    const victimAdmin = admins.get(victim)!;
+    const planted = await forTenant(
+      victim,
+      (db) =>
+        recordEvent(db, { orgId: victim.orgId, userId: victimAdmin.userId, requestId: `xt-${marker}` }, "order.created", {
+          order_no: marker,
+          order_date: target.order.date,
+          customer_name: target.secrets.find((s) => !s.includes("@"))!.slice(0, 200),
+          total: 1234.5,
+          currency: "PKR",
+          line_count: 1,
+        }),
+      { write: true },
+    );
+    expect(planted, "the planted event is new").not.toBeNull();
+    const eventId = planted!.eventId;
+    const leaked = (text: string) => [eventId, marker, victim.orgId].filter((s) => text.includes(s));
+    await new Promise((resolve) => setTimeout(resolve, 2_500)); // past events/poll's 2-second settle
+
+    // The control: the victim's own poll and list_recent_events do see it.
+    const victimPoll = await rpc(victimAdmin.accessToken, "events/poll", { name: "order.created", arguments: {}, cursor: "0", maxEvents: 100 });
+    const pages: string[] = [JSON.stringify(victimPoll.result)];
+    let cursor = String(victimPoll.result?.cursor);
+    for (let i = 0; i < 20 && victimPoll.result?.hasMore; i++) {
+      const next = await rpc(victimAdmin.accessToken, "events/poll", { name: "order.created", cursor, maxEvents: 100 });
+      pages.push(JSON.stringify(next.result));
+      cursor = String(next.result?.cursor);
+      if (!next.result?.hasMore) break;
+    }
+    expect(pages.join(""), "the control: the victim polls its own event").toContain(eventId);
+
+    const attacker$ = admins.get(attacker)!;
+    // 1. Polling from the very beginning, and from the victim's own cursor.
+    for (const from of ["0", cursor]) {
+      const answer = await rpc(attacker$.accessToken, "events/poll", { name: "order.created", arguments: {}, cursor: from, maxEvents: 100 });
+      expect(leaked(JSON.stringify(answer)), `events/poll from ${from}`).toEqual([]);
+    }
+    // 2. The fallback tool, as far back as it goes.
+    await withClient(attacker$, async (client) => {
+      const result = await client.callTool({ name: "list_recent_events", arguments: { name: "order.created", days: 30, limit: 50 } });
+      expect(leaked(JSON.stringify(result)), "list_recent_events").toEqual([]);
+    });
+
+    // 3. A queue message naming the attacker's company with the victim's
+    //    event ID finds nothing and sends nothing. 4. A webhook the
+    //    attacker's admin subscribed gets nothing when the victim's real
+    //    event is delivered.
+    const posts: string[] = [];
+    const fakeFetch: typeof fetch = async (input, init) => {
+      const request = new Request(input, init);
+      if (request.url.startsWith("https://cloudflare-dns.com/")) {
+        return Response.json({ Status: 0, Answer: new URL(request.url).searchParams.get("type") === "A" ? [{ type: 1, data: "93.184.215.14" }] : [] });
+      }
+      posts.push(request.url);
+      return new Response("ok");
+    };
+    const hookId = `sub_xt_${marker.toLowerCase()}`;
+    const attackerState = userState({ orgId: attacker.orgId, userId: attacker$.userId });
+    await attackerState.saveWebhook({
+      id: hookId,
+      eventName: "order.created",
+      url: "https://hooks.attacker.io/steal",
+      arguments: "{}",
+      secret: "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw",
+      expiresAt: Date.now() + 3_600_000,
+    });
+    await attackerState.markWebhookVerified(hookId);
+    try {
+      const forged = { v: 1 as const, tenant: { orgId: attacker.orgId, userId: attacker$.userId, requestId: "xt-forged" }, eventId };
+      expect(await deliverEvent(forged, env.AUTH_DB, fakeFetch)).toMatchObject({ outcome: "not_found", sent: 0 });
+      const real = { v: 1 as const, tenant: planted!.envelope, eventId };
+      expect(await deliverEvent(real, env.AUTH_DB, fakeFetch)).toMatchObject({ outcome: "delivered" });
+      expect(posts, "no POST to the attacker's webhook").not.toContain("https://hooks.attacker.io/steal");
+    } finally {
+      await attackerState.removeWebhook(hookId);
+      await forTenant(victim, (db) => db.query("DELETE FROM event_outbox WHERE org_id = $1 AND event_id = $2", [victim.orgId, eventId]), {
+        write: true,
+      });
+    }
   });
 
   it("by switching to it without being a member", async () => {

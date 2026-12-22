@@ -228,6 +228,19 @@ SELECT ${COLUMNS}
  ORDER BY seq
  LIMIT $5`;
 
+// list_recent_events: the company's events, newest first, within `days`,
+// older than a cursor when paging back. No settle wait: newest-first paging
+// can't skip a late commit the way a forward cursor can.
+export const RECENT_EVENTS_SQL = `
+SELECT ${COLUMNS}
+  FROM event_outbox
+ WHERE org_id = $1
+   AND ($2::text IS NULL OR name = $2)
+   AND ($3::bigint IS NULL OR seq < $3::bigint)
+   AND created_at >= now() - make_interval(days => $4::int)
+ ORDER BY seq DESC
+ LIMIT $5`;
+
 export function toOccurrence(row: OutboxRow): EventOccurrence {
   return {
     eventId: row.event_id,

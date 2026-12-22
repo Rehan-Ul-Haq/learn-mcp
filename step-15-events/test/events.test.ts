@@ -14,10 +14,11 @@
 // DNS lookups and the POSTs.
 
 import type { Client } from "@modelcontextprotocol/client";
+import { createExecutionContext, createMessageBatch, getQueueResult } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { forTenant } from "../src/db/tenant";
-import { deliverEvent } from "../src/events/delivery";
+import { deliverEvent, EVENT_QUEUE, handleEventBatch } from "../src/events/delivery";
 import { type RecordedEvent, recordEvent, recordOrderEvents, recordTargetCheck } from "../src/events/outbox";
 import { insertOrder, newOrderNo } from "../src/sales/create-order";
 import { NEXT_STEPS_META_KEY, type NextStep } from "../src/events/next-steps";
@@ -342,6 +343,20 @@ describe("webhook delivery", { timeout: 60_000 }, () => {
     expect(posts).toEqual([]);
   });
 
+  it("ignores a duplicate delivery through the queue's handler: two copies of one message in a batch, one POST", async () => {
+    const event = await anEvent(HOOKS);
+    posts.length = 0;
+    const copy = (id: string) => ({ id, timestamp: new Date(), attempts: 1, body: messageFor(event) });
+    const batch = createMessageBatch(EVENT_QUEUE, [copy("first"), copy("again")]);
+    const ctx = createExecutionContext();
+    await handleEventBatch(batch, env, fakeFetch);
+    const result = await getQueueResult(batch, ctx);
+    expect(result.explicitAcks.sort()).toEqual(["again", "first"]); // both handled, neither retried
+    const urls = posts.map((p) => p.url);
+    expect(urls.length).toBeGreaterThan(0);
+    expect(new Set(urls).size, "each webhook POSTed once").toBe(urls.length);
+  });
+
   it("stops sending to a member removed from the company, whose subscription is still stored", async () => {
     await env.AUTH_DB.prepare("DELETE FROM member WHERE organizationId = ? AND userId = ?").bind(HOOKS, bilal).run();
     posts.length = 0;
@@ -436,6 +451,42 @@ describe("the Events methods", { timeout: 60_000 }, () => {
     expect((await rpc(shopToken, "events/poll", { name: "order.deleted", cursor: null })).error?.code).toBe(-32602);
     expect((await rpc(shopToken, "events/poll", { name: "order.created", arguments: { min: 1 }, cursor: null })).error?.code).toBe(-32602);
     expect((await rpc(shopToken, "events/poll", { name: "order.created", cursor: "1; DROP TABLE" })).error?.code).toBe(-32602);
+  });
+
+  it("list_recent_events, the fallback, gives the same events newest first, with next steps, and pages back", async () => {
+    type Recent = { events: { event_id: string; name: string; timestamp: string; next_steps: { tool: string }[] }[]; next_cursor: string | null };
+    const tool = (await shopClient.listTools()).tools.find((t) => t.name === "list_recent_events");
+    expect(tool?.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false });
+
+    const all = (await shopClient.callTool({ name: "list_recent_events", arguments: { name: "order.created" } })).structuredContent as Recent;
+    expect(all.events.length).toBeGreaterThan(1);
+    const times = all.events.map((e) => e.timestamp);
+    expect([...times].sort().reverse()).toEqual(times);
+    for (const event of all.events) expect(event.next_steps.map((s) => s.tool)).toEqual(["list_orders"]);
+
+    // The same events events/poll gives.
+    const polled = await rpc(shopToken, "events/poll", { name: "order.created", cursor: "0", maxEvents: 100 });
+    const polledIds = ((polled.result?.events ?? []) as { eventId: string }[]).map((e) => e.eventId);
+    for (const event of all.events) expect(polledIds).toContain(event.event_id);
+
+    // Paging back, one at a time.
+    const first = (await shopClient.callTool({ name: "list_recent_events", arguments: { name: "order.created", limit: 1 } })).structuredContent as Recent;
+    expect(first.next_cursor).not.toBeNull();
+    const second = (await shopClient.callTool({
+      name: "list_recent_events",
+      arguments: { name: "order.created", limit: 1, cursor: first.next_cursor },
+    })).structuredContent as Recent;
+    expect(second.events[0].event_id).toBe(all.events[1].event_id);
+
+    // Another company's member gets none of them.
+    const other = await mcpClient(otherToken);
+    try {
+      const theirs = (await other.callTool({ name: "list_recent_events", arguments: { days: 30, limit: 50 } })).structuredContent as Recent;
+      const shopIds = new Set(all.events.map((e) => e.event_id));
+      expect(theirs.events.filter((e) => shopIds.has(e.event_id))).toEqual([]);
+    } finally {
+      await other.close();
+    }
   });
 
   it("refuses an Mcp-Name header that doesn't match params.name, with 400 and HeaderMismatch", async () => {

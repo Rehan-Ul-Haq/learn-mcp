@@ -68,7 +68,7 @@ describe("bulk_import_orders and get_import_status", { timeout: 60_000 }, () => 
     await Promise.all([client, ...others].map((c) => c?.close()));
     if (!admin) return;
     await withOwnerDb(async (db) => {
-      for (const table of ["order_imports", "orders", "products", "categories", "customers"]) {
+      for (const table of ["event_outbox", "order_imports", "orders", "products", "categories", "customers"]) {
         await db.query(`DELETE FROM ${table} WHERE org_id = $1`, [admin.orgId]);
       }
     });

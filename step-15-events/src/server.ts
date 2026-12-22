@@ -7,6 +7,7 @@ import { registerGetReportStatus } from "./tools/get-report-status";
 import { registerStartSalesReport } from "./tools/start-sales-report";
 import { registerGenerateSalesReport } from "./tools/generate-sales-report";
 import { attachEvents } from "./events/extension";
+import { registerListRecentEvents } from "./tools/list-recent-events";
 import { attachTasks } from "./tasks/extension";
 import { registerAnswerBusinessQuestion } from "./tools/answer-business-question";
 import { registerCompareDesigns } from "./tools/compare-designs";
@@ -110,6 +111,8 @@ export function createServer({ ctx }: ServerOptions): McpServer {
   // events/poll, events/subscribe and events/unsubscribe for order.created
   // and sales.threshold_reached, and the capability in server/discover.
   attachEvents(server, ctx);
+  // The same events as a plain tool, for clients without the extension.
+  registerListRecentEvents(server, ctx);
 
   // Step 10: skills. Admins set the company's playbook here; every member
   // gets it as the company-playbook skill.

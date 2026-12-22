@@ -168,7 +168,7 @@ afterAll(async () => {
   // (their lines go with them), then the catalogue.
   await withOwnerDb(async (db) => {
     for (const orgId of [COMPANY_A, COMPANY_B]) {
-      for (const table of ["order_imports", "orders", "products", "categories", "customers"]) {
+      for (const table of ["event_outbox", "order_imports", "orders", "products", "categories", "customers"]) {
         await db.query(`DELETE FROM ${table} WHERE org_id = $1`, [orgId]);
       }
     }

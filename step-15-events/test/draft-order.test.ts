@@ -66,7 +66,7 @@ describe("draft order tools", { timeout: 60_000 }, () => {
   afterAll(async () => {
     await Promise.all(clients.map((client) => client.close()));
     await withOwnerDb(async (db) => {
-      for (const table of ["orders", "products", "categories", "customers"]) {
+      for (const table of ["event_outbox", "orders", "products", "categories", "customers"]) {
         await db.query(`DELETE FROM ${table} WHERE org_id = $1`, [COMPANY]);
       }
     });

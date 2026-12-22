@@ -89,7 +89,7 @@ describe("create_order", { timeout: 30_000 }, () => {
     await client?.close();
     // Lines go with their orders (ON DELETE CASCADE).
     await withOwnerDb(async (db) => {
-      for (const table of ["orders", "products", "categories", "customers"]) {
+      for (const table of ["event_outbox", "orders", "products", "categories", "customers"]) {
         await db.query(`DELETE FROM ${table} WHERE org_id = $1`, [COMPANY]);
       }
     });

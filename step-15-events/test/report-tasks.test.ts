@@ -96,7 +96,7 @@ describe("sales reports as MCP tasks", { timeout: 120_000 }, () => {
   afterAll(async () => {
     if (!admin) return;
     await withOwnerDb(async (db) => {
-      for (const table of ["sales_reports", "orders", "products", "categories", "customers"]) {
+      for (const table of ["event_outbox", "sales_reports", "orders", "products", "categories", "customers"]) {
         await db.query(`DELETE FROM ${table} WHERE org_id = $1`, [admin.orgId]);
       }
     });

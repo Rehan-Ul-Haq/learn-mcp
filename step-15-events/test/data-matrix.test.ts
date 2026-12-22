@@ -330,6 +330,8 @@ describe("4. tools", { timeout: 180_000 }, () => {
     generate_sales_report: "starts a background report, as an MCP task for clients with Tasks; test/report-tasks.test.ts and tests/tenancy/cross-tenant.test.ts",
     get_report_status: "a saved report, checked against an oracle in test/sales-report-workflow.test.ts",
     approve_report: "sends an approval to a run; test/report-tools.test.ts",
+    // Step 15: events, read from the outbox.
+    list_recent_events: "the company's events from the outbox; test/events.test.ts and tests/tenancy/cross-tenant.test.ts",
   };
 
   const clients: Record<string, McpClient> = {};
