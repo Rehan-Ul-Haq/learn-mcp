@@ -48,7 +48,11 @@ describe("embed() with Workers AI", () => {
         throw new Error("4006: you have used up your daily free allocation of 10,000 neurons");
       }) as unknown as Ai["run"],
     };
-    await expect(embed(["a rule"], { ai, mode: "workers-ai" })).rejects.toThrow(/couldn't embed the text: 4006/);
+    // A fixed message with only the code: Workers AI's own text never
+    // reaches the model (step 16, SECURITY.md R9).
+    const failure = embed(["a rule"], { ai, mode: "workers-ai" });
+    await expect(failure).rejects.toThrow("Workers AI couldn't embed the text right now (error 4006). Try again in a moment.");
+    await expect(failure).rejects.not.toThrow(/neurons/);
   });
 
   it("refuses an empty text instead of asking the model", async () => {

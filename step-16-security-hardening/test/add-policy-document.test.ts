@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { TEST_EMBEDDER } from "../src/search/vectors";
 import { requireConnector, withOwnerDb } from "./helpers/db";
 import { type Connection, connectMemberOf, connectNewUser, mcpClient } from "./helpers/oauth";
+import { callConfirmed } from "./helpers/confirm";
 
 interface Person {
   orgId: string;
@@ -27,7 +28,9 @@ interface Answer {
   data: Record<string, unknown>;
 }
 async function call(p: Person, name: string, args: Record<string, unknown>): Promise<Answer> {
-  const result = await p.client.callTool({ name, arguments: args });
+  // Step 16: replacing a document needs the person's confirmation; this
+  // completes it the way test/helpers/confirm.ts describes.
+  const result = await callConfirmed(p.client, name, args);
   return { isError: result.isError === true, text: JSON.stringify(result.content), data: (result.structuredContent ?? {}) as Record<string, unknown> };
 }
 const save = (p: Person, document_id: string, text: string) => call(p, "add_policy_document", { document_id, text });
@@ -76,7 +79,8 @@ it("is listed as a write that replaces, safe to repeat, taking only a name and t
   const tool = (await admin.client.listTools()).tools.find((t) => t.name === "add_policy_document");
   expect(tool?.annotations).toEqual({ readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false });
   expect(tool?.inputSchema.additionalProperties).toBe(false);
-  expect(Object.keys(tool?.inputSchema.properties ?? {}).sort()).toEqual(["document_id", "text"]);
+  // Step 16: `confirmation` carries the two-call fallback's token.
+  expect(Object.keys(tool?.inputSchema.properties ?? {}).sort()).toEqual(["confirmation", "document_id", "text"]);
 });
 
 it("refuses a member with a clear 403, and saves nothing", async () => {

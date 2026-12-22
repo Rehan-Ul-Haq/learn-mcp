@@ -25,6 +25,7 @@ import { requireConnector } from "../../test/helpers/db";
 import { connectBrowser, connectMemberOf, connectNewUser, type Connection, mcpClient } from "../../test/helpers/oauth";
 import { rpc } from "../../test/helpers/tasks";
 import { testWebhookSecret } from "../../test/helpers/webhooks";
+import { callConfirmed } from "../../test/helpers/confirm";
 
 const SHARED = { orgId: "demo_margalla_supplies", database: "HYPERDRIVE" };
 const DEDICATED = { orgId: "retailer_test", database: "HYPERDRIVE_RETAILER" };
@@ -277,8 +278,9 @@ describe.each(DIRECTIONS)("%s can't reach %s", { timeout: 240_000 }, (_attacker,
   });
 
   it("through its settings, or their cached copy in KV", async () => {
+    // Step 16: changing settings needs the person's confirmation.
     const call = (company: Company, name: string, args = {}) =>
-      withClient(admins.get(company)!, (client) => client.callTool({ name, arguments: args }));
+      withClient(admins.get(company)!, (client) => callConfirmed(client, name, args));
     try {
       await call(victim, "update_company_settings", { currency: "XTS", sales_threshold: 987654 });
       expect(JSON.stringify(await call(victim, "get_company_settings"))).toContain("XTS"); // now cached
@@ -333,8 +335,9 @@ describe.each(DIRECTIONS)("%s can't reach %s", { timeout: 240_000 }, (_attacker,
   });
 
   it("through its skills: skills/list, skills/get or resources/read", async () => {
+    // Step 16: replacing the playbook needs the person's confirmation.
     const call = (company: Company, name: string, args: Record<string, unknown>) =>
-      withClient(admins.get(company)!, (client) => client.callTool({ name, arguments: args }));
+      withClient(admins.get(company)!, (client) => callConfirmed(client, name, args));
     // What each sees through all three routes, as one string.
     const skillsOf = (company: Company) =>
       withClient(admins.get(company)!, async (client) => {

@@ -1,9 +1,11 @@
 // Keep first: initialises zod before the MCP SDK and Better Auth use it.
 import "./zod-first";
 import { requireMcpAuth } from "@better-auth/mcp";
+import { isJSONRPCRequest } from "@modelcontextprotocol/server";
 import { createMcpHandler } from "agents/mcp/server";
 import { isAccessTokenType } from "./auth/access-token";
 import { getAuth } from "./auth/auth";
+import { missingMethodScope, STOCKROOM_SCOPES } from "./auth/scopes";
 import { acceptInvitePage, consentPage, selectAccountPage, selectCompanyPage, signedInPage, signInPage } from "./auth/pages";
 import { ssoSetupAction, ssoSetupPage } from "./auth/sso-setup";
 import { EVENT_DEAD_LETTER_QUEUE, EVENT_QUEUE, handleEventBatch, handleEventDeadLetters } from "./events/delivery";
@@ -11,7 +13,7 @@ import { checkEventsNameHeader } from "./events/extension";
 import { relayUnpublished } from "./events/relay";
 import { handleQueueBatch } from "./imports/consumer";
 import { createServer } from "./server";
-import { resolveTenant, tenantFrom, toAuthInfo } from "./tenant/context";
+import { resolveTenant, tenantFrom, toAuthInfo, tokenScopes } from "./tenant/context";
 
 // Step 11: the Durable Object class must be exported from the Worker's entry
 // module for Cloudflare to run it (cloudflare.config.ts declares it, under
@@ -130,13 +132,32 @@ export default {
 // Checks the bearer token, works out who is calling, then hands the request to
 // the MCP handler with that tenant context attached.
 //
-// requireMcpAuth (from Better Auth) checks the token's signature against our
-// own signing keys (read in-process, no HTTP call), its issuer, its expiry,
-// and that its audience is exactly our MCP endpoint, so a token issued for
-// another server is refused. With no token, or a bad one, it answers 401 with
-//   WWW-Authenticate: Bearer resource_metadata="<origin>/.well-known/oauth-protected-resource/mcp"
-// which is how Claude and ChatGPT discover where to sign the user in.
+// Every request is checked in this order, and the first failure answers:
+//
+//   1. requireMcpAuth (Better Auth): the token's signature against our own
+//      signing keys (read in-process, no HTTP call), its issuer (this
+//      Worker), its expiry, and that its audience is exactly our MCP endpoint,
+//      so a token issued for any other server is refused. No token, or a bad
+//      one: 401 with
+//        WWW-Authenticate: Bearer resource_metadata="<origin>/.well-known/oauth-protected-resource/mcp", scope="..."
+//      which is how Claude and ChatGPT discover where to sign the user in and
+//      which scopes to ask for.
+//   2. The token is an access token (typ at+jwt), not another token we
+//      signed, such as an ID token: otherwise 401.
+//   3. Step 16: a method that isn't a tool (resources/read, skills/*, tasks/*,
+//      events/*) needs its scope (src/auth/scopes.ts): otherwise 403
+//      insufficient_scope, naming the scope.
+//   4. The user is still a member of the token's company, read from D1 now:
+//      otherwise 403.
+//   5. Inside the MCP handler, the SDK checks each tool's own scope with
+//      requireScopes before the tool runs: otherwise 403 insufficient_scope.
+//   6. Inside an admin tool, the role read in step 4 must be admin: otherwise
+//      the tool answers with an error result the model can explain.
+//
+// The token itself goes no further than this Worker: no outbound call (CIMD,
+// SSO discovery, DNS lookups, webhooks) ever carries it (SECURITY.md R13).
 async function mcpWithAuth(request: Request, env: Env): Promise<Response> {
+  const metadata = resourceMetadataUrl(env);
   const protectedHandler = requireMcpAuth(
     getAuth(),
     async (verifiedRequest, claims) => {
@@ -144,15 +165,24 @@ async function mcpWithAuth(request: Request, env: Env): Promise<Response> {
       const token = verifiedRequest.headers.get("authorization")?.split(" ")[1] ?? "";
       // Signed by us, but not an access token (RFC 9068): 401.
       if (!isAccessTokenType(token)) return invalidToken(env, "The token is not an access token.");
+      // Step 16: the scope a non-tool method needs, before any database read.
+      const missing = await missingScope(verifiedRequest, tokenScopes(claims));
+      if (missing) return insufficientScope(missing, metadata);
       const result = await resolveTenant(env.AUTH_DB, claims);
       // Valid token, but no right to act in that company (any more): 403.
       if (!result.ok) return forbidden(result.reason);
       // Step 15: the Events methods' Mcp-Name header, which the SDK doesn't check.
       const mismatch = await checkEventsNameHeader(verifiedRequest);
       if (mismatch) return mismatch;
-      return handler.fetch(verifiedRequest, { authInfo: toAuthInfo(result.ctx, token, claims) });
+      return handler.fetch(verifiedRequest, { authInfo: toAuthInfo(result.ctx, token, claims, metadata) });
     },
-    { resource: env.MCP_RESOURCE_URL },
+    {
+      resource: env.MCP_RESOURCE_URL,
+      // Step 16: the scopes the 401 tells a client to ask for. offline_access
+      // gets it a refresh token, so the person isn't asked to sign in again
+      // every 15 minutes (the access token's lifetime, src/auth/options.ts).
+      challengeScopes: ["offline_access", ...STOCKROOM_SCOPES],
+    },
   );
 
   const response = await protectedHandler(request);
@@ -164,7 +194,7 @@ async function mcpWithAuth(request: Request, env: Env): Promise<Response> {
 // The same 401 requireMcpAuth sends for a bad token, so the client discovers
 // where to sign in again.
 function invalidToken(env: Env, reason: string): Response {
-  const metadata = `${new URL(env.MCP_RESOURCE_URL).origin}/.well-known/oauth-protected-resource/mcp`;
+  const metadata = resourceMetadataUrl(env);
   return Response.json(
     { jsonrpc: "2.0", error: { code: -32000, message: reason }, id: null },
     {
@@ -174,8 +204,48 @@ function invalidToken(env: Env, reason: string): Response {
   );
 }
 
+// Our discovery document (RFC 9728), named in every 401 and 403 challenge.
+function resourceMetadataUrl(env: Env): string {
+  return `${new URL(env.MCP_RESOURCE_URL).origin}/.well-known/oauth-protected-resource/mcp`;
+}
+
+// Step 16: the scope a non-tool method in this request needs but the token
+// lacks, if any. A body that isn't JSON-RPC is left to the MCP handler, which
+// answers it with a parse error; tools/call is left to the SDK's per-tool check.
+async function missingScope(request: Request, granted: readonly string[]): Promise<string | undefined> {
+  let body: unknown;
+  try {
+    body = await request.clone().json();
+  } catch {
+    return undefined;
+  }
+  for (const message of Array.isArray(body) ? body : [body]) {
+    if (!isJSONRPCRequest(message)) continue;
+    const missing = await missingMethodScope(message, granted);
+    if (missing) return missing;
+  }
+  return undefined;
+}
+
+// The same 403 the SDK sends when a tool's scope is missing (RFC 6750
+// insufficient_scope), so a client handles both the same way: ask the person
+// to approve the named scope, then retry.
+function insufficientScope(scope: string, metadata: string): Response {
+  const description = `This request needs the ${scope} scope, which the token doesn't have.`;
+  return Response.json(
+    { error: "insufficient_scope", error_description: description },
+    {
+      status: 403,
+      headers: {
+        "www-authenticate": `Bearer error="insufficient_scope", error_description="${description}", scope="${scope}", resource_metadata="${metadata}"`,
+      },
+    },
+  );
+}
+
 // A JSON-RPC error inside an HTTP 403, so both the HTTP layer and the MCP
-// client see why the call was refused.
+// client see why the call was refused: a valid token, but its user is no
+// longer a member of its company, or has a role with no access.
 function forbidden(reason: string): Response {
   return Response.json(
     { jsonrpc: "2.0", error: { code: -32600, message: `Forbidden: ${reason}` }, id: null },

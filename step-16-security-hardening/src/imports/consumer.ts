@@ -299,11 +299,18 @@ function isRealDay(isoDay: string): boolean {
 // instead of waiting forever (a dead-letter queue with no consumer keeps its
 // messages until they expire, 24 hours on the Free plan, then deletes them).
 // This acts for no user: it only records a failure, never saves an order.
+// Step 16: so it runs under its own service identity, named in every log
+// line (book lesson 20.14), with the least it needs: it marks one import's
+// rows as failed, as that import's company, through forTenant (row-level
+// security holds), and only if the import really was started by the user the
+// message names.
+export const IMPORT_DEAD_LETTER_IDENTITY = "service:import-dead-letters";
+
 export async function handleDeadLetterBatch(batch: MessageBatch<unknown>, env: Env): Promise<void> {
   for (const msg of batch.messages) {
     const parsed = orderImportMessageSchema.safeParse(msg.body);
     if (!parsed.success) {
-      console.error("import.dead_letter_bad_message", { id: msg.id });
+      console.error("import.dead_letter_bad_message", { actor: IMPORT_DEAD_LETTER_IDENTITY, id: msg.id });
       msg.ack();
       continue;
     }
@@ -312,6 +319,7 @@ export async function handleDeadLetterBatch(batch: MessageBatch<unknown>, env: E
       msg.ack();
     } catch (error) {
       console.warn("import.dead_letter_retry", {
+        actor: IMPORT_DEAD_LETTER_IDENTITY,
         importId: parsed.data.importId,
         code: error instanceof DatabaseError ? error.code : "not_database",
       });
@@ -343,7 +351,8 @@ export async function recordDeadLetter(message: OrderImportMessage, authDb: D1Da
     },
     { write: true },
   );
-  if (result === "mismatch") console.error("import.dead_letter_tenant_mismatch", { importId: message.importId, orgId });
-  else console.warn("import.dead_lettered", { importId: message.importId, batchNo: message.batchNo, rows: rowsOf(message).length });
+  const actor = IMPORT_DEAD_LETTER_IDENTITY;
+  if (result === "mismatch") console.error("import.dead_letter_tenant_mismatch", { actor, importId: message.importId, orgId });
+  else console.warn("import.dead_lettered", { actor, importId: message.importId, batchNo: message.batchNo, rows: rowsOf(message).length });
   return result;
 }

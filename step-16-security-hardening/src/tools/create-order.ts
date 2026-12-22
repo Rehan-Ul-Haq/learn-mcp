@@ -7,6 +7,8 @@ import { MAX_DAYS_BACK, placeOrder } from "../sales/place-order";
 import { checkWriteLimit } from "../state/rate-limit";
 import { WRITE_LIMIT } from "../state/user-state";
 import { createOrderOutput } from "../widgets/contracts";
+import { needs } from "../auth/scopes";
+import { markUntrusted, plainTextField, quoted } from "../security/untrusted";
 
 // Records a new order for the caller's company: one customer, one or more
 // products with quantities. The order and all its lines are saved in one
@@ -28,12 +30,15 @@ import { createOrderOutput } from "../widgets/contracts";
 // schema and how it reports the result.
 
 const isoDate = z.iso.date(); // YYYY-MM-DD, a real calendar day
-const name = z.string().trim().min(1).max(MAX_NAME_LENGTH);
+// Step 16: a name may not carry hidden characters (src/security/untrusted.ts).
+const name = plainTextField(z.string().trim().min(1).max(MAX_NAME_LENGTH));
 
 export function registerCreateOrder(server: McpServer, ctx: TenantContext): void {
   server.registerTool(
     "create_order",
     {
+      // Step 16: the token must carry sales:write (src/auth/scopes.ts).
+      scopeChallenge: needs.write,
       title: "Create an order",
       description:
         "Record a new sales order for the user's company: one existing customer and the products they bought, with " +
@@ -88,12 +93,17 @@ export function registerCreateOrder(server: McpServer, ctx: TenantContext): void
   );
 }
 
+// The names come from the company's records, which people outside the user's
+// control may have written (a customer's own name, an imported product), so
+// they are quoted on one line and the result is marked (step 16, R1).
+export const ORDER_UNTRUSTED_FIELDS = ["customer name", "city", "product names"] as const;
+
 export function createdResult(order: CreatedOrder): CallToolResult {
   const table = textTable(order.lines.map((line) => ({ ...line })));
   const text =
-    `Created order ${order.order_no} for ${order.customer.name} (${order.customer.city}), dated ${order.order_date}. ` +
+    `Created order ${order.order_no} for ${quoted(order.customer.name)} (${quoted(order.customer.city)}), dated ${order.order_date}. ` +
     `Amounts in Rs:\n\n${table}\n\nTotal: Rs ${order.total}.`;
-  return { content: [{ type: "text", text }], structuredContent: { ...order } };
+  return markUntrusted({ content: [{ type: "text", text }], structuredContent: { ...order } }, ORDER_UNTRUSTED_FIELDS);
 }
 
 // A recoverable error: the model can read it, fix the request and try again.

@@ -24,6 +24,7 @@ import {
   MAX_ORDER_REF_LENGTH,
   ROWS_PER_MESSAGE,
 } from "./messages";
+import { HIDDEN_CHARACTERS_MESSAGE, hasHiddenCharacters } from "../security/untrusted";
 
 export type ParsedImport = { ok: true; orders: ImportOrder[]; rows: number } | { ok: false; message: string };
 
@@ -104,6 +105,14 @@ export function parseOrderCsv(text: string): ParsedImport {
     }
     if (fields.some((f) => f.length > MAX_FIELD_LENGTH)) {
       problems.push({ rowNo, problem: `has a field longer than ${MAX_FIELD_LENGTH} characters` });
+      return;
+    }
+    // Step 16 (SECURITY.md R1): a CSV often comes from outside the company,
+    // and hidden characters can hide instructions in a name. The whole file
+    // is refused, naming where, so the person sees their file had them.
+    const hidden = fields.findIndex((f) => hasHiddenCharacters(f));
+    if (hidden !== -1) {
+      problems.push({ rowNo, problem: `has a ${CSV_COLUMNS[hidden]} that ${HIDDEN_CHARACTERS_MESSAGE}` });
       return;
     }
     const [orderRef, orderDate, customer, product, quantity] = fields.map((f) => f.trim());

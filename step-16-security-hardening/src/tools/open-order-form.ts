@@ -9,6 +9,8 @@ import { databaseErrorResult } from "../sales/format";
 import { RESULT_BUDGET, resultSize } from "../widgets/budget";
 import { type FormCustomer, type FormProduct, type OrderFormOutput, orderFormOutput } from "../widgets/contracts";
 import { ORDER_FORM_URI } from "../widgets/uris";
+import { appToolScope, needs } from "../auth/scopes";
+import { markUntrusted, quoted, untrustedNotice } from "../security/untrusted";
 
 // Opens the order form: a screen where the user picks the customer, products
 // and quantities, checks the total and presses Save.
@@ -26,11 +28,17 @@ const name = z.string().trim().min(1).max(MAX_NAME_LENGTH);
 // list; the model only needs enough to help when there is no form.
 const TEXT_LIST = 30;
 
+// Step 16: the lists are the company's customers and products, text other
+// people wrote, so the result is marked as data (src/security/untrusted.ts).
+const OUTSIDER_FIELDS = ["customer names", "customer emails", "cities", "product names"];
+
 export function registerOpenOrderForm(server: McpServer, ctx: TenantContext): void {
   registerAppTool(
     server,
     "open_order_form",
     {
+      // Step 16: the token must carry sales:read (src/auth/scopes.ts).
+      ...appToolScope(needs.read),
       title: "Open the order form",
       description:
         "Show a form where the user enters a new sales order for their company themselves: they choose the " +
@@ -78,7 +86,8 @@ export function registerOpenOrderForm(server: McpServer, ctx: TenantContext): vo
           prefill: { customer: customer ?? null, items: items ?? [] },
           truncated: { customers: customers.length > MAX_FORM_CHOICES, products: products.length > MAX_FORM_CHOICES },
         });
-        return { content: [{ type: "text", text: summaryText(form) }], structuredContent: form };
+        const listed = form.customers.length > 0 && form.products.length > 0;
+        return markUntrusted({ content: [{ type: "text", text: summaryText(form) }], structuredContent: form }, listed ? OUTSIDER_FIELDS : []);
       } catch (error) {
         return databaseErrorResult(error);
       }
@@ -94,7 +103,9 @@ export function registerOpenOrderForm(server: McpServer, ctx: TenantContext): vo
 export function fitToBudget(form: OrderFormOutput): OrderFormOutput {
   let fitted = form;
   // (Stops when both lists are empty too, so it always ends.)
-  while (resultSize(summaryText(fitted), fitted) > RESULT_BUDGET && fitted.customers.length + fitted.products.length > 0) {
+  // The notice markUntrusted puts in front of the text counts too.
+  const notice = `${untrustedNotice(OUTSIDER_FIELDS)}\n`;
+  while (resultSize(notice + summaryText(fitted), fitted) > RESULT_BUDGET && fitted.customers.length + fitted.products.length > 0) {
     const list = JSON.stringify(fitted.customers).length >= JSON.stringify(fitted.products).length ? "customers" : "products";
     const kept = Math.floor(fitted[list].length * 0.9);
     fitted = { ...fitted, [list]: fitted[list].slice(0, kept), truncated: { ...fitted.truncated, [list]: true } };
@@ -116,16 +127,17 @@ export function summaryText(form: OrderFormOutput): string {
   const list = (values: string[]) =>
     values.slice(0, TEXT_LIST).join("; ") + (values.length > TEXT_LIST ? `; and ${values.length - TEXT_LIST} more` : "");
   const start = [
-    prefill.customer ? `customer "${prefill.customer}"` : "",
-    ...prefill.items.map((item) => `${item.quantity} × "${item.product}"`),
+    prefill.customer ? `customer ${quoted(prefill.customer)}` : "",
+    ...prefill.items.map((item) => `${item.quantity} × ${quoted(item.product)}`),
   ].filter(Boolean);
   return (
     `Opened the order form for ${customers.length} customers and ${products.length} products` +
     (start.length > 0 ? `, starting with ${start.join(", ")}` : "") +
     ". The user chooses and changes everything in the form, and the order is saved only when they press Save; " +
     "nothing has been saved yet.\n\n" +
-    `Customers: ${list(customers.map((c) => `${c.name} (${c.email}, ${c.city})`))}.\n` +
-    `Products, list price in Rs: ${list(products.map((p) => `${p.name} (Rs ${p.list_price})`))}.\n\n` +
+    // Each name, email and city as one quoted line: data, never a new line of instructions.
+    `Customers: ${list(customers.map((c) => `${quoted(c.name)} (${quoted(c.email)}, ${quoted(c.city)})`))}.\n` +
+    `Products, list price in Rs: ${list(products.map((p) => `${quoted(p.name)} (Rs ${p.list_price})`))}.\n\n` +
     "If this app doesn't show the form, confirm the customer, products and quantities with the user and call create_order."
   );
 }

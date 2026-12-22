@@ -21,6 +21,7 @@
 import { forTenant } from "../db/tenant";
 import { SHARED_DATABASE } from "../db/databases";
 import { TENANT_ID } from "../tenant/names";
+import { errorForLog } from "../security/log";
 import type { EventMessage } from "./outbox";
 
 export const RELAY_IDENTITY = "service:events-relay";
@@ -68,7 +69,7 @@ export async function relayUnpublished(env: Env): Promise<{ companies: number; r
       resent += messages.length;
     } catch (error) {
       // One company's database being down mustn't stop the others.
-      console.error("events.relay_failed", { actor: RELAY_IDENTITY, orgId, error: String(error).slice(0, 200) });
+      console.error("events.relay_failed", { actor: RELAY_IDENTITY, orgId, ...errorForLog(error) });
     }
   }
   console.log("events.relay", { actor: RELAY_IDENTITY, companies: companies.results.length, resent, deleted });

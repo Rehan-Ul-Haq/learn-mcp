@@ -308,7 +308,9 @@ describe("webhook delivery", { timeout: 60_000 }, () => {
       await env.AUTH_DB.prepare('INSERT INTO "user" (id, name, email, emailVerified, createdAt, updatedAt) VALUES (?, ?, ?, 1, ?, ?)')
         .bind(userId, userId, `${userId}@example.com`, now, now)
         .run();
-      await env.AUTH_DB.prepare("INSERT INTO member (id, organizationId, userId, role, createdAt) VALUES (?, ?, ?, 'member', ?)")
+      // Step 16: only admins may subscribe a webhook (SECURITY.md R3), and
+      // delivery checks it, so the subscribers here are admins.
+      await env.AUTH_DB.prepare("INSERT INTO member (id, organizationId, userId, role, createdAt) VALUES (?, ?, ?, 'admin', ?)")
         .bind(crypto.randomUUID(), orgId, userId, new Date().toISOString())
         .run();
     }
@@ -365,6 +367,27 @@ describe("webhook delivery", { timeout: 60_000 }, () => {
     expect(posts.map((p) => p.url)).toEqual(["https://hooks.acme.io/ana"]);
   });
 
+  // Step 16 (authority at run time, SECURITY.md R6): demoted between
+  // subscribing and the event, they get nothing, and their subscription,
+  // secret included, is gone.
+  it("drops a subscriber demoted from admin: no POST, and their subscription and secret are deleted", async () => {
+    const carol = `user_carol_${suffix()}`;
+    const now = new Date().toISOString();
+    await env.AUTH_DB.prepare('INSERT INTO "user" (id, name, email, emailVerified, createdAt, updatedAt) VALUES (?, ?, ?, 1, ?, ?)')
+      .bind(carol, carol, `${carol}@example.com`, now, now)
+      .run();
+    await env.AUTH_DB.prepare("INSERT INTO member (id, organizationId, userId, role, createdAt) VALUES (?, ?, ?, 'admin', ?)")
+      .bind(crypto.randomUUID(), HOOKS, carol, now)
+      .run();
+    await subscribe(HOOKS, carol, "https://hooks.acme.io/carol");
+    await env.AUTH_DB.prepare("UPDATE member SET role = 'member' WHERE organizationId = ? AND userId = ?").bind(HOOKS, carol).run();
+
+    posts.length = 0;
+    await deliverEvent(messageFor(await anEvent(HOOKS)), env.AUTH_DB, fakeFetch);
+    expect(posts.map((p) => p.url)).not.toContain("https://hooks.acme.io/carol");
+    expect(await userState({ orgId: HOOKS, userId: carol }).webhooksFor("order.created")).toEqual([]);
+  });
+
   it("finds nothing, and sends nothing, for a message naming another company with this company's event", async () => {
     const event = await anEvent(HOOKS);
     posts.length = 0;
@@ -404,12 +427,16 @@ describe("webhook delivery", { timeout: 60_000 }, () => {
 
 describe("the Events methods", { timeout: 60_000 }, () => {
   let shopToken: string;
+  // Step 16: only an admin may subscribe a webhook (SECURITY.md R3), so the
+  // subscribe tests below use an admin of SHOP to reach the URL checks.
+  let shopAdminToken: string;
   let otherToken: string;
   let shopClient: Client;
 
   beforeAll(async () => {
     const shop = await connectMemberOf(SHOP);
     shopToken = shop.accessToken;
+    shopAdminToken = (await connectMemberOf(SHOP, undefined, "admin")).accessToken;
     shopClient = await mcpClient(shopToken);
     otherToken = (await connectMemberOf(OTHER)).accessToken;
   }, 60_000);
@@ -507,7 +534,7 @@ describe("the Events methods", { timeout: 60_000 }, () => {
   it("events/subscribe refuses a webhook that isn't https or points at a private or local address, before any network call", async () => {
     const secret = testWebhookSecret();
     for (const url of ["http://hooks.acme.io/x", "https://10.0.0.5/x", "https://localhost/x", "https://[::1]/x", "https://169.254.169.254/latest"]) {
-      const answer = await rpc(shopToken, "events/subscribe", {
+      const answer = await rpc(shopAdminToken, "events/subscribe", {
         name: "order.created",
         arguments: {},
         delivery: { mode: "webhook", url, secret },
@@ -518,9 +545,9 @@ describe("the Events methods", { timeout: 60_000 }, () => {
 
   it("events/subscribe refuses a weak secret and any mode but webhook", async () => {
     const base = { name: "order.created", arguments: {} };
-    const weak = await rpc(shopToken, "events/subscribe", { ...base, delivery: { mode: "webhook", url: "https://hooks.acme.io/x", secret: "hunter2" } });
+    const weak = await rpc(shopAdminToken, "events/subscribe", { ...base, delivery: { mode: "webhook", url: "https://hooks.acme.io/x", secret: "hunter2" } });
     expect(weak.error?.message).toContain("whsec_");
-    const push = await rpc(shopToken, "events/subscribe", { ...base, delivery: { mode: "push" } });
+    const push = await rpc(shopAdminToken, "events/subscribe", { ...base, delivery: { mode: "push" } });
     expect(push.error?.message).toContain("events/poll");
   });
 });

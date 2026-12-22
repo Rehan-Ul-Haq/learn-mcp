@@ -2,8 +2,10 @@ import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { TenantContext } from "../tenant/context";
 import { forTenant } from "../db/tenant";
-import { databaseErrorResult, NO_DATA, textTable } from "../sales/format";
+import { databaseErrorResult, NO_DATA, outsiderFields, textTable } from "../sales/format";
 import { DEFAULT_LIMIT, MAX_LIMIT, MAX_ROWS, QUESTION_NAMES, QUESTIONS } from "../sales/questions";
+import { needs } from "../auth/scopes";
+import { markUntrusted } from "../security/untrusted";
 
 // Answers one of ten named business questions about the caller's company.
 //
@@ -20,6 +22,8 @@ export function registerAnswerBusinessQuestion(server: McpServer, ctx: TenantCon
   server.registerTool(
     "answer_business_question",
     {
+      // Step 16: the token must carry sales:read (src/auth/scopes.ts).
+      scopeChallenge: needs.read,
       title: "Answer a sales question",
       description:
         "Answer a business question about the user's company's sales, from its own orders, customers and products. " +
@@ -90,10 +94,12 @@ export function registerAnswerBusinessQuestion(server: McpServer, ctx: TenantCon
           ? `${title}${range}: no matching sales. ${from || to ? "Try a wider date range." : NO_DATA}`
           : `${title}${range}, amounts in Rs:\n\n${textTable(shown)}` +
             (truncated ? `\n\nShowing the first ${rowLimit}; more rows exist.` : "");
-        return {
-          content: [{ type: "text", text }],
-          structuredContent: { question, title, period, rows: shown, truncated },
-        };
+        // Step 16: rows naming customers, cities, products or categories carry
+        // other people's text, so the result is marked as data.
+        return markUntrusted(
+          { content: [{ type: "text", text }], structuredContent: { question, title, period, rows: shown, truncated } },
+          empty ? [] : outsiderFields(shown),
+        );
       } catch (error) {
         return databaseErrorResult(error);
       }

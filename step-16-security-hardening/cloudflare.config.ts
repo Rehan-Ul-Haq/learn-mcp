@@ -15,7 +15,7 @@ import * as entrypoint from "./src/index.ts" with { type: "cf-worker" };
 // because `cf dev` doesn't take these two values from .dev.vars, as Wrangler
 // did: without this, the local server sent sign-in to the live one.
 // (The tests set their own, in vitest.config.ts.)
-const LIVE_ORIGIN = "https://learn-mcp-step-16.REPLACE_WITH_SUBDOMAIN.workers.dev";
+const LIVE_ORIGIN = "https://learn-mcp-step-16.stockroom-16.workers.dev";
 const LOCAL_ORIGIN = "http://localhost:5173";
 
 export default defineConfig(({ mode }) => ({
@@ -25,7 +25,7 @@ export default defineConfig(({ mode }) => ({
   // makes a deploy from any other account fail, so this step can never land
   // next to the steps waiting to be graded. An account ID isn't a secret; it
   // can't be used without a login.
-  accountId: "REPLACE_WITH_THIRD_ACCOUNT_ID",
+  accountId: "31ec4b7fa567c6def57f929d18868f84",
   worker: {
     // Each step deploys as its own Worker, so earlier steps stay live while they are graded.
     name: "learn-mcp-step-16",
@@ -47,6 +47,13 @@ export default defineConfig(({ mode }) => ({
       // your own terminal with `npx cf workers secrets update BETTER_AUTH_SECRET`;
       // locally it comes from .dev.vars.
       BETTER_AUTH_SECRET: bindings.secret(),
+      // Step 16: seals the confirmations that destructive tools ask for
+      // (src/security/confirm.ts): an HMAC key of at least 32 random bytes.
+      // Set the deployed value yourself:
+      //   npx cf workers secrets update REQUEST_STATE_KEY
+      // locally it comes from .dev.vars. Rotating it voids any confirmation
+      // still in flight (they last 5 minutes), nothing else.
+      REQUEST_STATE_KEY: bindings.secret(),
 
       // Public settings (not secrets: both URLs appear in the discovery
       // metadata). Local or live, by mode (above).
@@ -64,14 +71,15 @@ export default defineConfig(({ mode }) => ({
       // nothing done in step 10 can then break step 9 while it is graded.
       // The schema comes from migrations/ (generated from src/auth/options.ts)
       // and is applied with `npm run auth:migrate:local`, then
-      // `npm run auth:migrate:remote` (both scripts name this database's ID,
-      // because `cf d1 migrations apply` takes an ID, not a name or binding).
+      // `npm run auth:migrate:remote`. `cf d1 migrations apply` takes an ID,
+      // not a name or binding, so scripts/auth-migrate.ts reads the ID from
+      // this block: it is written here only, not again in package.json.
       // Don't confuse the two migration folders: migrations/ is D1 (auth), and
       // db/migrations/ is Neon (sales), applied with `npm run db:migrate`.
       // `cf dev` and the tests use a local copy of D1, not this database.
       AUTH_DB: bindings.d1({
         name: "learn-mcp-step-16-auth",
-        id: "REPLACE_WITH_D1_ID",
+        id: "6ebd523b-cd0e-428f-b4f3-86bb356e5fbb",
       }),
 
       // Neon, through Cloudflare Hyperdrive: a pool of connections to the
@@ -92,14 +100,14 @@ export default defineConfig(({ mode }) => ({
       // instead, from CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE
       // in .dev.vars.
       HYPERDRIVE: bindings.hyperdrive({
-        id: "REPLACE_WITH_HYPERDRIVE_ID", // learn-mcp-step-16 (third Cloudflare account)
+        id: "1f5d7f173afe42acb2d6dc529e115535", // learn-mcp-step-16 (third Cloudflare account)
       }),
       // A dedicated database, for the one enterprise company whose row in the
       // tenants table names this binding (src/db/router.ts). Same role, same
       // migrations, caching off. Created the same way, named
       // learn-mcp-step-16-retailer.
       HYPERDRIVE_RETAILER: bindings.hyperdrive({
-        id: "REPLACE_WITH_HYPERDRIVE_RETAILER_ID", // learn-mcp-step-16-retailer (third Cloudflare account)
+        id: "5a443d3d30614ada8069f4ab571d3f2b", // learn-mcp-step-16-retailer (third Cloudflare account)
       }),
 
       // A cache of each company's settings (src/tenant/settings.ts). Every key
@@ -107,7 +115,7 @@ export default defineConfig(({ mode }) => ({
       // originals. Created with:
       //   npx cf kv namespaces create --title learn-mcp-step-16-settings
       SETTINGS: bindings.kv({
-        id: "REPLACE_WITH_KV_ID",
+        id: "c710412bc8f8427f8febcc0710e11465",
       }),
 
       // Workers AI, for embeddings: env.AI.run("@cf/baai/bge-m3", ...) in

@@ -13,6 +13,7 @@ import { clientSupportsTasks } from "../tasks/extension";
 import { POLL_INTERVAL_MS, TASK_TTL_MS, type TaskObject } from "../tasks/report-task";
 import type { TenantContext } from "../tenant/context";
 import { TASK_STATUS_URI } from "../widgets/uris";
+import { appToolScope, needs } from "../auth/scopes";
 
 // Step 14: a sales report for any period of up to 24 months, as an MCP task.
 //
@@ -42,6 +43,8 @@ export function registerGenerateSalesReport(server: McpServer, ctx: TenantContex
     server,
     "generate_sales_report",
     {
+      // Step 16: the token must carry sales:write (src/auth/scopes.ts).
+      ...appToolScope(needs.write),
       title: "Generate a sales report for a period",
       description:
         `Build the user's company's sales report for a period of 1 to ${MAX_MONTHS} months, in the background: totals by ` +

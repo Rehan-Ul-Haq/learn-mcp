@@ -146,17 +146,22 @@ export class SalesReportWorkflow extends WorkflowEntrypoint<Env, unknown> {
     // Safe to repeat: the count only reads, and the move to
     // 'awaiting_confirmation' is guarded by status = 'running'.
     const askFirst = isLarge(params.period) && !params.confirmed;
-    const measured = await step.do("measure period", DB_STEP, async () => {
+    // Step 16 (authority at run time): the starter may have left since step
+    // 1, so this read, like every read below, first checks they still belong.
+    const measured = await step.do("measure period", DB_STEP, async (): Promise<{ ok: true; orders: number } | Ended> => {
+      const gone = await starterGone(this.env.AUTH_DB, params);
+      if (gone) return gone;
       return forTenant(
         tenant,
         async (db) => {
           const orders = (await db.query<{ orders: number }>(COUNT_PERIOD_SQL, [orgId, dates.from, dates.to])).rows[0]?.orders ?? 0;
           if (askFirst) await db.query(ASK_CONFIRMATION_SQL, [orgId, params.reportId, orders]);
-          return { orders };
+          return { ok: true as const, orders };
         },
         { write: askFirst },
       );
     });
+    if (!measured.ok) return measured.outcome;
     const totalPages = Math.max(1, Math.ceil(measured.orders / PAGE_SIZE));
 
     // 2a. Wait for the starter's answer (tasks/update sends it). The instance
@@ -224,11 +229,16 @@ export class SalesReportWorkflow extends WorkflowEntrypoint<Env, unknown> {
         return ended.outcome;
       }
       const cursor: PageTotals["next"] = after;
-      const page: PageTotals = await step.do(`read orders page ${n}`, DB_STEP, async (): Promise<PageTotals> => {
+      const read = await step.do(`read orders page ${n}`, DB_STEP, async (): Promise<{ ok: true; page: PageTotals } | Ended> => {
+        // Step 16: no page is read for someone who has left the company.
+        const gone = await starterGone(this.env.AUTH_DB, params);
+        if (gone) return gone;
         const progress = `reading orders: page ${n} of ${Math.max(n, totalPages)}`;
         await forTenant(tenant, (db) => db.query(SET_STEP_SQL, [orgId, params.reportId, progress]), { write: true });
-        return readPage(tenant, dates, cursor);
+        return { ok: true, page: await readPage(tenant, dates, cursor) };
       });
+      if (!read.ok) return read.outcome;
+      const { page } = read;
       pages.push(page);
       if (page.next === null) break;
       after = page.next;
@@ -364,6 +374,16 @@ async function cancel(authDb: D1Database, params: ReportParams, reason: string):
   await endReport(authDb, params, "cancelled", `Cancelled: ${reason}.`, ["awaiting_confirmation"]);
   console.warn("report.cancelled", { ...logOf(params), reason });
   return { ok: false, outcome: { outcome: "cancelled", reason } };
+}
+
+// Step 16: the starter's membership, read from D1 right now. If they have
+// left, the report is refused with the reason (only while it is still
+// running or waiting, so a repeat of this step changes nothing) and the
+// caller stops before reading anything more.
+async function starterGone(authDb: D1Database, params: ReportParams): Promise<Ended | null> {
+  const starter = await loadMembership(authDb, params.tenant.orgId, params.tenant.userId);
+  if (starter !== null) return null;
+  return refuse(authDb, params, "the user who started it is no longer a member of the company", ["running", "awaiting_confirmation"]);
 }
 
 async function refuse(authDb: D1Database, params: ReportParams, reason: string, from: string[]): Promise<Ended> {

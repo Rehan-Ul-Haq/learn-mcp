@@ -14,8 +14,11 @@ export function embeddingErrorResult(error: unknown, what: string): CallToolResu
       {
         type: "text",
         text:
-          `The ${what} couldn't be searched right now: ${error.message} Try again in a moment, and meanwhile ` +
-          "don't answer it from general knowledge.",
+          `The ${what} couldn't be searched right now. ${error.message}` +
+          // A Workers AI failure already says to try again; the other
+          // EmbeddingErrors (a model answering in the wrong shape) don't.
+          (/try again/i.test(error.message) ? "" : " Try again in a moment.") +
+          " Meanwhile, don't answer it from general knowledge.",
       },
     ],
   };

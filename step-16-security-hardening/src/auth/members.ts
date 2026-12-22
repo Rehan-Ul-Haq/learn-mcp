@@ -14,6 +14,7 @@ import type { AuthContext } from "better-auth";
 import { getOrgAdapter } from "better-auth/plugins/organization";
 import type { Role, TenantContext } from "../tenant/context";
 import { getAuth } from "./auth";
+import { userState } from "../state/user-state-client";
 
 const MAX_PENDING_INVITATIONS = 50;
 
@@ -51,18 +52,21 @@ export async function inviteMember(ctx: TenantContext, email: string, role: Role
 
 export type RemoveResult = { ok: true } | { ok: false; reason: "not_a_member" | "last_admin" };
 
+// How many admins a company has, read from D1 now.
+export async function adminCount(organizationId: string): Promise<number> {
+  const admins = await env.AUTH_DB.prepare("SELECT count(*) AS n FROM member WHERE organizationId = ? AND role = 'admin'")
+    .bind(organizationId)
+    .first<{ n: number }>();
+  return admins?.n ?? 0;
+}
+
 export async function removeMember(ctx: TenantContext, email: string): Promise<RemoveResult> {
   const { company } = await organizationData();
   const organizationId = ctx.orgId;
 
   const member = await company.findMemberByEmail({ email, organizationId });
   if (!member) return { ok: false, reason: "not_a_member" };
-  if (member.role === "admin") {
-    const admins = await env.AUTH_DB.prepare("SELECT count(*) AS n FROM member WHERE organizationId = ? AND role = 'admin'")
-      .bind(organizationId)
-      .first<{ n: number }>();
-    if ((admins?.n ?? 0) <= 1) return { ok: false, reason: "last_admin" };
-  }
+  if (member.role === "admin" && (await adminCount(organizationId)) <= 1) return { ok: false, reason: "last_admin" };
 
   // This alone ends their access: the next call finds no membership
   // (src/tenant/context.ts), even though their token hasn't expired.
@@ -74,6 +78,11 @@ export async function removeMember(ctx: TenantContext, email: string): Promise<R
     env.AUTH_DB.prepare("DELETE FROM oauthConsent WHERE userId = ? AND referenceId = ?").bind(member.userId, organizationId),
     cancelInvitations(organizationId, email),
   ]);
+  // Step 16 (SECURITY.md R6, R14): and no webhook keeps sending the company's
+  // events to them. Delivery only asks current members, so without this their
+  // subscriptions and secrets would stay stored for ever.
+  const dropped = await userState({ orgId: organizationId, userId: member.userId }).removeAllWebhooks();
+  if (dropped > 0) console.log("events.subscriptions_dropped", { orgId: organizationId, userId: member.userId, dropped, reason: "removed" });
   return { ok: true };
 }
 

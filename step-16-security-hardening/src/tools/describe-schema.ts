@@ -13,6 +13,7 @@ import {
   type SchemaTable,
   TABLES_SQL,
 } from "../sales/schema";
+import { needs } from "../auth/scopes";
 
 // Shows how the sales data is organized: tables, columns, keys and rules,
 // read live from Postgres's catalog, plus how many rows the caller's company
@@ -51,6 +52,8 @@ export function registerDescribeSchema(server: McpServer, ctx: TenantContext): v
   server.registerTool(
     "describe_schema",
     {
+      // Step 16: the token must carry sales:read (src/auth/scopes.ts).
+      scopeChallenge: needs.read,
       title: "Describe the sales database",
       description:
         "Describe how the company's sales data is organized: each table's purpose, columns and types, primary key, " +

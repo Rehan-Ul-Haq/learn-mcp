@@ -3,6 +3,8 @@ import { env } from "cloudflare:workers";
 import { z } from "zod";
 import { listCompanies } from "../auth/companies";
 import type { TenantContext } from "../tenant/context";
+import { needs } from "../auth/scopes";
+import { markUntrusted, quoted } from "../security/untrusted";
 
 // The one tool that looks past the current company: it lists the user's OWN
 // memberships, by the user ID in their token. It can't switch company. A token
@@ -16,6 +18,8 @@ export function registerListMyCompanies(server: McpServer, ctx: TenantContext): 
   server.registerTool(
     "list_my_companies",
     {
+      // Step 16: the token must carry sales:read (src/auth/scopes.ts).
+      scopeChallenge: needs.read,
       title: "List my companies",
       description:
         "List the companies the user belongs to, their role in each, and which one this connection works in. " +
@@ -34,11 +38,16 @@ export function registerListMyCompanies(server: McpServer, ctx: TenantContext): 
         role,
         current: id === ctx.orgId,
       }));
-      const lines = companies.map((c) => `- ${c.name}: ${c.role}${c.current ? " (this connection)" : ""}`);
-      return {
-        content: [{ type: "text", text: `${lines.join("\n")}\n\n${HOW_TO_SWITCH}` }],
-        structuredContent: { companies, how_to_switch: HOW_TO_SWITCH },
-      };
+      // Step 16: company names were typed by whoever created each company, so
+      // each is one quoted line and the result is marked as data.
+      const lines = companies.map((c) => `- ${quoted(c.name)}: ${c.role}${c.current ? " (this connection)" : ""}`);
+      return markUntrusted(
+        {
+          content: [{ type: "text", text: `${lines.join("\n")}\n\n${HOW_TO_SWITCH}` }],
+          structuredContent: { companies, how_to_switch: HOW_TO_SWITCH },
+        },
+        companies.length > 0 ? ["company names"] : [],
+      );
     },
   );
 }

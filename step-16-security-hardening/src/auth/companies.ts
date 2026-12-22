@@ -8,6 +8,7 @@
 
 import { APIError } from "better-auth/api";
 import type { CompanyRules } from "./options";
+import { hasHiddenCharacters } from "../security/untrusted";
 
 // The access-token claim that carries the company ID. Tools read the company
 // only from this verified claim, never from a tool argument (step 5 wires it).
@@ -92,6 +93,13 @@ export function companyRules(db: D1Database, createCompany: CreateCompany): Comp
 
   return {
     databaseHooks: {
+      // Step 16 (SECURITY.md R1): a display name is typed by whoever signs up,
+      // and an admin's model reads it (list_company_members), so it is short,
+      // plain text with no hidden characters, on sign-up and on any change.
+      user: {
+        create: { before: async (user) => ({ data: { ...user, name: checkedName(user.name) } }) },
+        update: { before: async (user) => (user.name === undefined ? { data: user } : { data: { ...user, name: checkedName(user.name) } }) },
+      },
       session: {
         create: {
           // Runs on every sign-in (and sign-up, which signs the user in),
@@ -150,4 +158,21 @@ export function companyRules(db: D1Database, createCompany: CreateCompany): Comp
       return { [ORG_CLAIM]: referenceId };
     },
   };
+}
+
+// Step 16: the longest display name we keep, the same as the sign-in page's
+// maxlength.
+export const MAX_DISPLAY_NAME = 100;
+
+// A display name as we store it: trimmed, at most MAX_DISPLAY_NAME characters,
+// and refused if it carries hidden characters.
+function checkedName(name: string): string {
+  const trimmed = name.trim();
+  if (trimmed.length > MAX_DISPLAY_NAME) {
+    throw new APIError("BAD_REQUEST", { message: `Your name can be at most ${MAX_DISPLAY_NAME} characters.` });
+  }
+  if (hasHiddenCharacters(trimmed)) {
+    throw new APIError("BAD_REQUEST", { message: "Your name contains hidden characters. Type it as plain text." });
+  }
+  return trimmed;
 }

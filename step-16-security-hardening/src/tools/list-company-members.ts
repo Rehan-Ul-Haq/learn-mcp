@@ -3,6 +3,8 @@ import { env } from "cloudflare:workers";
 import { z } from "zod";
 import { ROLES, type TenantContext } from "../tenant/context";
 import { refuseUnlessAdmin } from "./admin-only";
+import { needs } from "../auth/scopes";
+import { markUntrusted, quoted } from "../security/untrusted";
 
 // The first admin-only tool. Everyone sees it in tools/list, but only an admin
 // of the company the user connected with gets an answer. A member gets a clear
@@ -19,6 +21,8 @@ export function registerListCompanyMembers(server: McpServer, ctx: TenantContext
   server.registerTool(
     "list_company_members",
     {
+      // Step 16: the token must carry company:admin (src/auth/scopes.ts).
+      scopeChallenge: needs.admin,
       title: "List company members",
       description:
         "List the people in the company the user is signed in to, with each person's name, email, role " +
@@ -85,13 +89,19 @@ export function registerListCompanyMembers(server: McpServer, ctx: TenantContext
       }));
       const nextCursor = results.length > limit ? String(offset + limit) : null;
 
-      const lines = members.map((m) => `- ${m.name || m.email} <${m.email}>: ${m.role}`);
+      // Step 16: display names are typed by each member (or come from their
+      // sign-in provider), so each is one quoted line and the result is
+      // marked as data (src/security/untrusted.ts).
+      const lines = members.map((m) => `- ${quoted(m.name || m.email)} <${quoted(m.email)}>: ${m.role}`);
       const text =
         members.length === 0
           ? "No more members."
           : `${members.length} member(s):\n${lines.join("\n")}` +
             (nextCursor ? "\nMore members are available: pass nextCursor as cursor to see them." : "");
-      return { content: [{ type: "text", text }], structuredContent: { members, nextCursor } };
+      return markUntrusted(
+        { content: [{ type: "text", text }], structuredContent: { members, nextCursor } },
+        members.length > 0 ? ["display names", "emails"] : [],
+      );
     },
   );
 }

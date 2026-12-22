@@ -12,6 +12,7 @@ import { env } from "cloudflare:workers";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { requireConnector, withOwnerDb } from "./helpers/db";
 import { connectMemberOf, connectNewUser, type Connection, mcpClient } from "./helpers/oauth";
+import { callConfirmed } from "./helpers/confirm";
 
 type Result = Awaited<ReturnType<Client["callTool"]>>;
 type Status = {
@@ -81,7 +82,8 @@ describe("the sales report tools", { timeout: 90_000 }, () => {
 
   const start = (c: Client, args: Record<string, unknown> = { year: 2024 }) => c.callTool({ name: "start_sales_report", arguments: args });
   const status = (c: Client, args: Record<string, unknown> = {}) => c.callTool({ name: "get_report_status", arguments: args });
-  const approve = (c: Client, reportId: string) => c.callTool({ name: "approve_report", arguments: { report_id: reportId } });
+  // Step 16: approving needs the person's confirmation (test/helpers/confirm.ts).
+  const approve = (c: Client, reportId: string) => callConfirmed(c, "approve_report", { report_id: reportId });
 
   async function started(c: Client): Promise<string> {
     const result = await start(c);
@@ -214,5 +216,37 @@ describe("the sales report tools", { timeout: 90_000 }, () => {
       status_reason: "Stopped: the person who approved it is no longer a company admin.",
       approved_by_me: false,
     });
+  });
+
+  // Step 16 (SECURITY.md R2): a second pair of eyes on published figures,
+  // unless the company has no second admin.
+  it("lets the only admin approve their own report, but not once the company has a second admin", { timeout: 150_000 }, async () => {
+    await using workflow = await introspectWorkflow(env.SALES_REPORT);
+    await workflow.modifyAll(async (m) => {
+      await m.disableSleeps();
+    });
+    // A new company, whose creator is its only admin.
+    const owner = await connectNewUser();
+    const ownerClient = await connect(owner);
+
+    const first = await started(ownerClient);
+    await waitFor(ownerClient, first, built);
+    const own = await approve(ownerClient, first);
+    expect(own.isError, textOf(own)).toBeFalsy();
+    await waitFor(ownerClient, first, (s) => s.status === "published");
+
+    // A second admin joins: now the starter must ask them.
+    const second = await connectMemberOf(owner.orgId, undefined, "admin");
+    const secondClient = await connect(second);
+    const next = await started(ownerClient);
+    await waitFor(ownerClient, next, built);
+    const refused = await approve(ownerClient, next);
+    expect(refused.isError).toBe(true);
+    expect(textOf(refused)).toContain("another admin of your company must approve it");
+    expect(((await status(ownerClient, { report_id: next })).structuredContent as Status).status).toBe("awaiting_approval");
+
+    const byOther = await approve(secondClient, next);
+    expect(byOther.isError, textOf(byOther)).toBeFalsy();
+    expect(textOf(byOther)).toMatch(/^Approved: sales report/);
   });
 });

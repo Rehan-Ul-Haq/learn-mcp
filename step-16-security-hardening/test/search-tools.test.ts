@@ -163,7 +163,9 @@ describe("search_sales_policy", () => {
     expect(found.passages.length).toBeLessThanOrEqual(3);
     // Nearest first.
     expect(found.passages.map((p) => p.similarity)).toEqual([...found.passages.map((p) => p.similarity)].sort((a, b) => b - a));
-    expect(found.text).toContain("(Discounts, line 6;");
+    // Step 16: the title is quoted, as data written by an admin (found.text
+    // is the content as JSON, so the quotes appear escaped).
+    expect(found.text).toContain('(\\"Discounts\\", line 6;');
     expect(found.text).toMatch(/cite each rule/);
   });
 

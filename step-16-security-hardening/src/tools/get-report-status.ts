@@ -7,6 +7,8 @@ import { VISIBLE_REPORT_SQL } from "../reports/store";
 import type { SalesReport } from "../reports/totals";
 import { databaseErrorResult } from "../sales/format";
 import type { TenantContext } from "../tenant/context";
+import { needs } from "../auth/scopes";
+import { markUntrusted, oneLine, quoted } from "../security/untrusted";
 
 // Step 13: where a sales report has got, and a short summary once it is built.
 //
@@ -69,6 +71,8 @@ export function registerGetReportStatus(server: McpServer, ctx: TenantContext): 
   server.registerTool(
     "get_report_status",
     {
+      // Step 16: the token must carry sales:read (src/auth/scopes.ts).
+      scopeChallenge: needs.read,
       title: "Check a sales report",
       description:
         "Report where one of the user's sales reports (from start_sales_report or generate_sales_report) has got: its " +
@@ -127,7 +131,7 @@ export function registerGetReportStatus(server: McpServer, ctx: TenantContext): 
         published_at: row.published_at,
         summary,
       };
-      return { content: [{ type: "text", text: describe(result) }], structuredContent: result };
+      return markUntrusted({ content: [{ type: "text", text: describe(result) }], structuredContent: result }, outsiderFields(result));
     },
   );
 }
@@ -154,6 +158,17 @@ function monthsOf(row: ReportRow): { from_month: string; to_month: string } {
   return { from_month: period.from, to_month: period.to };
 }
 
+// Step 16: what in this answer other people wrote, for the "data, not
+// instructions" notice (src/security/untrusted.ts): the top products' and
+// customers' names, and an error message passed on from the Workflow engine.
+function outsiderFields(r: z.infer<typeof statusOutput>): string[] {
+  const fields: string[] = [];
+  if (r.summary?.top_products.length) fields.push("product names");
+  if (r.summary?.top_customers.length) fields.push("customer names");
+  if (r.run_error) fields.push("Workflow error messages");
+  return fields;
+}
+
 function describe(r: z.infer<typeof statusOutput>): string {
   const lines: string[] = [];
   const head = `Sales report ${r.report_id} for ${describePeriod({ from: r.from_month, to: r.to_month })}`;
@@ -166,8 +181,9 @@ function describe(r: z.infer<typeof statusOutput>): string {
       break;
     case "running":
       lines.push(`${head} is being built${r.current_step ? `: ${r.current_step}` : ""}.`);
-      if (r.run_status === "errored") lines.push(`The run failed${r.run_error ? ` (${r.run_error})` : ""}. Start the report again.`);
-      else if (r.run_error) lines.push(`A step failed and is being retried: ${r.run_error}`);
+      // An engine error can quote anything a step threw: one quoted line.
+      if (r.run_status === "errored") lines.push(`The run failed${r.run_error ? ` (${quoted(r.run_error)})` : ""}. Start the report again.`);
+      else if (r.run_error) lines.push(`A step failed and is being retried: ${quoted(r.run_error)}`);
       else lines.push("Check again in a minute.");
       break;
     case "awaiting_approval":
@@ -179,14 +195,14 @@ function describe(r: z.infer<typeof statusOutput>): string {
       lines.push(`${head} was published at ${r.published_at}${r.approved_by_me ? ", approved by you" : ""}.`);
       break;
     default:
-      lines.push(`${head} ended as ${r.status}. ${r.status_reason ?? ""}`.trim());
+      lines.push(`${head} ended as ${r.status}. ${oneLine(r.status_reason ?? "", 500)}`.trim());
   }
   if (r.summary) {
     const s = r.summary;
     lines.push(`Totals: ${s.orders} orders, ${s.units} units, revenue ${money(s.revenue)}.`);
     if (s.best_month) lines.push(`Best month: ${s.best_month.name} (${money(s.best_month.revenue)}).`);
-    if (s.top_products.length > 0) lines.push(`Top products: ${s.top_products.map((p) => `${p.name} (${money(p.revenue)})`).join(", ")}.`);
-    if (s.top_customers.length > 0) lines.push(`Top customers: ${s.top_customers.map((c) => `${c.name} (${money(c.revenue)})`).join(", ")}.`);
+    if (s.top_products.length > 0) lines.push(`Top products: ${s.top_products.map((p) => `${quoted(p.name)} (${money(p.revenue)})`).join(", ")}.`);
+    if (s.top_customers.length > 0) lines.push(`Top customers: ${s.top_customers.map((c) => `${quoted(c.name)} (${money(c.revenue)})`).join(", ")}.`);
   }
   return lines.join("\n");
 }

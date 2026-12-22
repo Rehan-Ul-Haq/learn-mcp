@@ -6,6 +6,9 @@ import { MAX_STEP, MAX_STEPS, MAX_TERMS, playbookShape, updatePlaybook } from ".
 import { checkWriteLimit } from "../state/rate-limit";
 import { WRITE_LIMIT } from "../state/user-state";
 import { refuseUnlessAdmin } from "./admin-only";
+import { needs } from "../auth/scopes";
+import { CONFIRMATION_NOTE, confirmAction, confirmationArgument } from "../security/confirm";
+import { plainTextField } from "../security/untrusted";
 
 // Admins set their company's playbook: the values the company-playbook skill
 // is built from (src/skills/playbook.ts). The values are stored as plain data
@@ -22,37 +25,55 @@ export function registerUpdateCompanyPlaybook(server: McpServer, ctx: TenantCont
   server.registerTool(
     "update_company_playbook",
     {
+      // Step 16: the token must carry company:admin (src/auth/scopes.ts).
+      scopeChallenge: needs.admin,
       title: "Change company playbook",
       description:
         "Replace the company's sales playbook: its monthly revenue target, its product terms and the steps for signing off a " +
         "monthly review. Every member then gets these values in the company-playbook skill. Give all three fields: values you " +
         "leave out are not kept. Only company admins may use this; for anyone else it returns a 'Forbidden (403)' error, " +
-        "which you should explain rather than retry. It changes the playbook for everyone in the company, so show the user " +
-        "the new values and get their confirmation first. " +
+        "which you should explain rather than retry. It changes the playbook for everyone in the company. " +
+        `${CONFIRMATION_NOTE} ` +
         `Counts toward the user's limit of ${WRITE_LIMIT} changes a minute.`,
       inputSchema: z.strictObject({
         monthly_target: playbookShape.shape.monthly_target.describe(
           "The revenue the company aims for each month, in Pakistani rupees, from 0 (no target) to 9,999,999,999.",
         ),
-        product_terms: z
-          .string()
-          .trim()
-          .max(MAX_TERMS)
+        // Step 16: no hidden characters; line breaks are fine here (they are
+        // turned into one line when saved, src/tenant/playbook.ts).
+        product_terms: plainTextField(z.string().trim().max(MAX_TERMS), { multiline: true })
           .describe(`The company's product terms in plain words, up to ${MAX_TERMS} characters. Empty for none.`),
         signoff_steps: z
-          .array(z.string().trim().min(1).max(MAX_STEP))
+          .array(plainTextField(z.string().trim().min(1).max(MAX_STEP)))
           .max(MAX_STEPS)
           .describe(`The steps for signing off a monthly review, in order: up to ${MAX_STEPS}, each up to ${MAX_STEP} characters.`),
+        confirmation: confirmationArgument,
       }),
       outputSchema: playbookShape,
       // It overwrites the old playbook, and doing it twice changes nothing more.
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
-    async (input) => {
+    async ({ confirmation, ...input }, call) => {
       const limited = await checkWriteLimit(ctx);
       if (limited) return limited;
       const refused = refuseUnlessAdmin(ctx, "change the company playbook");
       if (refused) return refused;
+      // Step 16 (SECURITY.md R2): the whole playbook is replaced; the person types REPLACE.
+      const confirmed = await confirmAction(
+        ctx,
+        {
+          tool: "update_company_playbook",
+          args: input,
+          action:
+            `Replace your company's playbook for everyone: monthly target Rs ${input.monthly_target}, ` +
+            `${input.product_terms ? `${input.product_terms.length} characters of product terms` : "no product terms"}, ` +
+            `${input.signoff_steps.length} sign-off step(s). The current playbook is overwritten.`,
+          typeThis: "REPLACE",
+        },
+        call,
+        confirmation,
+      );
+      if (!confirmed.confirmed) return confirmed.result;
       try {
         const playbook = await updatePlaybook(ctx, input);
         const steps = playbook.signoff_steps.length;

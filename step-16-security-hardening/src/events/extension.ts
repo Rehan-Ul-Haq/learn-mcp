@@ -29,6 +29,8 @@ import type { TenantContext } from "../tenant/context";
 import { describeEvent, EVENT_NAMES, EVENTS, type EventName } from "./definitions";
 import { EVENTS_AFTER_SQL, LATEST_SEQ_SQL, type OutboxRow, toOccurrence } from "./outbox";
 import { checkWebhookUrl, verifyWebhookReceiver, WEBHOOK_SECRET } from "./webhook";
+import { errorForLog } from "../security/log";
+import { guardMethod } from "../security/methods";
 
 export const EVENTS_EXTENSION = "io.modelcontextprotocol/events";
 
@@ -80,13 +82,13 @@ const unsubscribeParams = z.looseObject({
 export function attachEvents(server: McpServer, ctx: TenantContext): void {
   const low = server.server;
 
-  low.setRequestHandler("events/list", { params: z.looseObject({}).optional() }, async () => {
+  low.setRequestHandler("events/list", { params: z.looseObject({}).optional() }, guardMethod(ctx, "events/list", "read", false, async () => {
     // Logged so we can see which clients really use the extension.
     console.log("events.listed", { orgId: ctx.orgId, userId: ctx.userId, clientId: ctx.clientId });
     return { resultType: "complete", events: EVENT_NAMES.map((name) => describeEvent(EVENTS[name])) };
-  });
+  }));
 
-  low.setRequestHandler("events/poll", { params: pollParams }, async (params) => {
+  low.setRequestHandler("events/poll", { params: pollParams }, guardMethod(ctx, "events/poll", "read", false, async (params) => {
     const name = eventName(params.name);
     checkArguments(name, params.arguments);
     const limit = params.maxEvents ?? DEFAULT_EVENTS;
@@ -111,9 +113,9 @@ export function attachEvents(server: McpServer, ctx: TenantContext): void {
         nextPollMs: NEXT_POLL_MS,
       };
     });
-  });
+  }));
 
-  low.setRequestHandler("events/subscribe", { params: subscribeParams }, async (params) => {
+  low.setRequestHandler("events/subscribe", { params: subscribeParams }, guardMethod(ctx, "events/subscribe", "write", true, async (params) => {
     // Every attempt is logged, with the callback's host only (never its path,
     // which may carry a token, and never the secret), so a client whose
     // subscription fails can be told why.
@@ -130,12 +132,29 @@ export function attachEvents(server: McpServer, ctx: TenantContext): void {
     try {
       return await subscribe(params);
     } catch (error) {
-      console.warn("events.subscribe_refused", { ...attempt, reason: error instanceof Error ? error.message.slice(0, 300) : "unknown" });
+      // A ProtocolError here is one of our own refusals (a URL rule, a weak
+      // secret, the admin rule), written by this server, never quoting a
+      // third party, so its text is logged to tell a client why. Anything
+      // else is logged by name and code only (src/security/log.ts).
+      const why = error instanceof ProtocolError ? { reason: ourRefusal(error) } : errorForLog(error);
+      console.warn("events.subscribe_refused", { ...attempt, ...why });
       throw error;
     }
-  });
+  }));
 
   const subscribe = async (params: z.infer<typeof subscribeParams>) => {
+    // Step 16 (SECURITY.md R3): a webhook sends the company's events, with
+    // customer names, to an address outside Stockroom, so only an admin may
+    // set one up. index.ts has already checked the token's company:admin
+    // scope; this checks the person's role, read from D1 on this request.
+    // Members can still read events with events/poll or list_recent_events.
+    if (ctx.role !== "admin") {
+      throw new ProtocolError(
+        ProtocolErrorCode.InvalidRequest,
+        "Only a company admin can subscribe a webhook, because it sends the company's events outside Stockroom. " +
+          "Use events/poll (or list_recent_events) to read events instead.",
+      );
+    }
     const name = eventName(params.name);
     const args = checkArguments(name, params.arguments);
     if (params.delivery.mode !== "webhook") {
@@ -173,7 +192,7 @@ export function attachEvents(server: McpServer, ctx: TenantContext): void {
     return { resultType: "complete", id, refreshBefore: new Date(expiresAt).toISOString(), cursor, truncated: false };
   };
 
-  low.setRequestHandler("events/unsubscribe", { params: unsubscribeParams }, async (params) => {
+  low.setRequestHandler("events/unsubscribe", { params: unsubscribeParams }, guardMethod(ctx, "events/unsubscribe", "write", true, async (params) => {
     const name = eventName(params.name);
     const args = checkArguments(name, params.arguments);
     // The same URL normalisation as subscribe, so the key matches. A URL that
@@ -187,7 +206,7 @@ export function attachEvents(server: McpServer, ctx: TenantContext): void {
     const removed = await userState(ctx).removeWebhook(await subscriptionId(ctx, name, url, args));
     console.log("events.unsubscribed", { orgId: ctx.orgId, userId: ctx.userId, name, removed });
     return { resultType: "complete" };
-  });
+  }));
 
   // Declared in server/discover. No listChanged: the two events never change at run time.
   // Twice, on purpose:
@@ -265,4 +284,9 @@ export async function checkEventsNameHeader(request: Request): Promise<Response 
     },
     { status: 400 },
   );
+}
+
+// The text of one of this server's own refusals, for the log.
+function ourRefusal(error: ProtocolError): string {
+  return error.message.slice(0, 300);
 }

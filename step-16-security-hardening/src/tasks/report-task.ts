@@ -29,6 +29,7 @@ import { describePeriod, type Period, periodFromDates } from "../reports/period"
 import type { RunView } from "../reports/run";
 import { ANSWER_RECEIVED_STEP } from "../reports/store";
 import type { SalesReport } from "../reports/totals";
+import { markUntrusted, quoted } from "../security/untrusted";
 
 // How long the server promises to keep a task, from its creation: a week,
 // like the wait for approval. The row in Neon outlives it anyway.
@@ -89,7 +90,9 @@ export function reportTask(row: TaskRow, run: RunView | null): TaskObject {
 
   switch (row.status) {
     case "running":
-      if (run?.status === "errored") return failed(base, `The report couldn't be built${run.error ? ` (${run.error})` : ""}. Start it again.`);
+      // Step 16: the engine's error can quote anything a step threw, so it is
+      // shown as one quoted line, as data.
+      if (run?.status === "errored") return failed(base, `The report couldn't be built${run.error ? ` (${quoted(run.error)})` : ""}. Start it again.`);
       if (run?.status === "terminated") return { ...base, status: "cancelled", statusMessage: "The report was cancelled." };
       return { ...base, status: "working", statusMessage: progress(row.current_step), pollIntervalMs: POLL_INTERVAL_MS };
 
@@ -163,13 +166,19 @@ export function reportResult(reportId: string, report: SalesReport): CallToolRes
     `Totals: ${report.orders} orders, ${report.units} units, revenue ${money(report.revenue)}.`,
   ];
   if (best) lines.push(`Best month: ${best.name} (${money(best.revenue)}).`);
-  if (report.products.length > 0) lines.push(`Top products: ${report.products.slice(0, 3).map((p) => `${p.name} (${money(p.revenue)})`).join(", ")}.`);
-  if (report.customers.length > 0) lines.push(`Top customers: ${report.customers.slice(0, 3).map((c) => `${c.name} (${money(c.revenue)})`).join(", ")}.`);
+  // Step 16: product and customer names are other people's text: each is one
+  // quoted line, and the result is marked as data (src/security/untrusted.ts).
+  if (report.products.length > 0) lines.push(`Top products: ${report.products.slice(0, 3).map((p) => `${quoted(p.name)} (${money(p.revenue)})`).join(", ")}.`);
+  if (report.customers.length > 0) lines.push(`Top customers: ${report.customers.slice(0, 3).map((c) => `${quoted(c.name)} (${money(c.revenue)})`).join(", ")}.`);
   lines.push("It now waits for a company admin to approve it with approve_report; get_report_status shows whether it has been published.");
-  return {
-    content: [{ type: "text", text: lines.join("\n") }],
-    structuredContent: { report_id: reportId, report },
-  };
+  const fields = [...(report.products.length > 0 ? ["product names"] : []), ...(report.customers.length > 0 ? ["customer names"] : [])];
+  return markUntrusted(
+    {
+      content: [{ type: "text", text: lines.join("\n") }],
+      structuredContent: { report_id: reportId, report },
+    },
+    fields,
+  );
 }
 
 function failed(base: Omit<TaskObject, "status">, message: string): TaskObject {

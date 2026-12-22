@@ -8,11 +8,12 @@
 //   1. Read the event from the outbox, as the envelope's company (forTenant,
 //      so row-level security applies). An event ID from another company, or
 //      one that doesn't exist, finds nothing and is dropped.
-//   2. List the company's CURRENT members from D1. Only they are asked for
-//      subscriptions, so someone removed from the company gets nothing, even
-//      though their Durable Object still holds their old subscriptions
-//      ("Authority at run time", AGENTS.md). Their role doesn't matter: every
-//      member may hear both events.
+//   2. List the company's CURRENT members and their roles from D1, right
+//      now ("Authority at run time", AGENTS.md). Only they are asked for
+//      subscriptions, so someone removed from the company gets nothing. Step
+//      16: only an admin may subscribe a webhook (SECURITY.md R3), so a
+//      member who is no longer an admin has their subscriptions deleted,
+//      secrets included, before anything is sent, and is skipped.
 //   3. Ask each member's UserState for their verified webhooks to this event,
 //      skip the ones already sent this event, POST the rest (src/events/webhook.ts
 //      checks each URL again first), and record each success.
@@ -43,7 +44,7 @@ export const EVENT_DEAD_LETTER_QUEUE = "learn-mcp-step-16-events-dlq";
 // inside the 10 to 15 minutes the Events extension suggests.
 const RETRY_BASE_SECONDS = 30;
 
-const MEMBERS_SQL = `SELECT "userId" AS user_id FROM member WHERE "organizationId" = ?`;
+const MEMBERS_SQL = `SELECT "userId" AS user_id, role FROM member WHERE "organizationId" = ?`;
 
 export interface DeliveryReport {
   outcome: "delivered" | "not_found";
@@ -96,10 +97,16 @@ export async function deliverEvent(message: EventMessage, authDb: D1Database, fe
   const body = JSON.stringify({ ...toOccurrence(row), cursor: row.seq });
   const report: DeliveryReport = { outcome: "delivered", sent: 0, skipped: 0, failed: 0, retry: false };
 
-  const members = await authDb.prepare(MEMBERS_SQL).bind(orgId).all<{ user_id: string }>();
-  for (const { user_id: userId } of members.results) {
+  const members = await authDb.prepare(MEMBERS_SQL).bind(orgId).all<{ user_id: string; role: string }>();
+  for (const { user_id: userId, role } of members.results) {
     if (!TENANT_ID.test(userId)) continue; // can't name an object; never a real Better Auth ID
     const state = userState({ orgId, userId });
+    if (role !== "admin") {
+      // Demoted since they subscribed: stop, and keep nothing of theirs.
+      const dropped = await state.removeAllWebhooks();
+      if (dropped > 0) console.log("events.subscriptions_dropped", { ...log, userId, dropped, reason: "not an admin" });
+      continue;
+    }
     for (const hook of await state.webhooksFor(row.name)) {
       if (await state.wasDelivered(hook.id, row.event_id)) {
         report.skipped++;
@@ -134,6 +141,11 @@ export async function deliverEvent(message: EventMessage, authDb: D1Database, fe
 // try. Nothing more will be tried, so mark it published, or the relay would
 // send it round again forever. It stays in the outbox, so events/poll and
 // list_recent_events still show it.
+// Step 16: it acts for no person, so it runs under its own service identity,
+// named in every log line, with the least it needs: it marks one event
+// published, as that event's company, through forTenant. It sends nothing.
+export const EVENT_DEAD_LETTER_IDENTITY = "service:events-dead-letters";
+
 export async function handleEventDeadLetters(batch: MessageBatch<unknown>, env: Env): Promise<void> {
   for (const msg of batch.messages) {
     const parsed = eventMessageSchema.safeParse(msg.body);
@@ -145,7 +157,7 @@ export async function handleEventDeadLetters(batch: MessageBatch<unknown>, env: 
     try {
       const company = { orgId, database: await loadCompanyDatabase(env.AUTH_DB, orgId) };
       await forTenant(company, (db) => db.query(MARK_PUBLISHED_SQL, [orgId, parsed.data.eventId]), { write: true });
-      console.warn("events.gave_up", { eventId: parsed.data.eventId, requestId: parsed.data.tenant.requestId });
+      console.warn("events.gave_up", { actor: EVENT_DEAD_LETTER_IDENTITY, eventId: parsed.data.eventId, requestId: parsed.data.tenant.requestId });
       msg.ack();
     } catch {
       msg.retry({ delaySeconds: RETRY_BASE_SECONDS });

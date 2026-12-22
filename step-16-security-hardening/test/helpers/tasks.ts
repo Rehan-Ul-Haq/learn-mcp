@@ -13,7 +13,8 @@ export const TASKS = "io.modelcontextprotocol/tasks";
 const PROTOCOL = "2026-07-28";
 
 export type RpcError = { code: number; message: string };
-export type Rpc = { result?: Record<string, unknown>; error?: RpcError; status: number };
+// `challenge` is the WWW-Authenticate header of a 401 or 403 (step 16).
+export type Rpc = { result?: Record<string, unknown>; error?: RpcError; status: number; challenge?: string };
 
 let nextId = 1;
 
@@ -26,7 +27,7 @@ export async function rpc(
   token: string,
   method: string,
   params: Record<string, unknown>,
-  { tasks = true, mcpName }: { tasks?: boolean; mcpName?: string } = {},
+  { tasks = true, mcpName, elicitation = false }: { tasks?: boolean; mcpName?: string; elicitation?: boolean } = {},
 ): Promise<Rpc> {
   const nameHeader =
     mcpName ??
@@ -44,7 +45,12 @@ export async function rpc(
       _meta: {
         "io.modelcontextprotocol/protocolVersion": PROTOCOL,
         "io.modelcontextprotocol/clientInfo": { name: "task-test-client", version: "1.0.0" },
-        "io.modelcontextprotocol/clientCapabilities": tasks ? { extensions: { [TASKS]: {} } } : {},
+        // Step 16: `elicitation` declares form-mode elicitation, so destructive
+        // tools ask through a form instead of the two-call fallback.
+        "io.modelcontextprotocol/clientCapabilities": {
+          ...(tasks ? { extensions: { [TASKS]: {} } } : {}),
+          ...(elicitation ? { elicitation: { form: {} } } : {}),
+        },
       },
     },
   };
@@ -73,7 +79,8 @@ export async function rpc(
         .filter((line) => line.startsWith("data:"))
         .map((line) => line.slice(5))
         .join("");
-  if (!json) return { status: response.status };
+  const challenge = response.headers.get("www-authenticate") ?? undefined;
+  if (!json) return { status: response.status, challenge };
   const message = JSON.parse(json) as { result?: Record<string, unknown>; error?: RpcError };
-  return { ...message, status: response.status };
+  return { ...message, status: response.status, challenge };
 }

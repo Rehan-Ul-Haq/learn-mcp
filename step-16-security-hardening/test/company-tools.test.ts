@@ -7,13 +7,15 @@ import { describe, expect, it } from "vitest";
 import { tenantKey } from "../src/tenant/names";
 import { requireConnector, withOwnerDb } from "./helpers/db";
 import { Browser, type Connection, connectBrowser, connectMemberOf, connectNewUser, createCompany, mcpClient, signUp } from "./helpers/oauth";
+import { callConfirmed } from "./helpers/confirm";
 
 type Result = { isError?: boolean; text: string; data: Record<string, unknown> };
 
 async function callTool(user: Connection, name: string, args: Record<string, unknown> = {}): Promise<Result> {
   const client: Client = await mcpClient(user.accessToken);
   try {
-    const result = await client.callTool({ name, arguments: args });
+    // Step 16: completes a destructive tool's confirmation (test/helpers/confirm.ts).
+    const result = await callConfirmed(client, name, args);
     return { isError: result.isError === true, text: JSON.stringify(result.content), data: (result.structuredContent ?? {}) as Record<string, unknown> };
   } finally {
     await client.close();

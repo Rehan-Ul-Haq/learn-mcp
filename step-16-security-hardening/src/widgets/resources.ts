@@ -1,5 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { RESOURCE_MIME_TYPE, registerAppResource } from "@modelcontextprotocol/ext-apps/server";
+import type { McpUiResourceMeta } from "@modelcontextprotocol/ext-apps";
 // Each widget, built by `npm run build:widgets` into one self-contained HTML
 // file (React, the MCP Apps library, styles and code all inlined). Vite turns
 // the file into a string when the Worker is built, so it ships inside the
@@ -55,11 +56,23 @@ const WIDGETS = [
   },
 ] as const;
 
-// No external domains are declared (no `csp` here), so hosts give each page
-// their strictest sandbox: it can't load or send anything outside the chat.
-// It doesn't need to: everything it shows comes in tool results, and it
-// reaches the server only through the host (app.callServerTool).
-const UI_META = { ui: { prefersBorder: true } };
+// Step 16: an explicit, empty content security policy (MCP Apps spec,
+// McpUiResourceCsp in @modelcontextprotocol/ext-apps). Every list is empty, so
+// the host gives each page its strictest sandbox: no fetch or WebSocket to
+// anywhere (connect-src), no script, style, image or font from outside
+// (resource domains), no nested frames, and no base URI but the page's own.
+// So even if a page ever rendered someone's injected HTML (it doesn't: React
+// shows every value as text), that HTML couldn't send data anywhere.
+// The pages don't need more: everything they show comes in tool results, and
+// they reach the server only through the host (app.callServerTool). The spec
+// treats an omitted csp the same way; declaring it empty records the decision
+// where a reviewer, and test/widgets.test.ts, can see it.
+const UI_META: { ui: McpUiResourceMeta } = {
+  ui: {
+    prefersBorder: true,
+    csp: { connectDomains: [], resourceDomains: [], frameDomains: [], baseUriDomains: [] },
+  },
+};
 
 export function registerWidgetResources(server: McpServer): void {
   for (const widget of WIDGETS) {

@@ -2,6 +2,8 @@ import type { McpServer } from "@modelcontextprotocol/server";
 import { env } from "cloudflare:workers";
 import { z } from "zod";
 import type { TenantContext } from "../tenant/context";
+import { needs } from "../auth/scopes";
+import { markUntrusted, quoted } from "../security/untrusted";
 
 // Shows who the server thinks is calling. Useful right after connecting, to
 // check you signed in as the right person in the right company, and the
@@ -11,6 +13,8 @@ export function registerWhoAmI(server: McpServer, ctx: TenantContext): void {
   server.registerTool(
     "whoami",
     {
+      // Step 16: the token must carry sales:read (src/auth/scopes.ts).
+      scopeChallenge: needs.read,
       title: "Who am I signed in as?",
       description:
         "Show the Stockroom account this connection is signed in as: the user's name and email, " +
@@ -47,19 +51,22 @@ export function registerWhoAmI(server: McpServer, ctx: TenantContext): void {
         companyName: row?.companyName ?? "",
         role: ctx.role,
       };
-      return {
+      // Step 16: the company's name was typed by whoever created it, and the
+      // display name may come from a sign-in provider, so both are quoted and
+      // the result is marked as data (src/security/untrusted.ts).
+      return markUntrusted({
         content: [
           {
             type: "text",
             // Some clients give the model only this text, not the structured
             // result, so it includes the company ID too.
             text:
-              `Signed in as ${result.name || result.email} (${result.email}), ${result.role} of ${result.companyName} ` +
+              `Signed in as ${quoted(result.name || result.email)} (${quoted(result.email)}), ${result.role} of ${quoted(result.companyName)} ` +
               `(companyId: ${result.companyId}).`,
           },
         ],
         structuredContent: result,
-      };
+      }, ["display names", "company names"]);
     },
   );
 }

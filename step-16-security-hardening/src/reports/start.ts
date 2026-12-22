@@ -17,6 +17,7 @@ import { DatabaseError } from "../db/client";
 import { forTenant } from "../db/tenant";
 import { databaseErrorResult } from "../sales/format";
 import type { TenantContext } from "../tenant/context";
+import { errorForLog } from "../security/log";
 import type { ReportParams } from "./params";
 import { type Period, periodDates } from "./period";
 import { runHasStopped } from "./run";
@@ -103,7 +104,7 @@ export async function startReport(
   try {
     await env.SALES_REPORT.create({ id: reportId, params });
   } catch (error) {
-    console.error("report.start_failed", { reportId, requestId, error: String(error).slice(0, 200) });
+    console.error("report.start_failed", { reportId, requestId, ...errorForLog(error) });
     await forTenant(
       ctx,
       (db) => db.query(END_REPORT_SQL, [ctx.orgId, reportId, "failed", "The report couldn't be started. Try again in a minute.", ["running"]]),

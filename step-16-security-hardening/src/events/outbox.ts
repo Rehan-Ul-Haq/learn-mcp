@@ -23,6 +23,7 @@ import type { DbClient as Client } from "../db/client";
 import { z } from "zod";
 import { TIME_ZONE, todayIn } from "../sales/place-order";
 import { type TenantEnvelope, tenantEnvelopeSchema } from "../tenant/names";
+import { errorForLog } from "../security/log";
 import {
   EVENTS,
   type EventName,
@@ -167,7 +168,7 @@ export async function publishEvents(events: RecordedEvent[]): Promise<void> {
     console.error("events.queue_failed", {
       requestId: events[0].envelope.requestId,
       events: events.length,
-      error: String(error).slice(0, 200),
+      ...errorForLog(error),
     });
   }
 }

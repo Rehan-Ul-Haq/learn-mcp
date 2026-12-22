@@ -35,6 +35,8 @@ import { runStatus } from "../reports/run";
 import { ANSWER_RECEIVED_STEP, END_REPORT_SQL, NOTE_ANSWER_SQL, TASK_REPORT_SQL } from "../reports/store";
 import type { TenantContext } from "../tenant/context";
 import { CONFIRM_KEY, reportTask, type TaskObject, type TaskRow } from "./report-task";
+import { errorForLog } from "../security/log";
+import { guardMethod } from "../security/methods";
 
 export const TASKS_EXTENSION = "io.modelcontextprotocol/tasks";
 
@@ -63,14 +65,14 @@ const answerSchema = z.looseObject({
 export function attachTasks(server: McpServer, ctx: TenantContext): void {
   const low = server.server;
 
-  low.setRequestHandler("tasks/get", { params: getParams }, async ({ taskId }) => {
+  low.setRequestHandler("tasks/get", { params: getParams }, guardMethod(ctx, "tasks/get", "read", false, async ({ taskId }) => {
     const row = await ownTask(ctx, taskId);
     // Live news from the engine, only while the report is still being built.
     const live = row.status === "running" || row.status === "awaiting_confirmation" ? await runStatus(row.report_id) : null;
     return wire(reportTask(row, live));
-  });
+  }));
 
-  low.setRequestHandler("tasks/update", { params: updateParams }, async ({ taskId }, request) => {
+  low.setRequestHandler("tasks/update", { params: updateParams }, guardMethod(ctx, "tasks/update", "write", true, async ({ taskId }, request) => {
     const row = await ownTask(ctx, taskId);
     const raw = request.mcpReq.inputResponses?.[CONFIRM_KEY];
     // Only an answer to the open question counts. A late or repeated answer,
@@ -91,15 +93,15 @@ export function attachTasks(server: McpServer, ctx: TenantContext): void {
     try {
       await (await env.SALES_REPORT.get(row.report_id)).sendEvent({ type: CONFIRM_EVENT, payload });
     } catch (error) {
-      console.error("task.answer_failed", { reportId: row.report_id, requestId, error: String(error).slice(0, 200) });
+      console.error("task.answer_failed", { reportId: row.report_id, requestId, ...errorForLog(error) });
       throw new ProtocolError(ProtocolErrorCode.InternalError, "The answer couldn't be delivered to the report's run. Try again.");
     }
     await forTenant(ctx, (db) => db.query(NOTE_ANSWER_SQL, [ctx.orgId, row.report_id]), { write: true }).catch(() => {});
     console.log("task.answered", { reportId: row.report_id, requestId, accepted: payload.accepted });
     return {};
-  });
+  }));
 
-  low.setRequestHandler("tasks/cancel", { params: getParams }, async ({ taskId }) => {
+  low.setRequestHandler("tasks/cancel", { params: getParams }, guardMethod(ctx, "tasks/cancel", "write", true, async ({ taskId }) => {
     const row = await ownTask(ctx, taskId);
     // A task that has ended stays as it ended: a saved report keeps waiting
     // for approval. (Cancellation is cooperative in the spec.)
@@ -115,11 +117,11 @@ export function attachTasks(server: McpServer, ctx: TenantContext): void {
     try {
       await (await env.SALES_REPORT.get(row.report_id)).terminate();
     } catch (error) {
-      console.warn("task.terminate_failed", { reportId: row.report_id, error: String(error).slice(0, 200) });
+      console.warn("task.terminate_failed", { reportId: row.report_id, ...errorForLog(error) });
     }
     console.log("task.cancelled", { reportId: row.report_id });
     return {};
-  });
+  }));
 
   // Declared in server/discover, like the skills extension.
   low.registerCapabilities({ extensions: { [TASKS_EXTENSION]: {} } });
@@ -132,7 +134,7 @@ async function ownTask(ctx: TenantContext, taskId: string): Promise<TaskRow> {
   try {
     row = await forTenant(ctx, async (db) => (await db.query<TaskRow>(TASK_REPORT_SQL, [ctx.orgId, taskId, ctx.userId])).rows[0]);
   } catch (error) {
-    console.error("task.read_failed", { error: String(error).slice(0, 200) });
+    console.error("task.read_failed", errorForLog(error));
     throw new ProtocolError(ProtocolErrorCode.InternalError, "The task couldn't be read. Try again in a moment.");
   }
   if (!row) throw notFound();

@@ -7,6 +7,7 @@ import { TIME_ZONE, todayIn } from "../sales/place-order";
 import { checkWriteLimit } from "../state/rate-limit";
 import { WRITE_LIMIT } from "../state/user-state";
 import type { TenantContext } from "../tenant/context";
+import { needs } from "../auth/scopes";
 
 // Step 13: starts a year-end sales report in the background. The report is
 // built by the SalesReportWorkflow (src/reports/workflow.ts), which can take
@@ -29,6 +30,8 @@ export function registerStartSalesReport(server: McpServer, ctx: TenantContext):
   server.registerTool(
     "start_sales_report",
     {
+      // Step 16: the token must carry sales:write (src/auth/scopes.ts).
+      scopeChallenge: needs.write,
       title: "Start a year-end sales report",
       description:
         "Start building the user's company's sales report for one calendar year, in the background: totals by month, " +

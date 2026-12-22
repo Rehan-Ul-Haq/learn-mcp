@@ -3,10 +3,12 @@ import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import { z } from "zod";
 import type { TenantContext } from "../tenant/context";
 import { forTenant } from "../db/tenant";
-import { databaseErrorResult, NO_DATA, textTable } from "../sales/format";
+import { databaseErrorResult, NO_DATA, outsiderFields, textTable } from "../sales/format";
 import { DEFAULT_LIMIT, MAX_LIMIT, MAX_ROWS, type QuestionName, QUESTIONS } from "../sales/questions";
 import { salesSummaryOutput, type salesTotals, SUMMARY_GROUPS, type SummaryGroup } from "../widgets/contracts";
 import { SALES_CHART_URI } from "../widgets/uris";
+import { appToolScope, needs } from "../auth/scopes";
+import { markUntrusted } from "../security/untrusted";
 
 // Sales totals for the caller's company, grouped by month, product or
 // customer, plus the period's overall totals: the answer to "how are we
@@ -37,6 +39,8 @@ export function registerGetSalesSummary(server: McpServer, ctx: TenantContext): 
     server,
     "get_sales_summary",
     {
+      // Step 16: the token must carry sales:read (src/auth/scopes.ts).
+      ...appToolScope(needs.read),
       title: "Sales summary",
       description:
         "Summarize the user's company's sales for a period: the overall totals (orders, revenue, average and " +
@@ -103,7 +107,12 @@ export function registerGetSalesSummary(server: McpServer, ctx: TenantContext): 
           `${totals.average_order_value}, largest order Rs ${totals.largest_order}.\n\n` +
           `${QUESTIONS[question].title}, amounts in Rs:\n\n${textTable(shown)}` +
           (truncated ? `\n\nShowing the top ${rowLimit}; more ${group_by}s exist (the totals above include them).` : "");
-        return { content: [{ type: "text", text }], structuredContent: { group_by, period, totals, rows: shown, truncated } };
+        // Step 16: by product or customer, the rows carry names other people
+        // wrote, so the result is marked as data; by month it has none.
+        return markUntrusted(
+          { content: [{ type: "text", text }], structuredContent: { group_by, period, totals, rows: shown, truncated } },
+          outsiderFields(shown),
+        );
       } catch (error) {
         return databaseErrorResult(error);
       }

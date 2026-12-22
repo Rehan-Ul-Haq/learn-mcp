@@ -110,14 +110,25 @@ export function isRole(value: string): value is Role {
 // The MCP SDK passes an AuthInfo from the HTTP handler to the server factory.
 // We carry the context in its `extra` field; these two helpers are the only
 // code that puts it there and takes it out.
-export function toAuthInfo(ctx: TenantContext, token: string, claims: TokenClaims): AuthInfo {
+export function toAuthInfo(ctx: TenantContext, token: string, claims: TokenClaims, resourceMetadataUrl: string): AuthInfo {
   return {
     token,
     clientId: ctx.clientId,
-    scopes: typeof claims.scope === "string" ? claims.scope.split(" ").filter(Boolean) : [],
+    // The token's scopes (src/auth/scopes.ts). requireScopes reads them here
+    // before each tool runs.
+    scopes: tokenScopes(claims),
     expiresAt: claims.exp,
+    // Step 16: where a client finds our discovery metadata. The SDK puts it in
+    // its 403 insufficient_scope answer, so the client knows where to ask for
+    // the missing scope.
+    resourceMetadataUrl,
     extra: { tenant: ctx },
   };
+}
+
+// The scopes the token was issued with: its space-separated `scope` claim.
+export function tokenScopes(claims: TokenClaims): string[] {
+  return typeof claims.scope === "string" ? claims.scope.split(" ").filter(Boolean) : [];
 }
 
 export function tenantFrom(authInfo: AuthInfo | undefined): TenantContext {

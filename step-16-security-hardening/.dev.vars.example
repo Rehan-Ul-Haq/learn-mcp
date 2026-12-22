@@ -9,6 +9,12 @@
 #   npx cf workers secrets update BETTER_AUTH_SECRET
 BETTER_AUTH_SECRET=replace-with-a-random-32-byte-value
 
+# Step 16: seals the confirmations destructive tools ask for (an HMAC key,
+# at least 32 random bytes). Make one with: openssl rand -base64 32
+# In production, set it in your own terminal with:
+#   npx cf workers secrets update REQUEST_STATE_KEY
+REQUEST_STATE_KEY=replace-with-a-random-32-byte-value
+
 # Your local Worker's origin and its MCP endpoint are set in
 # cloudflare.config.ts (http://localhost:5173 during `npm run dev`), because
 # `cf dev` doesn't take them from this file.

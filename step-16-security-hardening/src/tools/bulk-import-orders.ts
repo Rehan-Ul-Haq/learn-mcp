@@ -12,6 +12,9 @@ import { checkWriteLimit } from "../state/rate-limit";
 import { WRITE_LIMIT } from "../state/user-state";
 import type { TenantContext } from "../tenant/context";
 import { refuseUnlessAdmin } from "./admin-only";
+import { needs } from "../auth/scopes";
+import { CONFIRMATION_NOTE, confirmAction, confirmationArgument } from "../security/confirm";
+import { errorForLog } from "../security/log";
 
 // Step 12: imports a CSV of past orders in the background. The tool checks
 // the CSV's shape, records the import, puts the orders on the
@@ -35,6 +38,8 @@ export function registerBulkImportOrders(server: McpServer, ctx: TenantContext):
   server.registerTool(
     "bulk_import_orders",
     {
+      // Step 16: the token must carry company:admin (src/auth/scopes.ts).
+      scopeChallenge: needs.admin,
       title: "Import orders from a CSV",
       description:
         "Import many past orders for the user's company from CSV text, in the background. Admins only. The first row " +
@@ -44,7 +49,8 @@ export function registerBulkImportOrders(server: McpServer, ctx: TenantContext):
         `product's exact name; quantity a whole number. Up to ${MAX_IMPORT_ROWS} rows and ${MAX_LINES} lines per order. ` +
         "Prices come from each product's current list price; the CSV can't set them. Returns an import ID at once: " +
         "the orders are saved over the next minutes, so check progress and failed rows with get_import_status. Each " +
-        "call starts a new import, so don't send the same CSV twice; confirm with the user before importing. " +
+        "call starts a new import, so don't send the same CSV twice. " +
+        `${CONFIRMATION_NOTE} ` +
         `Counts toward the user's limit of ${WRITE_LIMIT} changes a minute.`,
       inputSchema: z.strictObject({
         csv: z
@@ -52,6 +58,7 @@ export function registerBulkImportOrders(server: McpServer, ctx: TenantContext):
           .min(1)
           .max(MAX_CSV_LENGTH)
           .describe(`The CSV text, header first, at most ${MAX_CSV_LENGTH} characters. Use the user's file as it is.`),
+        confirmation: confirmationArgument,
       }),
       outputSchema: z.object({
         import_id: z.uuid(),
@@ -63,7 +70,7 @@ export function registerBulkImportOrders(server: McpServer, ctx: TenantContext):
       // idempotent: the same CSV sent twice is imported twice.
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
-    async ({ csv }) => {
+    async ({ csv, confirmation }, call) => {
       const limited = await checkWriteLimit(ctx);
       if (limited) return limited;
       const refused = refuseUnlessAdmin(ctx, "import orders");
@@ -71,6 +78,22 @@ export function registerBulkImportOrders(server: McpServer, ctx: TenantContext):
 
       const parsed = parseOrderCsv(csv);
       if (!parsed.ok) return problemResult(parsed.message);
+
+      // Step 16 (SECURITY.md R2): an import can't be undone in one step; the
+      // person types IMPORT. Bound to this exact CSV, and single use, so the
+      // same confirmation can never import it twice.
+      const confirmed = await confirmAction(
+        ctx,
+        {
+          tool: "bulk_import_orders",
+          args: { csv },
+          action: `Import ${parsed.orders.length} order(s) (${parsed.rows} CSV row(s)) into your company's sales data, in the background. They can't be removed in one step.`,
+          typeThis: "IMPORT",
+        },
+        call,
+        confirmation,
+      );
+      if (!confirmed.confirmed) return confirmed.result;
 
       const importId = crypto.randomUUID();
       const requestId = crypto.randomUUID();
@@ -102,7 +125,7 @@ export function registerBulkImportOrders(server: McpServer, ctx: TenantContext):
         // Some messages may already be on the queue. Marking the import
         // stops the consumer from saving them (it treats queue_failed like a
         // refusal), so the user can simply import the CSV again.
-        console.error("import.send_failed", { importId, requestId, error: String(error).slice(0, 200) });
+        console.error("import.send_failed", { importId, requestId, ...errorForLog(error) });
         await forTenant(
           ctx,
           (db) => db.query(MARK_QUEUE_FAILED_SQL, [ctx.orgId, importId, "The orders couldn't be queued; nothing was imported."]),

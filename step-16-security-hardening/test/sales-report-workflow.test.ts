@@ -195,9 +195,13 @@ describe("the sales report Workflow", { timeout: 90_000 }, () => {
     expect(await run.getOutput()).toEqual({ outcome: "published" });
 
     // Three pages: 200, 200, then the last 50, which says there is no next page.
-    expect(await run.waitForStepResult({ name: "read orders page 1" })).toMatchObject({ orders: PAGE_SIZE });
-    expect(await run.waitForStepResult({ name: "read orders page 2" })).toMatchObject({ orders: PAGE_SIZE });
-    expect(await run.waitForStepResult({ name: "read orders page 3" })).toMatchObject({ orders: ORDERS_IN_YEAR - 2 * PAGE_SIZE, next: null });
+    // Step 16: each page step returns { ok, page } (it can now stop for a starter who left).
+    expect(await run.waitForStepResult({ name: "read orders page 1" })).toMatchObject({ ok: true, page: { orders: PAGE_SIZE } });
+    expect(await run.waitForStepResult({ name: "read orders page 2" })).toMatchObject({ ok: true, page: { orders: PAGE_SIZE } });
+    expect(await run.waitForStepResult({ name: "read orders page 3" })).toMatchObject({
+      ok: true,
+      page: { orders: ORDERS_IN_YEAR - 2 * PAGE_SIZE, next: null },
+    });
 
     const row = await reportRow(params.reportId);
     expect(row).toMatchObject({ status: "published", approved_by: approver, published: true, status_reason: null });
@@ -299,6 +303,48 @@ describe("the sales report Workflow", { timeout: 90_000 }, () => {
       status_reason: "Stopped: the user who started it is no longer a member of the company.",
       totals: null,
     });
+  });
+
+  // Step 16 (authority at run time, SECURITY.md R6): leaving AFTER the first
+  // check still stops the run before its next read. The first check is
+  // mocked as passed, as it was before the starter was removed.
+  it("stops before measuring the period when the starter is removed right after the first check", async () => {
+    const starter = await newUser("member");
+    const params = await newReport(starter);
+    await removeMember(starter);
+
+    await using run = await introspectWorkflowInstance(env.SALES_REPORT, params.reportId);
+    await run.modify(async (m) => {
+      await m.mockStepResult({ name: "check starter" }, { ok: true, tenant: COMPANY });
+    });
+    await env.SALES_REPORT.create({ id: params.reportId, params });
+    await run.waitForStatus("complete");
+    expect(await run.getOutput()).toMatchObject({ outcome: "refused" });
+    expect(await reportRow(params.reportId)).toMatchObject({
+      status: "refused",
+      status_reason: "Stopped: the user who started it is no longer a member of the company.",
+      totals: null,
+    });
+  });
+
+  it("reads no page of orders once the starter has been removed mid-run", async () => {
+    const starter = await newUser("member");
+    const params = await newReport(starter);
+    await removeMember(starter);
+
+    await using run = await introspectWorkflowInstance(env.SALES_REPORT, params.reportId);
+    await run.modify(async (m) => {
+      // Both earlier steps passed while they were still a member.
+      await m.mockStepResult({ name: "check starter" }, { ok: true, tenant: COMPANY });
+      await m.mockStepResult({ name: "measure period" }, { ok: true, orders: 5 });
+    });
+    await env.SALES_REPORT.create({ id: params.reportId, params });
+    await run.waitForStatus("complete");
+    expect(await run.getOutput()).toMatchObject({ outcome: "refused" });
+    const row = await reportRow(params.reportId);
+    expect(row).toMatchObject({ status: "refused", totals: null });
+    // The page step stopped before it noted any progress.
+    expect(row.current_step ?? "").not.toMatch(/reading orders/);
   });
 
   it("expires when nobody approves it in time", async () => {

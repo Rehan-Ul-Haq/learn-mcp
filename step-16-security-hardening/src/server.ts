@@ -28,6 +28,8 @@ import { registerWhoAmI } from "./tools/whoami";
 import { registerUpdateCompanyPlaybook } from "./tools/update-company-playbook";
 import { registerWidgetResources } from "./widgets/resources";
 import { createSkills } from "./skills/source";
+import { instrumentTools } from "./security/instrument";
+import { registerListAuditLog } from "./tools/list-audit-log";
 
 export interface ServerOptions {
   // Who is calling, and for which company (src/tenant/context.ts). index.ts
@@ -51,11 +53,16 @@ export function createServer({ ctx }: ServerOptions): McpServer {
     version: "0.14.0",
   });
 
+  // Step 16: every tool registered below is rate-limited and audited
+  // (src/security/instrument.ts). It must come before the first tool.
+  instrumentTools(server, ctx);
+
   // Tools: the model decides when to call them.
   registerWhoAmI(server, ctx);
   registerListMyCompanies(server, ctx);
   registerListCompanyMembers(server, ctx); // admins only
   registerManageMembers(server, ctx); // invite and remove: admins only
+  registerListAuditLog(server, ctx); // step 16: who did what, admins only
   registerCompanySettings(server, ctx); // everyone reads, admins change
   // Sales data, for every member of the company.
   registerDescribeSchema(server, ctx);

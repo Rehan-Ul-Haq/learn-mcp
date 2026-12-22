@@ -19,12 +19,20 @@
 import { env } from "cloudflare:workers";
 import { getAuth } from "./auth";
 import { effectiveCompany, listCompanies } from "./companies";
+import { COMPANY_ADMIN, SALES_READ, SALES_WRITE } from "./scopes";
 
+// What each scope lets the app do, in plain words, on the consent page.
+// Step 16 adds Stockroom's own three (src/auth/scopes.ts).
 const SCOPE_TEXT: Record<string, string> = {
   openid: "Confirm who you are",
   profile: "See your name",
   email: "See your email address",
   offline_access: "Stay connected without asking you to sign in again",
+  [SALES_READ]: "Read your company's sales data: orders, customers, products, totals, policies and events",
+  [SALES_WRITE]: "Create orders and draft orders, and start sales reports, in your name",
+  [COMPANY_ADMIN]:
+    "Manage your company: members, settings, the playbook, policy documents, bulk imports, report approval and webhooks " +
+    "(only if you are an admin; members are still refused)",
 };
 
 export async function signInPage(): Promise<Response> {
@@ -196,12 +204,12 @@ export async function consentPage(request: Request): Promise<Response> {
   return page(
     "Allow access?",
     `<h1>Allow ${clientName} to use Stockroom?</h1>
-     <p>${clientName} will be able to read your company's sales data in
+     <p>${clientName} will act in
         <strong>${escapeHtml(company?.name ?? "your company")}</strong>,
         signed in as <strong>${escapeHtml(session.user.email)}</strong>.</p>
      ${identity}
      ${destination}
-     ${scopeList ? `<p>It will also be able to:</p><ul>${scopeList}</ul>` : ""}
+     ${scopeList ? `<p>It is asking to:</p><ul>${scopeList}</ul>` : ""}
      <form id="form">
        <button type="submit" name="accept" value="yes">Allow</button>
        <button type="submit" name="accept" value="no" class="secondary">Deny</button>

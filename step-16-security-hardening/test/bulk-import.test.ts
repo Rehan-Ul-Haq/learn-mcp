@@ -12,6 +12,7 @@ import { env } from "cloudflare:workers";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { requireConnector, withOwnerDb } from "./helpers/db";
 import { connectMemberOf, connectNewUser, type Connection, mcpClient } from "./helpers/oauth";
+import { callConfirmed } from "./helpers/confirm";
 
 type Result = Awaited<ReturnType<Client["callTool"]>>;
 type Status = {
@@ -74,7 +75,8 @@ describe("bulk_import_orders and get_import_status", { timeout: 60_000 }, () => 
     });
   });
 
-  const importCsv = (c: Client, csv: string) => c.callTool({ name: "bulk_import_orders", arguments: { csv } });
+  // Step 16: an import needs the person's confirmation (test/helpers/confirm.ts).
+  const importCsv = (c: Client, csv: string) => callConfirmed(c, "bulk_import_orders", { csv });
   const status = (c: Client, args: Record<string, unknown> = {}) => c.callTool({ name: "get_import_status", arguments: args });
 
   // Asks for the import's status until it has finished, as the model is told
@@ -106,7 +108,7 @@ describe("bulk_import_orders and get_import_status", { timeout: 60_000 }, () => 
       idempotentHint: true,
       openWorldHint: false,
     });
-    expect(Object.keys(byName.bulk_import_orders?.inputSchema.properties ?? {})).toEqual(["csv"]);
+    expect(Object.keys(byName.bulk_import_orders?.inputSchema.properties ?? {})).toEqual(["csv", "confirmation"]);
     expect(Object.keys(byName.get_import_status?.inputSchema.properties ?? {})).toEqual(["import_id"]);
     for (const name of ["bulk_import_orders", "get_import_status"]) {
       // No company or user argument can be smuggled in.

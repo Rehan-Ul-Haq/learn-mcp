@@ -22,6 +22,10 @@ const LINKS: Record<string, string> = {
 };
 const WIDGETS = Object.values(LINKS);
 
+// Step 16: the content security policy every widget declares, in the listing
+// and on the page: every list empty, so the host allows no outside domain.
+const NO_OUTSIDE_DOMAINS = { connectDomains: [], resourceDomains: [], frameDomains: [], baseUriDomains: [] };
+
 // Same limit as scripts/build-widgets.ts.
 const MAX_BYTES = 600 * 1024;
 
@@ -55,6 +59,7 @@ describe("the widgets", { timeout: 30_000 }, () => {
     for (const resource of resources) {
       expect(resource.mimeType, resource.uri).toBe(RESOURCE_MIME_TYPE);
       expect(resource.description, resource.uri).toBeTruthy();
+      expect((resource._meta?.ui as { csp?: unknown } | undefined)?.csp, resource.uri).toEqual(NO_OUTSIDE_DOMAINS);
     }
   });
 
@@ -72,8 +77,8 @@ describe("the widgets", { timeout: 30_000 }, () => {
     expect(html).not.toMatch(/<link\b[^>]*\bhref\s*=/i);
     expect(html).not.toMatch(/\b(?:src|href)\s*=\s*["']?(?:https?:)?\/\//i);
     expect(new TextEncoder().encode(html).length).toBeLessThan(MAX_BYTES);
-    // No outside domains declared: the host keeps its strictest sandbox.
-    expect((page._meta?.ui as { csp?: unknown } | undefined)?.csp).toBeUndefined();
+    // Step 16: an explicit, empty csp: no outside domain, so the host keeps its strictest sandbox.
+    expect((page._meta?.ui as { csp?: unknown } | undefined)?.csp).toEqual(NO_OUTSIDE_DOMAINS);
   });
 
   it("are the same page for every company: no data is in them", async () => {

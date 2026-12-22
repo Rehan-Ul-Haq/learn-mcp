@@ -15,6 +15,8 @@ import {
 } from "../sales/orders";
 import { listOrdersOutput, type OrderRow } from "../widgets/contracts";
 import { ORDERS_TABLE_URI } from "../widgets/uris";
+import { appToolScope, needs } from "../auth/scopes";
+import { markUntrusted } from "../security/untrusted";
 
 // Lists the caller's company's orders, newest first, one page at a time.
 //
@@ -39,6 +41,8 @@ export function registerListOrders(server: McpServer, ctx: TenantContext): void 
     server,
     "list_orders",
     {
+      // Step 16: the token must carry sales:read (src/auth/scopes.ts).
+      ...appToolScope(needs.read),
       title: "List orders",
       description:
         "List the user's company's orders, newest first, one page at a time: order number, date, customer, city, " +
@@ -114,10 +118,16 @@ export function registerListOrders(server: McpServer, ctx: TenantContext): void 
         const orders = rows.slice(0, limit);
         const last = orders.at(-1);
         const next_cursor = rows.length > limit && last ? encodeCursor({ d: last.order_date, n: last.order_no }) : null;
-        return {
-          content: [{ type: "text", text: summaryText(orders, next_cursor, { from, to, customer, product }, cursor) }],
-          structuredContent: { orders, next_cursor },
-        };
+        // Step 16: customer names and cities are other people's text, so the
+        // result is marked as data (src/security/untrusted.ts); the table
+        // shows each one on one plain line.
+        return markUntrusted(
+          {
+            content: [{ type: "text", text: summaryText(orders, next_cursor, { from, to, customer, product }, cursor) }],
+            structuredContent: { orders, next_cursor },
+          },
+          orders.length > 0 ? ["customer names", "cities"] : [],
+        );
       } catch (error) {
         return databaseErrorResult(error);
       }

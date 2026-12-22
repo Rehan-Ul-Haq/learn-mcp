@@ -10,6 +10,12 @@ DELETE FROM policy_documents
  WHERE org_id = $1 AND document_id = $2
 RETURNING document_id`;
 
+// Step 16: whether the document exists, so replacing it asks for confirmation
+// first and adding a new one doesn't.
+export const DOCUMENT_EXISTS_SQL = `
+SELECT title FROM policy_documents
+ WHERE org_id = $1 AND document_id = $2`;
+
 export const INSERT_DOCUMENT_SQL = `
 INSERT INTO policy_documents (org_id, document_id, title, file)
 VALUES ($1, $2, $3, $4)`;

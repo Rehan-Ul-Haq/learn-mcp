@@ -51,6 +51,8 @@ export default defineConfig(async () => {
             // Test-only values, so tests never depend on your .dev.vars or the
             // production URLs in cloudflare.config.ts. This "secret" protects nothing.
             BETTER_AUTH_SECRET: "test-only-secret-at-least-32-characters-long",
+            // Step 16: the confirmation seal's key (src/security/confirm.ts).
+            REQUEST_STATE_KEY: "test-only-request-state-key-of-at-least-32-bytes",
             BETTER_AUTH_URL: "http://localhost:8787",
             MCP_RESOURCE_URL: "http://localhost:8787/mcp",
             EMBEDDINGS: "test",

@@ -20,6 +20,7 @@
 import { type Skill, type SkillSource, SkillsExtension, skillEntry } from "@modelcontextprotocol/server/ext/skills";
 import type { TenantContext } from "../tenant/context";
 import { getPlaybook } from "../tenant/playbook";
+import { errorForLog } from "../security/log";
 // The shared skill's files, turned into strings when the Worker is built
 // (src/skills/markdown.d.ts). Its folder is its version history: a change to
 // the skill is a change to these files, reviewed and committed like code.
@@ -65,7 +66,7 @@ export function createSkills(ctx: TenantContext): SkillsExtension {
       } catch (error) {
         // The spec allows a partial list. If Neon doesn't answer, the shared
         // skill is still offered, and skills/get for the playbook gives the error.
-        console.warn("skills.playbook_unavailable", { orgId: ctx.orgId, error: String(error) });
+        console.warn("skills.playbook_unavailable", { orgId: ctx.orgId, ...errorForLog(error) });
       }
       return { skills };
     },

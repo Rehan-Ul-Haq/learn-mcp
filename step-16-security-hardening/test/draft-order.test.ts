@@ -13,6 +13,7 @@ import { env } from "cloudflare:workers";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { withOwnerDb } from "./helpers/db";
 import { connectMemberOf, mcpClient } from "./helpers/oauth";
+import { callConfirmed } from "./helpers/confirm";
 
 const COMPANY = `test_drafts_${crypto.randomUUID().replaceAll("-", "").slice(0, 12)}`;
 
@@ -40,7 +41,8 @@ async function newMember(): Promise<{ client: Client; accessToken: string }> {
 }
 
 function tool(client: Client) {
-  return (name: string, args: Record<string, unknown> = {}) => client.callTool({ name, arguments: args });
+  // Step 16: clear_draft needs the person's confirmation (test/helpers/confirm.ts).
+  return (name: string, args: Record<string, unknown> = {}) => callConfirmed(client, name, args);
 }
 
 describe("draft order tools", { timeout: 60_000 }, () => {
@@ -103,9 +105,11 @@ describe("draft order tools", { timeout: 60_000 }, () => {
       openWorldHint: false,
     });
     expect(Object.keys(byName.add_to_draft?.inputSchema.properties ?? {}).sort()).toEqual(["customer", "items", "order_date"]);
-    for (const name of ["view_draft", "clear_draft", "submit_draft"]) {
+    for (const name of ["view_draft", "submit_draft"]) {
       expect(Object.keys(byName[name]?.inputSchema.properties ?? {})).toEqual([]);
     }
+    // Step 16: `confirmation` carries the two-call fallback's token.
+    expect(Object.keys(byName.clear_draft?.inputSchema.properties ?? {})).toEqual(["confirmation"]);
   });
 
   it("builds a draft over several calls, submits it as an order, then empties it", async () => {

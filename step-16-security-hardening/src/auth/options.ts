@@ -16,6 +16,7 @@ import { createAccessControl } from "better-auth/plugins/access";
 import { jwt } from "better-auth/plugins/jwt";
 import { organization } from "better-auth/plugins/organization";
 import { adminAc, defaultStatements, memberAc } from "better-auth/plugins/organization/access";
+import { STOCKROOM_SCOPES } from "./scopes";
 
 type McpOptions = Parameters<typeof mcp>[0];
 type SsoOptions = NonNullable<Parameters<typeof sso>[0]>;
@@ -125,6 +126,19 @@ export function authOptions(settings: AuthSettings, companies?: CompanyRules) {
     // belong to a signed-in user in a company.
     grantTypes: ["authorization_code", "refresh_token"],
 
+    // Step 16: the scopes an app may ask for. The first four are OpenID's
+    // (who you are, and a refresh token); the last three are Stockroom's own
+    // (src/auth/scopes.ts), each checked before a tool or method runs. They
+    // also appear in /.well-known/oauth-protected-resource as scopes_supported,
+    // which is how Claude and ChatGPT learn what to ask for.
+    scopes: ["openid", "profile", "email", "offline_access", ...STOCKROOM_SCOPES],
+    // Step 16: access tokens last 15 minutes, not the default hour. They are
+    // checked against our signing keys with no database lookup, so a token
+    // keeps working until it expires even after the app is disconnected
+    // (SECURITY.md R10). The app swaps its refresh token for a new access
+    // token without asking the person again.
+    accessTokenExpiresIn: 15 * 60,
+
     // Dynamic Client Registration (RFC 7591), kept only as the fallback
     // the 2026-07-28 spec still allows. Clients that support Client ID
     // Metadata Documents (below) use those instead and never register.
@@ -193,7 +207,14 @@ export function authOptions(settings: AuthSettings, companies?: CompanyRules) {
       // Signs access tokens as JWTs (RFC 9068). Keys are stored in D1
       // (encrypted with the secret), and the public half is published at
       // /api/auth/jwks, so the token check needs no database lookup.
-      jwt({ disableSettingJwtHeader: true }),
+      jwt({
+        disableSettingJwtHeader: true,
+        // Step 16 (SECURITY.md R14): a new signing key every 30 days, the old
+        // one still published for 7 more, so a token signed just before the
+        // change still verifies (tokens last 15 minutes). A leaked signing key
+        // is then useful for 30 days at most. Both are in seconds.
+        jwks: { rotationInterval: 30 * 24 * 60 * 60, gracePeriod: 7 * 24 * 60 * 60 },
+      }),
 
       // The OAuth 2.1 authorization server for our MCP endpoint (built above).
       oauthPlugin,

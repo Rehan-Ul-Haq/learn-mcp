@@ -102,22 +102,26 @@ export async function signUp(browser: Browser, email: string): Promise<string> {
   return user.id;
 }
 
+// What Claude and ChatGPT ask for since step 16: a refresh token plus all
+// three Stockroom scopes (src/auth/scopes.ts). Scope tests pass fewer.
+export const DEFAULT_SCOPE = "openid offline_access sales:read sales:write company:admin";
+
 // Starts an authorization as the AI app would, and returns the next page the
 // person has to act on. Already signed in, they press Continue first.
-export async function authorize(browser: Browser, clientId: string, challenge: string): Promise<URL> {
-  const page = await startAuthorize(browser, clientId, challenge);
+export async function authorize(browser: Browser, clientId: string, challenge: string, scope = DEFAULT_SCOPE): Promise<URL> {
+  const page = await startAuthorize(browser, clientId, challenge, scope);
   if (page.pathname !== "/select-account") return page;
   const { url } = await browser.postJson<{ url: string }>("/api/auth/oauth2/continue", { selected: true, oauth_query: signedQuery(page) });
   return new URL(url, BASE);
 }
 
 // The first page only.
-export async function startAuthorize(browser: Browser, clientId: string, challenge: string): Promise<URL> {
+export async function startAuthorize(browser: Browser, clientId: string, challenge: string, scope = DEFAULT_SCOPE): Promise<URL> {
   const query = new URLSearchParams({
     response_type: "code",
     client_id: clientId,
     redirect_uri: REDIRECT_URI,
-    scope: "openid offline_access",
+    scope,
     state: "state-123",
     code_challenge: challenge,
     code_challenge_method: "S256",
@@ -165,10 +169,10 @@ export interface Connection {
 // A signed-in browser connects a new client. If the user belongs to more than
 // one company they get the picker, and choose `company` there, as a person
 // would on /select-company.
-export async function connectBrowser(browser: Browser, userId: string, company?: string): Promise<Connection> {
+export async function connectBrowser(browser: Browser, userId: string, company?: string, scope = DEFAULT_SCOPE): Promise<Connection> {
   const clientId = await registerClient();
   const { verifier, challenge } = await pkce();
-  let consentUrl = await authorize(browser, clientId, challenge);
+  let consentUrl = await authorize(browser, clientId, challenge, scope);
   if (consentUrl.pathname === "/select-company") {
     if (!company) throw new Error("This user belongs to several companies: say which one to choose");
     await browser.postJson("/api/auth/organization/set-active", { organizationId: company });
@@ -187,10 +191,10 @@ export async function connectBrowser(browser: Browser, userId: string, company?:
 }
 
 // A brand-new user (with their personal company) connects a client.
-export async function connectNewUser(email = `user-${crypto.randomUUID()}@example.com`): Promise<Connection> {
+export async function connectNewUser(email = `user-${crypto.randomUUID()}@example.com`, scope = DEFAULT_SCOPE): Promise<Connection> {
   const browser = new Browser();
   const userId = await signUp(browser, email);
-  return connectBrowser(browser, userId);
+  return connectBrowser(browser, userId, undefined, scope);
 }
 
 // Adds an existing user to a company with a role, the way an admin's invite
@@ -212,12 +216,13 @@ export async function createCompany(userId: string, name: string): Promise<strin
   return id;
 }
 
-// A brand-new user who is also a plain member of `orgId`, connected to it.
-export async function connectMemberOf(orgId: string): Promise<Connection> {
+// A brand-new user who is also a plain member of `orgId` (or an admin, when
+// `role` says so), connected to it.
+export async function connectMemberOf(orgId: string, scope = DEFAULT_SCOPE, role: "admin" | "member" = "member"): Promise<Connection> {
   const browser = new Browser();
-  const userId = await signUp(browser, `member-${crypto.randomUUID()}@example.com`);
-  await addMember(orgId, userId, "member");
-  return connectBrowser(browser, userId, orgId);
+  const userId = await signUp(browser, `${role}-${crypto.randomUUID()}@example.com`);
+  await addMember(orgId, userId, role);
+  return connectBrowser(browser, userId, orgId, scope);
 }
 
 // A real MCP client that sends the token on every request, the way Claude

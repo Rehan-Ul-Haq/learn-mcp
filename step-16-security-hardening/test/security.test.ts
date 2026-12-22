@@ -73,10 +73,18 @@ describe("token validation", () => {
     expect(await response.text()).not.toContain("not an access token");
   });
 
-  it("refuses an access token once it has expired (after one hour)", async () => {
+  // Step 16 (SECURITY.md R10): access tokens last 15 minutes, not an hour.
+  it("still accepts an access token after 14 minutes", async () => {
     const { accessToken } = await connectNewUser();
     vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(Date.now() + 2 * 60 * 60 * 1000);
+    vi.setSystemTime(Date.now() + 14 * 60 * 1000);
+    expect((await mcpWithToken(accessToken)).status).toBe(200);
+  });
+
+  it("refuses an access token once it has expired (after 15 minutes)", async () => {
+    const { accessToken } = await connectNewUser();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.now() + 16 * 60 * 1000);
     const response = await mcpWithToken(accessToken);
     expect(response.status).toBe(401);
     expect(await response.text()).toContain("expired");

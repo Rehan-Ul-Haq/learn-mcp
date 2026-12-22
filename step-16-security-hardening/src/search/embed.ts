@@ -18,6 +18,7 @@ import {
   TEST_EMBEDDER,
   testEmbed,
 } from "./vectors";
+import { errorForLog } from "../security/log";
 
 export interface Embeddings {
   model: string;
@@ -50,13 +51,28 @@ export async function embed(texts: string[], options: EmbedOptions = {}): Promis
     try {
       output = await ai.run(BGE_M3, { text: batch });
     } catch (error) {
-      // Workers AI's own message can say why (the daily free allowance used
-      // up, say), and it never contains the texts, so it is kept.
-      throw new EmbeddingError(`Workers AI couldn't embed the text: ${error instanceof Error ? error.message : String(error)}`);
+      // Step 16 (SECURITY.md R9, R14): the model sees a fixed message, never
+      // Workers AI's own text, which we don't control and which could quote
+      // the request or our account. Its code (4006 is the daily free
+      // allowance used up) is enough to look the cause up, and the log line
+      // names the error without quoting it.
+      const logged = errorForLog(error);
+      console.error("search.workers_ai_failed", logged);
+      const code = logged.code ?? leadingCode(error);
+      throw new EmbeddingError(
+        `Workers AI couldn't embed the text right now${code ? ` (error ${code})` : ""}. Try again in a moment.`,
+      );
     }
     // { shape: [n, 1024], data: [[...], ...] } for an array of texts.
     const data = (output as { data?: unknown } | null)?.data;
     vectors.push(...checkVectors(data, batch.length, BGE_M3));
   }
   return { model: BGE_M3, vectors };
+}
+
+// Workers AI puts its error code at the start of the message ("4006: you have
+// used up ..."). Only those digits are taken; the rest of the text is not.
+function leadingCode(error: unknown): string | undefined {
+  const message = error instanceof Error ? error.message : "";
+  return /^(\d{3,5})\b/.exec(message)?.[1];
 }

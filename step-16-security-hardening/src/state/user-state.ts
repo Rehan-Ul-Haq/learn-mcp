@@ -37,6 +37,12 @@ import { type Draft, type DraftChange, type DraftLine, type DraftResult, draftCh
 // The rate limit on write tools: Stockroom's "no more than 20 a minute".
 export const WRITE_LIMIT = 20;
 export const WRITE_WINDOW_MS = 60_000;
+// Step 16 (SECURITY.md R8): reads, and searches by meaning (each one spends
+// the shared Workers AI allowance), are limited too, over the same minute.
+export const READ_LIMIT = 120;
+export const SEARCH_LIMIT = 20;
+export type LimitedKind = "read" | "search";
+const LIMITS: Record<LimitedKind, number> = { read: READ_LIMIT, search: SEARCH_LIMIT };
 // How long a submit_draft may hold the draft while it saves the order.
 export const SUBMIT_HOLD_MS = 60_000;
 // A draft nobody has touched for this long is thrown away by the alarm.
@@ -101,7 +107,35 @@ export class UserState extends DurableObject<Env> {
         delivered_at    INTEGER NOT NULL,
         PRIMARY KEY (subscription_id, event_id)
       );
+      -- Step 16: reads and searches let through in the last minute, per kind
+      -- (the same sliding window as write_calls).
+      CREATE TABLE IF NOT EXISTS limited_calls (
+        kind TEXT NOT NULL,                          -- read or search
+        at   INTEGER NOT NULL                        -- ms
+      );
+      CREATE INDEX IF NOT EXISTS limited_calls_by_kind ON limited_calls (kind, at);
+      -- Step 16: confirmations this user has already used (src/security/confirm.ts),
+      -- kept until they would have expired anyway, so each works once.
+      CREATE TABLE IF NOT EXISTS used_confirmations (
+        id         TEXT PRIMARY KEY,                 -- the random ID inside the sealed state
+        expires_at INTEGER NOT NULL                  -- ms; after this the codec refuses it anyway
+      );
     `);
+  }
+
+  // Step 16: marks a confirmation as used. True the first time, false for any
+  // later use of the same ID. Expired IDs are dropped first: the codec already
+  // refuses an expired confirmation, so they need no remembering. Read, check
+  // and write with no await in between, so two retries at once can't both win.
+  async redeemConfirmation(id: string, expiresAt: number, now: number = Date.now()): Promise<boolean> {
+    return this.ctx.storage.transactionSync((): boolean => {
+      const sql = this.ctx.storage.sql;
+      sql.exec("DELETE FROM used_confirmations WHERE expires_at <= ?", now);
+      const seen = sql.exec<{ n: number }>("SELECT count(*) AS n FROM used_confirmations WHERE id = ?", id).one().n;
+      if (seen > 0) return false;
+      sql.exec("INSERT INTO used_confirmations (id, expires_at) VALUES (?, ?)", id, expiresAt);
+      return true;
+    });
   }
 
   // Sets the customer and date, if given, and adds the lines. A product
@@ -171,6 +205,7 @@ export class UserState extends DurableObject<Env> {
       .one();
     // Old rate-limit entries go too, so an idle object keeps nothing it doesn't need.
     this.ctx.storage.sql.exec("DELETE FROM write_calls WHERE at <= ?", now - WRITE_WINDOW_MS);
+    this.ctx.storage.sql.exec("DELETE FROM limited_calls WHERE at <= ?", now - WRITE_WINDOW_MS);
     if (updated_at === null) return; // already empty: nothing to do, no new alarm
     if (submitting_until !== null && submitting_until > now) {
       await this.ctx.storage.setAlarm(submitting_until);
@@ -278,6 +313,24 @@ export class UserState extends DurableObject<Env> {
     });
   }
 
+  // Step 16: the same sliding window for reads and searches, each counted
+  // separately: at most LIMITS[kind] calls in the last WRITE_WINDOW_MS.
+  async takeToken(kind: LimitedKind, now: number = Date.now()): Promise<WriteToken> {
+    const limit = LIMITS[kind];
+    return this.ctx.storage.transactionSync((): WriteToken => {
+      const sql = this.ctx.storage.sql;
+      sql.exec("DELETE FROM limited_calls WHERE kind = ? AND at <= ?", kind, now - WRITE_WINDOW_MS);
+      const { used, oldest } = sql
+        .exec<{ used: number; oldest: number | null }>("SELECT count(*) AS used, min(at) AS oldest FROM limited_calls WHERE kind = ?", kind)
+        .one();
+      if (used >= limit) {
+        return { ok: false, retryAfterSeconds: Math.max(1, Math.ceil(((oldest ?? now) + WRITE_WINDOW_MS - now) / 1000)) };
+      }
+      sql.exec("INSERT INTO limited_calls (kind, at) VALUES (?, ?)", kind, now);
+      return { ok: true, remaining: limit - used - 1 };
+    });
+  }
+
   // ---- Step 15: webhook subscriptions ----------------------------------------
   //
   // The rules of this class still hold: no fetch() here. The Worker checks
@@ -334,6 +387,18 @@ export class UserState extends DurableObject<Env> {
       this.ctx.storage.sql.exec("DELETE FROM webhook_deliveries WHERE subscription_id = ?", id);
     });
     return before > 0;
+  }
+
+  // Step 16: drops every subscription this user has, secrets and delivery log
+  // included, when they may no longer have any (removed from the company, or
+  // no longer an admin). Returns how many there were.
+  async removeAllWebhooks(): Promise<number> {
+    const { n } = this.ctx.storage.sql.exec<{ n: number }>("SELECT count(*) AS n FROM webhook_subscriptions").one();
+    this.ctx.storage.transactionSync(() => {
+      this.ctx.storage.sql.exec("DELETE FROM webhook_subscriptions");
+      this.ctx.storage.sql.exec("DELETE FROM webhook_deliveries");
+    });
+    return n;
   }
 
   // The verified, unexpired subscriptions to one event, for the queue consumer.

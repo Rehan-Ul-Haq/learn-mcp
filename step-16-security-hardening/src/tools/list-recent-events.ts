@@ -6,6 +6,8 @@ import { NEXT_STEPS_META_KEY } from "../events/next-steps";
 import { type OutboxRow, RECENT_EVENTS_SQL, toOccurrence } from "../events/outbox";
 import { databaseErrorResult } from "../sales/format";
 import type { TenantContext } from "../tenant/context";
+import { needs } from "../auth/scopes";
+import { markUntrusted, quoted } from "../security/untrusted";
 
 // Step 15: the fallback for clients without the Events extension (Claude,
 // as of December 2026). The same events, from the same outbox, with the same
@@ -45,6 +47,8 @@ export function registerListRecentEvents(server: McpServer, ctx: TenantContext):
   server.registerTool(
     "list_recent_events",
     {
+      // Step 16: the token must carry sales:read (src/auth/scopes.ts).
+      scopeChallenge: needs.read,
       title: "List recent events",
       description:
         "List what has happened in the user's company recently, newest first: order.created (an order was saved) and " +
@@ -102,15 +106,20 @@ export function registerListRecentEvents(server: McpServer, ctx: TenantContext):
               ...events.map((e) => `- ${e.timestamp.slice(0, 16).replace("T", " ")} UTC ${describe(e.name, e.data)}`),
             ];
       if (result.next_cursor) lines.push("There are older events: pass next_cursor as cursor to see them.");
-      return { content: [{ type: "text", text: lines.join("\n") }], structuredContent: result };
+      // Step 16: order.created events carry a customer name, so the result is
+      // marked as data (src/security/untrusted.ts).
+      const named = events.some((e) => e.name === "order.created");
+      return markUntrusted({ content: [{ type: "text", text: lines.join("\n") }], structuredContent: result }, named ? ["customer names"] : []);
     },
   );
 }
 
-// One line per event, for the text summary. The customer name is quoted, as data.
+// One line per event, for the text summary. The customer name is one quoted
+// line, as data: a bare "${...}" in quotes could be closed by a name holding
+// a quote mark, or broken by a newline.
 function describe(name: EventName, data: Record<string, unknown>): string {
   if (name === "order.created") {
-    return `order.created: order ${data.order_no} for "${data.customer_name}", ${data.currency} ${data.total} (${data.line_count} line${data.line_count === 1 ? "" : "s"}), dated ${data.order_date}`;
+    return `order.created: order ${data.order_no} for ${quoted(String(data.customer_name ?? ""))}, ${data.currency} ${data.total} (${data.line_count} line${data.line_count === 1 ? "" : "s"}), dated ${data.order_date}`;
   }
   return `sales.threshold_reached: ${data.month} sales reached ${data.currency} ${data.total}, the monthly target of ${data.currency} ${data.threshold}`;
 }

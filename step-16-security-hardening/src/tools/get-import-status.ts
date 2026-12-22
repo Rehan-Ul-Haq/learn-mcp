@@ -4,6 +4,8 @@ import { forTenant } from "../db/tenant";
 import { FAILURE_COUNTS_SQL, FIRST_FAILURES_SQL, type ImportProblem, IMPORT_STATUS_SQL, PROBLEM_LABELS } from "../imports/store";
 import { databaseErrorResult } from "../sales/format";
 import type { TenantContext } from "../tenant/context";
+import { needs } from "../auth/scopes";
+import { markUntrusted, oneLine, quoted } from "../security/untrusted";
 
 // Step 12: how far a bulk import has got. Rows done, rows failed with
 // reasons, and whether it has finished. Only the caller's own imports: the
@@ -38,6 +40,8 @@ export function registerGetImportStatus(server: McpServer, ctx: TenantContext): 
   server.registerTool(
     "get_import_status",
     {
+      // Step 16: the token must carry sales:read (src/auth/scopes.ts).
+      scopeChallenge: needs.read,
       title: "Check a bulk import",
       description:
         "Report the progress of one of the user's own bulk order imports (from bulk_import_orders): rows done, " +
@@ -109,17 +113,23 @@ export function registerGetImportStatus(server: McpServer, ctx: TenantContext): 
             `${row.rows_done} of ${row.total_rows} rows done (${row.orders_created} orders created), ` +
             `${row.rows_failed} failed, ${result.rows_pending} pending.`,
         ];
-        if (row.status_reason) lines.push(row.status_reason);
+        if (row.status_reason) lines.push(oneLine(row.status_reason, 500));
         if (summary.length > 0) {
           lines.push("Failed rows by problem:");
           for (const s of summary) lines.push(`- ${s.label}: ${s.rows} row${s.rows === 1 ? "" : "s"}`);
         }
         if (failures.length > 0) {
           lines.push(row.rows_failed > failures.length ? `The first ${failures.length} failed rows:` : "Failed rows:");
-          for (const f of failures) lines.push(`- row ${f.row_no} (${f.order_ref}): ${f.reason}`);
+          // Step 16: the order_ref and the reason quote the CSV, which someone
+          // else may have written: one line each, the order_ref quoted.
+          for (const f of failures) lines.push(`- row ${f.row_no} (${quoted(f.order_ref)}): ${oneLine(f.reason, 500)}`);
         }
         if (!finished) lines.push("Rows are still being processed: check again in a minute.");
-        return { content: [{ type: "text", text: lines.join("\n") }], structuredContent: result };
+        // Marked as data when it shows CSV values (src/security/untrusted.ts).
+        return markUntrusted(
+          { content: [{ type: "text", text: lines.join("\n") }], structuredContent: result },
+          failures.length > 0 ? ["order references", "failure reasons (they quote the CSV file)"] : [],
+        );
       } catch (error) {
         return databaseErrorResult(error);
       }

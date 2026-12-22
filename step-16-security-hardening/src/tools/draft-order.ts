@@ -31,8 +31,12 @@ import { WRITE_LIMIT } from "../state/user-state";
 import { userState } from "../state/user-state-client";
 import { createOrderOutput } from "../widgets/contracts";
 import { createdResult, problemResult } from "./create-order";
+import { needs } from "../auth/scopes";
+import { CONFIRMATION_NOTE, confirmAction, confirmationArgument } from "../security/confirm";
+import { markUntrusted, plainTextField, quoted } from "../security/untrusted";
 
-const name = z.string().trim().min(1).max(MAX_NAME_LENGTH);
+// Step 16: a name may not carry hidden characters (src/security/untrusted.ts).
+const name = plainTextField(z.string().trim().min(1).max(MAX_NAME_LENGTH));
 
 // What the model sees of a draft. The version and timestamps stay inside the
 // object: the model never needs them, and submit_draft reads them itself.
@@ -53,6 +57,8 @@ export function registerDraftOrder(server: McpServer, ctx: TenantContext): void 
   server.registerTool(
     "add_to_draft",
     {
+      // Step 16: the token must carry sales:write (src/auth/scopes.ts).
+      scopeChallenge: needs.write,
       title: "Add to the draft order",
       description:
         "Build an order over several messages: set the customer and, optionally, the order date, and add products " +
@@ -101,6 +107,8 @@ export function registerDraftOrder(server: McpServer, ctx: TenantContext): void 
   server.registerTool(
     "view_draft",
     {
+      // Step 16: the token must carry sales:read (src/auth/scopes.ts).
+      scopeChallenge: needs.read,
       title: "View the draft order",
       description:
         "Show the user's draft order: the customer, the date and the products with quantities added so far with " +
@@ -115,6 +123,8 @@ export function registerDraftOrder(server: McpServer, ctx: TenantContext): void 
   server.registerTool(
     "remove_from_draft",
     {
+      // Step 16: the token must carry sales:write (src/auth/scopes.ts).
+      scopeChallenge: needs.write,
       title: "Remove products from the draft order",
       description:
         "Take one or more products out of the user's draft order, by name (capitals don't matter). The customer, " +
@@ -148,20 +158,31 @@ export function registerDraftOrder(server: McpServer, ctx: TenantContext): void 
   server.registerTool(
     "clear_draft",
     {
+      // Step 16: the token must carry sales:write (src/auth/scopes.ts).
+      scopeChallenge: needs.write,
       title: "Clear the draft order",
       description:
         "Empty the user's draft order: the customer, the date and every product. Nothing is ordered and saved " +
-        "orders aren't touched. Confirm with the user first; the draft can't be brought back. " +
+        "orders aren't touched. The draft can't be brought back. " +
+        `${CONFIRMATION_NOTE} ` +
         `Counts toward the user's limit of ${WRITE_LIMIT} changes a minute.`,
-      inputSchema: z.strictObject({}),
+      inputSchema: z.strictObject({ confirmation: confirmationArgument }),
       outputSchema: draftOutput,
       // It throws away what the user built (destructive), and clearing twice
       // leaves the same empty draft (idempotent).
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
-    async () => {
+    async ({ confirmation }, call) => {
       const limited = await checkWriteLimit(ctx);
       if (limited) return limited;
+      // Step 16 (SECURITY.md R2): the draft can't be brought back; the person types CLEAR.
+      const confirmed = await confirmAction(
+        ctx,
+        { tool: "clear_draft", args: {}, action: "Empty your draft order: its customer, date and every product. Saved orders aren't touched.", typeThis: "CLEAR" },
+        call,
+        confirmation,
+      );
+      if (!confirmed.confirmed) return confirmed.result;
       return draftResult(await userState(ctx).clearDraft(), "The draft is now empty.");
     },
   );
@@ -169,6 +190,8 @@ export function registerDraftOrder(server: McpServer, ctx: TenantContext): void 
   server.registerTool(
     "submit_draft",
     {
+      // Step 16: the token must carry sales:write (src/auth/scopes.ts).
+      scopeChallenge: needs.write,
       title: "Submit the draft as an order",
       description:
         "Save the user's draft as a real sales order for their company, priced at each product's current list " +
@@ -244,7 +267,8 @@ async function submitDraft(ctx: TenantContext): Promise<CallToolResult> {
     : " The draft was NOT emptied (it changed while the order was being saved, or couldn't be reached). " +
       "Show it with view_draft and clear it with clear_draft; don't submit it again unless the user wants a second order.";
   const text = (saved.content[0] as { type: "text"; text: string }).text + note;
-  return { content: [{ type: "text", text }], structuredContent: { ...placed.order, draft_cleared: cleared } };
+  // The text already starts with createdResult's notice; keep its _meta mark too.
+  return { content: [{ type: "text", text }], structuredContent: { ...placed.order, draft_cleared: cleared }, _meta: saved._meta };
 }
 
 function draftResult(draft: Draft, heading: string): CallToolResult {
@@ -255,8 +279,10 @@ function draftResult(draft: Draft, heading: string): CallToolResult {
     ready_to_submit: draft.customer !== null && draft.items.length > 0,
   };
   const lines = draft.items.length === 0 ? "No products yet." : textTable(draft.items.map((item) => ({ ...item })));
+  // Step 16 (R1): the customer and products may have come from someone else's
+  // text, so they are quoted on one line and the result is marked.
   const text =
-    `${heading}\n\nCustomer: ${draft.customer ?? "(not set)"}\nDate: ${draft.orderDate ?? "today, when submitted"}\n\n${lines}` +
+    `${heading}\n\nCustomer: ${draft.customer === null ? "(not set)" : quoted(draft.customer)}\nDate: ${draft.orderDate ?? "today, when submitted"}\n\n${lines}` +
     (view.ready_to_submit ? "\n\nReady to submit with submit_draft once the user confirms." : "");
-  return { content: [{ type: "text", text }], structuredContent: view };
+  return markUntrusted({ content: [{ type: "text", text }], structuredContent: view }, ["customer", "product names"]);
 }

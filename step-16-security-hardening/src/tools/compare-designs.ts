@@ -2,8 +2,10 @@ import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { TenantContext } from "../tenant/context";
 import { forTenant } from "../db/tenant";
-import { ANOMALY_KINDS, COMPARISON_NAMES, COMPARISONS, diffRows, type Value } from "../sales/comparisons";
+import { ANOMALY_KINDS, COMPARISON_NAMES, COMPARISONS, type ComparisonName, diffRows, type Value } from "../sales/comparisons";
 import { databaseErrorResult, NO_DATA, textTable } from "../sales/format";
+import { needs } from "../auth/scopes";
+import { markUntrusted } from "../security/untrusted";
 
 // Asks the same question of the old spreadsheet (staging.flat_sales) and the
 // normalized tables, for the caller's company, and reports where the answers
@@ -19,10 +21,23 @@ const comparisonList = COMPARISON_NAMES.map((name) => `${name}: ${COMPARISONS[na
 
 const valueSchema = z.union([z.string(), z.number(), z.null()]);
 
+// Step 16: what other people wrote that each comparison shows (its keys and
+// values come from the old spreadsheet and the company's tables), named for
+// the "data, not instructions" notice. Months and unit counts are figures.
+const OUTSIDER_FIELDS: Record<ComparisonName, string[]> = {
+  customer_names: ["customer emails", "customer names"],
+  customer_cities: ["customer emails", "cities"],
+  product_categories: ["product names", "category names"],
+  units_by_product: ["product names"],
+  monthly_revenue: [],
+};
+
 export function registerCompareDesigns(server: McpServer, ctx: TenantContext): void {
   server.registerTool(
     "compare_designs",
     {
+      // Step 16: the token must carry sales:read (src/auth/scopes.ts).
+      scopeChallenge: needs.read,
       title: "Compare the spreadsheet with the normalized design",
       description:
         "Run the same question against the company's original sales spreadsheet (staging.flat_sales, one row per " +
@@ -97,21 +112,26 @@ export function registerCompareDesigns(server: McpServer, ctx: TenantContext): v
         }
         text += `\n\nWhy:\n${c.anomalies.map((a) => `- ${a.kind}: ${a.explanation}`).join("\n")}`;
 
-        return {
-          content: [{ type: "text", text }],
-          structuredContent: {
-            comparison,
-            title: c.title,
-            asks: c.asks,
-            keyLabel: c.keyLabel,
-            summary,
-            differences: shown,
-            truncated: differences.length > shown.length,
-            anomalies: c.anomalies,
-            spreadsheetSql: c.flatSql.trim(),
-            normalizedSql: c.normalizedSql.trim(),
+        // Step 16: the differences show names, emails and cities other people
+        // wrote, so the result is marked as data (the table keeps each on one line).
+        return markUntrusted(
+          {
+            content: [{ type: "text", text }],
+            structuredContent: {
+              comparison,
+              title: c.title,
+              asks: c.asks,
+              keyLabel: c.keyLabel,
+              summary,
+              differences: shown,
+              truncated: differences.length > shown.length,
+              anomalies: c.anomalies,
+              spreadsheetSql: c.flatSql.trim(),
+              normalizedSql: c.normalizedSql.trim(),
+            },
           },
-        };
+          differences.length > 0 ? OUTSIDER_FIELDS[comparison] : [],
+        );
       } catch (error) {
         return databaseErrorResult(error);
       }
