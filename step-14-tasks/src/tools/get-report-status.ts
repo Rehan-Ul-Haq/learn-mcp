@@ -1,7 +1,8 @@
-import { env } from "cloudflare:workers";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { forTenant } from "../db/tenant";
+import { describePeriod, periodFromDates } from "../reports/period";
+import { runStatus } from "../reports/run";
 import { VISIBLE_REPORT_SQL } from "../reports/store";
 import type { SalesReport } from "../reports/totals";
 import { databaseErrorResult } from "../sales/format";
@@ -20,7 +21,16 @@ import type { TenantContext } from "../tenant/context";
 // built or approved, does the tool ask the Workflow engine for live news (is
 // it retrying a step? did it fail?). A run ID alone never opens anything.
 
-const STATUSES = ["running", "awaiting_approval", "published", "refused", "expired", "failed"] as const;
+const STATUSES = [
+  "running",
+  "awaiting_confirmation",
+  "awaiting_approval",
+  "published",
+  "refused",
+  "expired",
+  "failed",
+  "cancelled",
+] as const;
 type Status = (typeof STATUSES)[number];
 // How many products and customers the summary shows; the full report has more.
 const SUMMARY_ROWS = 3;
@@ -28,7 +38,11 @@ const SUMMARY_ROWS = 3;
 const lineOutput = z.object({ name: z.string(), orders: z.number().int(), units: z.number().int(), revenue: z.number() });
 const statusOutput = z.object({
   report_id: z.uuid(),
-  year: z.number().int(),
+  // The calendar year, for a report from start_sales_report; null for one
+  // from generate_sales_report (step 14), which covers from_month to to_month.
+  year: z.number().int().nullable(),
+  from_month: z.string(),
+  to_month: z.string(),
   status: z.enum(STATUSES),
   status_reason: z.string().nullable(),
   current_step: z.string().nullable(),
@@ -57,9 +71,9 @@ export function registerGetReportStatus(server: McpServer, ctx: TenantContext): 
     {
       title: "Check a sales report",
       description:
-        "Report where one of the user's sales reports (from start_sales_report) has got: its status (running, " +
-        "awaiting_approval, published, refused, expired or failed), the step it is on, any error, and once it is " +
-        `built a short summary: the year's totals, the best month and the top ${SUMMARY_ROWS} products and customers ` +
+        "Report where one of the user's sales reports (from start_sales_report or generate_sales_report) has got: its " +
+        "status (running, awaiting_confirmation, awaiting_approval, published, refused, expired, failed or cancelled), " +
+        `the step it is on, any error, and once it is built a short summary: the period's totals, the best month and the top ${SUMMARY_ROWS} products and customers ` +
         "by revenue. Leave report_id out for the user's latest report. Members see the reports they started; " +
         "company admins see every report in the company. While a report is running, wait a little before checking " +
         "again rather than calling in a loop.",
@@ -86,7 +100,7 @@ export function registerGetReportStatus(server: McpServer, ctx: TenantContext): 
       }
 
       // Live news from the engine, only for a report still in progress.
-      const run = row.status === "running" || row.status === "awaiting_approval" ? await runStatus(row.report_id) : null;
+      const run = row.status === "running" || row.status === "awaiting_confirmation" || row.status === "awaiting_approval" ? await runStatus(row.report_id) : null;
       const report = row.totals;
       const summary = report
         ? {
@@ -101,6 +115,7 @@ export function registerGetReportStatus(server: McpServer, ctx: TenantContext): 
       const result = {
         report_id: row.report_id,
         year: row.year,
+        ...monthsOf(row),
         status: row.status,
         status_reason: row.status_reason,
         current_step: row.current_step,
@@ -119,7 +134,9 @@ export function registerGetReportStatus(server: McpServer, ctx: TenantContext): 
 
 type ReportRow = {
   report_id: string;
-  year: number;
+  year: number | null;
+  period_from: string;
+  period_to: string;
   status: Status;
   status_reason: string | null;
   current_step: string | null;
@@ -132,21 +149,21 @@ type ReportRow = {
   published_at: string | null;
 };
 
-// The engine's view of the run. Its error text comes from our own code (a
-// DatabaseError's message is safe to show), shortened all the same.
-async function runStatus(reportId: string): Promise<{ status: string; error: string | null }> {
-  try {
-    const { status, error } = await (await env.SALES_REPORT.get(reportId)).status();
-    return { status, error: error ? `${error.name}: ${error.message}`.slice(0, 200) : null };
-  } catch {
-    return { status: "unknown", error: null };
-  }
+function monthsOf(row: ReportRow): { from_month: string; to_month: string } {
+  const period = periodFromDates(row.period_from, row.period_to);
+  return { from_month: period.from, to_month: period.to };
 }
 
 function describe(r: z.infer<typeof statusOutput>): string {
   const lines: string[] = [];
-  const head = `Sales report ${r.report_id} for ${r.year}`;
+  const head = `Sales report ${r.report_id} for ${describePeriod({ from: r.from_month, to: r.to_month })}`;
   switch (r.status) {
+    case "awaiting_confirmation":
+      lines.push(
+        `${head} covers more than a year, so it is waiting for the user who started it to confirm its size, ` +
+          "in the app where they started it (through the task). It is cancelled if nobody confirms it within 24 hours.",
+      );
+      break;
     case "running":
       lines.push(`${head} is being built${r.current_step ? `: ${r.current_step}` : ""}.`);
       if (r.run_status === "errored") lines.push(`The run failed${r.run_error ? ` (${r.run_error})` : ""}. Start the report again.`);

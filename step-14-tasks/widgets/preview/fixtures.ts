@@ -1,4 +1,11 @@
-import type { CreateOrderOutput, ListOrdersOutput, OrderFormOutput, SalesSummaryOutput } from "../../src/widgets/contracts";
+import type {
+  CreateOrderOutput,
+  ListOrdersOutput,
+  OrderFormOutput,
+  ReportStatusView,
+  SalesSummaryOutput,
+  SavedReport,
+} from "../../src/widgets/contracts";
 
 // Sample tool results for the preview host. Made up, in the shape the real
 // tools return (src/widgets/contracts.ts checks that at type level), so each
@@ -121,9 +128,49 @@ export function createdOrder(args: Record<string, unknown>): CreateOrderOutput {
   };
 }
 
+// ---- step 14: the TaskStatus widget ------------------------------------------
+
+export const REPORT_ID = "6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f";
+
+const line = (name: string, orders: number, revenue: number) => ({ name, orders, units: orders * 3, revenue });
+const MONTHS = Array.from({ length: 18 }, (_, i) => {
+  const month = new Date(Date.UTC(2025, 6 + i, 1)).toISOString().slice(0, 7);
+  return line(month, 180 + ((i * 37) % 90), 410_000 + ((i * 53_000) % 250_000));
+});
+
+export const SAVED_REPORT: SavedReport = {
+  period: { from: "2025-07", to: "2026-12" },
+  orders: MONTHS.reduce((n, m) => n + m.orders, 0),
+  units: MONTHS.reduce((n, m) => n + m.units, 0),
+  revenue: MONTHS.reduce((n, m) => n + m.revenue, 0),
+  months: MONTHS,
+  products: [line("Basmati Rice 5kg", 1200, 2_400_000), line("Cooking Oil 1L", 900, 1_100_000), line(HOSTILE, 300, 250_000)],
+  customers: [line("Indus Mart", 800, 1_900_000), line("Chenab Traders", 640, 1_300_000)],
+};
+
+// What get_report_status answers on the preview's Nth call: a few pages of
+// progress, then built and waiting for approval with its summary.
+export function reportStatus(call: number): ReportStatusView {
+  const base = { report_id: REPORT_ID, from_month: "2025-07", to_month: "2026-12", status_reason: null, run_error: null };
+  if (call < 4) return { ...base, status: "running", current_step: `reading orders: page ${call + 1} of 4`, summary: null };
+  return {
+    ...base,
+    status: "awaiting_approval",
+    current_step: "waiting for an admin to approve it",
+    summary: {
+      orders: SAVED_REPORT.orders,
+      units: SAVED_REPORT.units,
+      revenue: SAVED_REPORT.revenue,
+      best_month: MONTHS[5],
+      top_products: SAVED_REPORT.products,
+      top_customers: SAVED_REPORT.customers,
+    },
+  };
+}
+
 // Each scenario: which widget, what the model "called" it with, and its result.
 export interface Scenario {
-  widget: "orders-table" | "sales-chart" | "order-form";
+  widget: "orders-table" | "sales-chart" | "order-form" | "task-status";
   label: string;
   input: Record<string, unknown>;
   result: Result;
@@ -142,4 +189,8 @@ export const SCENARIOS: Scenario[] = [
   { widget: "order-form", label: "Form: prefilled, one product not found", input: {}, result: ok("form", ORDER_FORM) },
   { widget: "order-form", label: "Form: Save is refused by the server", input: {}, result: ok("form", { ...ORDER_FORM, prefill: { customer: null, items: [] } }), failCalls: true },
   { widget: "order-form", label: "Form: company has no products", input: {}, result: ok("form", { ...ORDER_FORM, products: [], prefill: { customer: null, items: [] } }) },
+  { widget: "task-status", label: "Report: started, then built page by page", input: { from_month: "2025-07", to_month: "2026-12" }, result: ok("started", { report_id: REPORT_ID, from_month: "2025-07", to_month: "2026-12", status: "running" }) },
+  { widget: "task-status", label: "Report: the task's finished result", input: { from_month: "2025-07", to_month: "2026-12" }, result: ok("built", { report_id: REPORT_ID, report: SAVED_REPORT }) },
+  { widget: "task-status", label: "Report: needs confirmation (no Tasks)", input: { from_month: "2025-07", to_month: "2026-12" }, result: ok("confirm", { needs_confirmation: true, months: 18, orders: 4210 }) },
+  { widget: "task-status", label: "Report: tool error", input: { from_month: "2027-01", to_month: "2027-03" }, result: toolError("2027-03 hasn't started yet, so it has no sales. End the report at 2026-12 or earlier. No report was started.") },
 ];

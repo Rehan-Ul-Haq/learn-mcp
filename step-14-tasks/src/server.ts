@@ -5,6 +5,8 @@ import { registerGetImportStatus } from "./tools/get-import-status";
 import { registerApproveReport } from "./tools/approve-report";
 import { registerGetReportStatus } from "./tools/get-report-status";
 import { registerStartSalesReport } from "./tools/start-sales-report";
+import { registerGenerateSalesReport } from "./tools/generate-sales-report";
+import { attachTasks } from "./tasks/extension";
 import { registerAnswerBusinessQuestion } from "./tools/answer-business-question";
 import { registerCompareDesigns } from "./tools/compare-designs";
 import { registerCompanySettings } from "./tools/company-settings";
@@ -44,7 +46,7 @@ export interface ServerOptions {
 export function createServer({ ctx }: ServerOptions): McpServer {
   const server = new McpServer({
     name: "learn-mcp-step-14",
-    version: "0.13.0",
+    version: "0.14.0",
   });
 
   // Tools: the model decides when to call them.
@@ -94,6 +96,14 @@ export function createServer({ ctx }: ServerOptions): McpServer {
   registerStartSalesReport(server, ctx);
   registerGetReportStatus(server, ctx);
   registerApproveReport(server, ctx);
+
+  // Step 14: the same reports as MCP tasks. generate_sales_report answers a
+  // client that supports the Tasks extension with a task handle (the report's
+  // Workflow run ID); attachTasks answers tasks/get, tasks/update and
+  // tasks/cancel on it, and declares the extension. The step 13 tools above
+  // stay as the fallback for clients without Tasks.
+  registerGenerateSalesReport(server, ctx);
+  attachTasks(server, ctx);
 
   // Step 10: skills. Admins set the company's playbook here; every member
   // gets it as the company-playbook skill.

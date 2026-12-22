@@ -16,7 +16,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { build } from "vite";
 
-export const WIDGETS = ["orders-table", "sales-chart", "order-form"] as const;
+export const WIDGETS = ["orders-table", "sales-chart", "order-form", "task-status"] as const;
 
 // React and ReactDOM alone are about 190 KB minified, so each page is mostly
 // that. 600 KB leaves room for our code while catching a stray big dependency.

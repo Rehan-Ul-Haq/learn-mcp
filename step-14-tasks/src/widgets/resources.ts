@@ -8,7 +8,8 @@ import { RESOURCE_MIME_TYPE, registerAppResource } from "@modelcontextprotocol/e
 import orderFormHtml from "../../widgets/dist/order-form/index.html?raw";
 import ordersTableHtml from "../../widgets/dist/orders-table/index.html?raw";
 import salesChartHtml from "../../widgets/dist/sales-chart/index.html?raw";
-import { ORDER_FORM_URI, ORDERS_TABLE_URI, SALES_CHART_URI } from "./uris";
+import taskStatusHtml from "../../widgets/dist/task-status/index.html?raw";
+import { ORDER_FORM_URI, ORDERS_TABLE_URI, SALES_CHART_URI, TASK_STATUS_URI } from "./uris";
 
 // The screens this server can show. Each is a fixed screen (book lesson
 // 20.10): the model picks which one, by calling the tool that points to it,
@@ -41,6 +42,16 @@ const WIDGETS = [
       "A form to enter a new order from the company's own customers and products, with an estimated total. Shown " +
       "with open_order_form; nothing is saved until the user presses Save, which calls create_order.",
     html: orderFormHtml,
+  },
+  {
+    // Step 14.
+    uri: TASK_STATUS_URI,
+    name: "Sales report status",
+    description:
+      "A sales report's progress while it is built (the step it is on, pages of orders read), then the finished " +
+      "report: totals, best month, revenue by month and the top products and customers. Shown with " +
+      "generate_sales_report; it follows the report with get_report_status.",
+    html: taskStatusHtml,
   },
 ] as const;
 

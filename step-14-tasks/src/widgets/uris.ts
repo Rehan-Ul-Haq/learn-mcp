@@ -5,3 +5,4 @@
 export const ORDERS_TABLE_URI = "ui://stockroom/orders-table.html";
 export const SALES_CHART_URI = "ui://stockroom/sales-chart.html";
 export const ORDER_FORM_URI = "ui://stockroom/order-form.html";
+export const TASK_STATUS_URI = "ui://stockroom/task-status.html";

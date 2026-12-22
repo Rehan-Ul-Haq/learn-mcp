@@ -308,3 +308,27 @@ label {
   padding: 4px 10px;
   margin: 8px 0;
 }
+
+/* Step 14: the TaskStatus widget's progress bar and step list. */
+.progress {
+  width: 100%;
+  height: 8px;
+  margin: 6px 0 2px;
+  accent-color: var(--color-border-info, var(--sr-accent));
+}
+
+.steps {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0;
+}
+
+.steps li {
+  padding: 2px 0;
+  color: var(--color-text-secondary, var(--sr-text-2));
+}
+
+.steps li[aria-current="step"] {
+  color: inherit;
+  font-weight: var(--font-weight-semibold, 600);
+}

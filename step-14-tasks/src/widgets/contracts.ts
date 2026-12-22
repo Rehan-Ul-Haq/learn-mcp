@@ -80,3 +80,54 @@ export const orderFormOutput = z.object({
 export type FormCustomer = z.infer<typeof formCustomer>;
 export type FormProduct = z.infer<typeof formProduct>;
 export type OrderFormOutput = z.infer<typeof orderFormOutput>;
+
+// generate_sales_report and get_report_status (step 14): the TaskStatus widget.
+// The widget is shown with generate_sales_report. It gets one of three
+// results, and follows a running report with get_report_status (through the
+// host) until it is built:
+//   reportStartedOutput   the report has started (the task handle, or the
+//                         plain answer for clients without Tasks)
+//   reportConfirmOutput   a report longer than 12 months, waiting for the
+//                         user to confirm it in the chat (clients without Tasks)
+//   reportDoneOutput      the task's result: the saved report itself
+export const reportLine = z.object({ name: z.string(), orders: z.number(), units: z.number(), revenue: z.number() });
+export const savedReport = z.object({
+  period: z.object({ from: z.string(), to: z.string() }),
+  orders: z.number(),
+  units: z.number(),
+  revenue: z.number(),
+  months: z.array(reportLine),
+  products: z.array(reportLine),
+  customers: z.array(reportLine),
+});
+export const reportStartedOutput = z.object({
+  report_id: z.string(),
+  from_month: z.string(),
+  to_month: z.string(),
+  status: z.literal("running"),
+});
+export const reportConfirmOutput = z.object({ needs_confirmation: z.literal(true), months: z.number(), orders: z.number() });
+export const reportDoneOutput = z.object({ report_id: z.string(), report: savedReport });
+// The part of get_report_status's result the widget reads.
+export const reportStatusView = z.object({
+  report_id: z.string(),
+  from_month: z.string(),
+  to_month: z.string(),
+  status: z.string(),
+  status_reason: z.string().nullable(),
+  current_step: z.string().nullable(),
+  run_error: z.string().nullable(),
+  summary: z
+    .object({
+      orders: z.number(),
+      units: z.number(),
+      revenue: z.number(),
+      best_month: reportLine.nullable(),
+      top_products: z.array(reportLine),
+      top_customers: z.array(reportLine),
+    })
+    .nullable(),
+});
+export type ReportLine = z.infer<typeof reportLine>;
+export type SavedReport = z.infer<typeof savedReport>;
+export type ReportStatusView = z.infer<typeof reportStatusView>;

@@ -327,6 +327,7 @@ describe("4. tools", { timeout: 180_000 }, () => {
     // Step 13: reports are built by the Workflow in the background, and each
     // user sees only their own (admins: their company's).
     start_sales_report: "starts a background report; test/report-tools.test.ts and test/sales-report-workflow.test.ts",
+    generate_sales_report: "starts a background report, as an MCP task for clients with Tasks; test/report-tasks.test.ts and tests/tenancy/cross-tenant.test.ts",
     get_report_status: "a saved report, checked against an oracle in test/sales-report-workflow.test.ts",
     approve_report: "sends an approval to a run; test/report-tools.test.ts",
   };

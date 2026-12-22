@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers";
 import type { CallToolResult, McpServer } from "@modelcontextprotocol/server";
+import { describePeriod, periodFromDates } from "../reports/period";
 import { z } from "zod";
 import { forTenant } from "../db/tenant";
 import { APPROVAL_EVENT, type ApprovalEvent, COOLING_OFF } from "../reports/params";
@@ -50,7 +51,7 @@ export function registerApproveReport(server: McpServer, ctx: TenantContext): vo
       const refused = refuseUnlessAdmin(ctx, "approve sales reports");
       if (refused) return refused;
 
-      let row: { status: string; year: number; current_step: string | null } | undefined;
+      let row: { status: string; period_from: string; period_to: string; current_step: string | null } | undefined;
       try {
         row = await forTenant(ctx, async (db) => (await db.query(VISIBLE_REPORT_SQL, [ctx.orgId, report_id, ctx.userId, true])).rows[0]);
       } catch (error) {
@@ -82,7 +83,7 @@ export function registerApproveReport(server: McpServer, ctx: TenantContext): vo
           {
             type: "text",
             text:
-              `Approved: sales report ${report_id} for ${row.year} will be published in about ${COOLING_OFF}, once the ` +
+              `Approved: sales report ${report_id} for ${describePeriod(periodFromDates(row.period_from, row.period_to))} will be published in about ${COOLING_OFF}, once the ` +
               "server has checked that you are still an admin and its starter is still a member. Check with get_report_status.",
           },
         ],
@@ -95,6 +96,7 @@ export function registerApproveReport(server: McpServer, ctx: TenantContext): vo
 function notWaiting(reportId: string, status: string): string {
   switch (status) {
     case "running":
+    case "awaiting_confirmation":
       return `Report ${reportId} is still being built, so there is nothing to approve yet. Check it with get_report_status.`;
     case "published":
       return `Report ${reportId} is already published.`;

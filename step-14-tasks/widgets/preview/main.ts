@@ -4,7 +4,8 @@ import { AppBridge, PostMessageTransport } from "@modelcontextprotocol/ext-apps/
 import orderForm from "../dist/order-form/index.html?raw";
 import ordersTable from "../dist/orders-table/index.html?raw";
 import salesChart from "../dist/sales-chart/index.html?raw";
-import { createdOrder, ORDERS_PAGE_1, ORDERS_PAGE_2, SCENARIOS, type Scenario, SUMMARIES, toolError } from "./fixtures";
+import taskStatus from "../dist/task-status/index.html?raw";
+import { createdOrder, ORDERS_PAGE_1, ORDERS_PAGE_2, reportStatus, SCENARIOS, type Scenario, SUMMARIES, toolError } from "./fixtures";
 
 // The preview host (npm run widgets:preview, then open /preview/).
 //
@@ -19,7 +20,11 @@ import { createdOrder, ORDERS_PAGE_1, ORDERS_PAGE_2, SCENARIOS, type Scenario, S
 // load nothing from anywhere. A page that isn't self-contained shows up blank
 // here, just as it would in the chat.
 
-const HTML = { "orders-table": ordersTable, "sales-chart": salesChart, "order-form": orderForm } as const;
+const HTML = { "orders-table": ordersTable, "sales-chart": salesChart, "order-form": orderForm, "task-status": taskStatus } as const;
+
+// How many times the TaskStatus widget has asked get_report_status, so the
+// fake report moves on a page each time. Reset for each scenario shown.
+let statusCalls = 0;
 
 const scenarioSelect = document.querySelector<HTMLSelectElement>("#scenario")!;
 const themeSelect = document.querySelector<HTMLSelectElement>("#theme")!;
@@ -46,6 +51,7 @@ function answer(scenario: Scenario, name: string, args: Record<string, unknown>)
   if (name === "list_orders") return ok(args.cursor === "page-2" ? ORDERS_PAGE_2 : ORDERS_PAGE_1);
   if (name === "get_sales_summary") return ok(SUMMARIES[String(args.group_by)] ?? SUMMARIES.month);
   if (name === "create_order") return ok(createdOrder(args));
+  if (name === "get_report_status") return ok(reportStatus(statusCalls++));
   return toolError(`The preview has no answer for ${name}.`);
 }
 
@@ -58,6 +64,7 @@ async function show() {
   stage.replaceChildren();
   stage.className = theme;
   log.textContent = "";
+  statusCalls = 0;
 
   const frame = document.createElement("iframe");
   frame.title = scenario.label;

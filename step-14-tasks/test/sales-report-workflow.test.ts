@@ -19,6 +19,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { forTenant } from "../src/db/tenant";
 import { APPROVAL_EVENT, type ReportParams } from "../src/reports/params";
 import { INSERT_REPORT_SQL, PUBLISH_SQL, SAVE_REPORT_SQL } from "../src/reports/store";
+import { periodDates, periodOfYear } from "../src/reports/period";
 import type { SalesReport } from "../src/reports/totals";
 import { PAGE_SIZE } from "../src/reports/workflow";
 import { requireConnector, withOwnerDb } from "./helpers/db";
@@ -102,12 +103,16 @@ const removeMember = (userId: string) =>
   env.AUTH_DB.prepare("DELETE FROM member WHERE organizationId = ? AND userId = ?").bind(ORG, userId).run();
 
 // Records the report the way start_sales_report does, and returns the params
-// its run gets (the tenant envelope, the report ID and the year).
+// its run gets (the tenant envelope, the report ID and the year as a period).
 async function newReport(starter: string, year = YEAR): Promise<ReportParams> {
   const reportId = crypto.randomUUID();
   const requestId = `test-${reportId}`;
-  await forTenant(COMPANY, (db) => db.query(INSERT_REPORT_SQL, [ORG, reportId, starter, requestId, year]), { write: true });
-  return { v: 1, tenant: { orgId: ORG, userId: starter, requestId }, reportId, year };
+  const period = periodOfYear(year);
+  const dates = periodDates(period);
+  await forTenant(COMPANY, (db) => db.query(INSERT_REPORT_SQL, [ORG, reportId, starter, requestId, year, dates.from, dates.to]), {
+    write: true,
+  });
+  return { v: 2, tenant: { orgId: ORG, userId: starter, requestId }, reportId, period, confirmed: true };
 }
 
 type Row = {
@@ -340,10 +345,20 @@ describe("the sales report Workflow", { timeout: 90_000 }, () => {
 
     const year = 2026;
     const reportId = crypto.randomUUID();
-    const params: ReportParams = { v: 1, tenant: { orgId: RETAILER.orgId, userId: starter, requestId: `test-${reportId}` }, reportId, year };
-    await forTenant(RETAILER, (db) => db.query(INSERT_REPORT_SQL, [RETAILER.orgId, reportId, starter, params.tenant.requestId, year]), {
-      write: true,
-    });
+    const period = periodOfYear(year);
+    const dates = periodDates(period);
+    const params: ReportParams = {
+      v: 2,
+      tenant: { orgId: RETAILER.orgId, userId: starter, requestId: `test-${reportId}` },
+      reportId,
+      period,
+      confirmed: true,
+    };
+    await forTenant(
+      RETAILER,
+      (db) => db.query(INSERT_REPORT_SQL, [RETAILER.orgId, reportId, starter, params.tenant.requestId, year, dates.from, dates.to]),
+      { write: true },
+    );
 
     await using run = await introspectWorkflowInstance(env.SALES_REPORT, reportId);
     await run.modify(async (m) => {

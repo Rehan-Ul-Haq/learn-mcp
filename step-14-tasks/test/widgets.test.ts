@@ -10,7 +10,7 @@ import { MAX_FORM_CHOICES } from "../src/sales/catalog";
 import { fitToBudget, summaryText } from "../src/tools/open-order-form";
 import { RESULT_BUDGET, resultSize } from "../src/widgets/budget";
 import type { OrderFormOutput } from "../src/widgets/contracts";
-import { ORDER_FORM_URI, ORDERS_TABLE_URI, SALES_CHART_URI } from "../src/widgets/uris";
+import { ORDER_FORM_URI, ORDERS_TABLE_URI, SALES_CHART_URI, TASK_STATUS_URI } from "../src/widgets/uris";
 import { call, connectNewUser, mcpClient } from "./helpers/oauth";
 
 // Which tool shows which screen. Every other tool shows none.
@@ -18,6 +18,7 @@ const LINKS: Record<string, string> = {
   list_orders: ORDERS_TABLE_URI,
   get_sales_summary: SALES_CHART_URI,
   open_order_form: ORDER_FORM_URI,
+  generate_sales_report: TASK_STATUS_URI, // step 14
 };
 const WIDGETS = Object.values(LINKS);
 
@@ -37,7 +38,7 @@ describe("the widgets", { timeout: 30_000 }, () => {
     await Promise.all([ana, bilal].map((client) => client?.close()));
   });
 
-  it("are linked from exactly three tools, by the standard key and the older one", async () => {
+  it("are linked from exactly four tools, by the standard key and the older one", async () => {
     const { tools } = await ana.listTools();
     for (const tool of tools) {
       const ui = (tool._meta?.ui ?? {}) as { resourceUri?: string };

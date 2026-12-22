@@ -1,13 +1,25 @@
-// The generate_sales_report Workflow: builds one year-end sales report, waits
-// for an admin to approve it, and publishes it.
+// The generate_sales_report Workflow: builds one sales report for a period of
+// up to 24 months, waits for an admin to approve it, and publishes it.
 //
 //   1. check starter          is the user who started it still a member?
-//   2. read orders page N     the next 200 orders of the year, added up in SQL
-//   3. add up totals          merge the pages into the report (pure)
-//   4. save report            totals into sales_reports, now awaiting approval
-//   5. wait for approval      step.waitForEvent, up to 7 days (approve_report)
-//   6. cooling-off pause      step.sleep, 1 minute
-//   7. publish report         re-check both people's rights, then publish
+//   2. measure period         count the period's orders (for progress), and
+//                             ask the starter to confirm a report longer
+//                             than 12 months (step 14)
+//   2a. wait for size confirmation   step.waitForEvent, up to 24 hours
+//                             (tasks/update), only for an unconfirmed long report
+//   2b. check confirmation    re-check the starter's membership, then go on
+//                             or cancel
+//   3. read orders page N     the next 200 orders of the period, added up in SQL
+//   4. add up totals          merge the pages into the report (pure)
+//   5. save report            totals into sales_reports, now awaiting approval
+//                             (the MCP task is complete from here)
+//   6. wait for approval      step.waitForEvent, up to 7 days (approve_report)
+//   7. cooling-off pause      step.sleep, 1 minute
+//   8. publish report         re-check both people's rights, then publish
+//
+// Step 14 made this run the engine behind an MCP task (src/tasks/): the task
+// ID is this run's instance ID, and its status is read from the row this run
+// keeps up to date (current_step is the task's progress message).
 //
 // Durable execution: Cloudflare saves what each finished step returns. If the
 // Worker crashes, is redeployed or goes idle (as it does while it waits), the
@@ -36,12 +48,19 @@ import {
   APPROVAL_TIMEOUT,
   type ApprovalEvent,
   approvalEventSchema,
+  CONFIRM_EVENT,
+  CONFIRM_TIMEOUT,
+  type ConfirmEvent,
+  confirmEventSchema,
   COOLING_OFF,
   type ReportOutcome,
   type ReportParams,
   reportParamsSchema,
 } from "./params";
+import { describePeriod, isLarge, monthsIn, periodDates } from "./period";
 import {
+  ASK_CONFIRMATION_SQL,
+  COUNT_PERIOD_SQL,
   END_REPORT_SQL,
   PAGE_BY_CUSTOMER_SQL,
   PAGE_BY_MONTH_SQL,
@@ -49,6 +68,7 @@ import {
   PAGE_END_SQL,
   PUBLISH_SQL,
   REPORT_STATE_SQL,
+  RESUME_AFTER_CONFIRMATION_SQL,
   SAVE_REPORT_SQL,
   SET_STEP_SQL,
 } from "./store";
@@ -94,7 +114,7 @@ export class SalesReportWorkflow extends WorkflowEntrypoint<Env, unknown> {
           error instanceof DatabaseError
             ? `The report couldn't be built: ${error.message} Start it again.`
             : "The report couldn't be built because of an error on the server. Start it again.";
-        await endReport(this.env.AUTH_DB, params, "failed", reason, ["running", "awaiting_approval"]);
+        await endReport(this.env.AUTH_DB, params, "failed", reason, ["running", "awaiting_confirmation", "awaiting_approval"]);
         console.error("report.failed", { ...logOf(params), error: errorName(error) });
         return { recorded: true };
       });
@@ -117,35 +137,107 @@ export class SalesReportWorkflow extends WorkflowEntrypoint<Env, unknown> {
     });
     if (!start.ok) return start.outcome;
     const { tenant } = start;
+    const dates = periodDates(params.period);
 
-    // 2. The year's orders, a page at a time. Each page is its own step, so
+    // 2. How big is the period? Its order count gives the progress message
+    // ("page 3 of 7"), and the size a long report's starter is asked about.
+    // A report longer than 12 months that nobody has confirmed stops here to
+    // ask (the task's input_required status).
+    // Safe to repeat: the count only reads, and the move to
+    // 'awaiting_confirmation' is guarded by status = 'running'.
+    const askFirst = isLarge(params.period) && !params.confirmed;
+    const measured = await step.do("measure period", DB_STEP, async () => {
+      return forTenant(
+        tenant,
+        async (db) => {
+          const orders = (await db.query<{ orders: number }>(COUNT_PERIOD_SQL, [orgId, dates.from, dates.to])).rows[0]?.orders ?? 0;
+          if (askFirst) await db.query(ASK_CONFIRMATION_SQL, [orgId, params.reportId, orders]);
+          return { orders };
+        },
+        { write: askFirst },
+      );
+    });
+    const totalPages = Math.max(1, Math.ceil(measured.orders / PAGE_SIZE));
+
+    // 2a. Wait for the starter's answer (tasks/update sends it). The instance
+    // sleeps meanwhile, using no CPU. No answer within CONFIRM_TIMEOUT: the
+    // report is cancelled.
+    if (askFirst) {
+      console.log("report.awaiting_confirmation", { ...logOf(params), orders: measured.orders });
+      let answer: ConfirmEvent;
+      try {
+        const event = await step.waitForEvent<ConfirmEvent>("wait for size confirmation", { type: CONFIRM_EVENT, timeout: CONFIRM_TIMEOUT });
+        answer = confirmEventSchema.parse(event.payload);
+      } catch {
+        // Safe to repeat: ends the report only if it is still waiting.
+        const ended = await step.do("cancel: not confirmed", DB_STEP, () =>
+          cancel(this.env.AUTH_DB, params, `nobody confirmed its size within ${CONFIRM_TIMEOUT}`),
+        );
+        return ended.outcome;
+      }
+
+      // 2b. Authority at run time: the answer may arrive hours after the
+      // question. Right now, is the person who answered the starter, and is
+      // the starter still a member of the company? Otherwise the report is
+      // cancelled with the reason, and nothing more is read.
+      // Safe to repeat: both writes are guarded by 'awaiting_confirmation'.
+      const confirmed = await step.do("check confirmation", DB_STEP, async (): Promise<{ ok: true } | Ended> => {
+        const starter = await loadMembership(this.env.AUTH_DB, orgId, userId);
+        const refusal =
+          starter === null
+            ? "the user who started it is no longer a member of the company"
+            : answer.userId !== userId
+              ? "the answer came from someone other than the user who started it"
+              : !answer.accepted
+                ? "you chose not to build a report this size"
+                : null;
+        if (refusal) return cancel(this.env.AUTH_DB, params, refusal);
+        const status = await forTenant(
+          tenant,
+          async (db) => {
+            await db.query(RESUME_AFTER_CONFIRMATION_SQL, [orgId, params.reportId]);
+            return currentStatus(db, orgId, params.reportId);
+          },
+          { write: true },
+        );
+        // 'running' whether this run resumed it or an earlier try did; anything
+        // else means it was cancelled meanwhile (tasks/cancel).
+        if (status !== "running") return { ok: false, outcome: { outcome: "stopped", status } };
+        console.log("report.confirmed", { ...logOf(params), confirmRequestId: answer.requestId });
+        return { ok: true };
+      });
+      if (!confirmed.ok) return confirmed.outcome;
+    }
+
+    // 3. The period's orders, a page at a time. Each page is its own step, so
     // a failure on page 7 doesn't read pages 1 to 6 again.
     // Safe to repeat: the same cursor always gives the same page, and the
     // progress note it writes is the same each time (and only while running).
+    // "of N" comes from the count above; orders added since can make a page
+    // more, so N never shows less than the page being read.
     const pages: PageTotals[] = [];
     let after: PageTotals["next"] = null;
     for (let n = 1; ; n++) {
       if (n > MAX_PAGES) {
-        const reason = `the year has more than ${MAX_PAGES * PAGE_SIZE} orders, more than one report can cover`;
+        const reason = `the period has more than ${MAX_PAGES * PAGE_SIZE} orders, more than one report can cover`;
         const ended = await step.do("refuse: too many orders", DB_STEP, () => refuse(this.env.AUTH_DB, params, reason, ["running"]));
         return ended.outcome;
       }
       const cursor: PageTotals["next"] = after;
       const page: PageTotals = await step.do(`read orders page ${n}`, DB_STEP, async (): Promise<PageTotals> => {
-        await forTenant(tenant, (db) => db.query(SET_STEP_SQL, [orgId, params.reportId, `reading orders (page ${n})`]), {
-          write: true,
-        });
-        return readPage(tenant, params.year, cursor);
+        const progress = `reading orders: page ${n} of ${Math.max(n, totalPages)}`;
+        await forTenant(tenant, (db) => db.query(SET_STEP_SQL, [orgId, params.reportId, progress]), { write: true });
+        return readPage(tenant, dates, cursor);
       });
       pages.push(page);
       if (page.next === null) break;
       after = page.next;
     }
 
-    // 3. Merge the pages. Pure: the same pages always give the same report.
-    const report = await step.do("add up totals", async () => mergePages(params.year, pages));
+    // 4. Merge the pages. Pure: the same pages always give the same report.
+    const report = await step.do("add up totals", async () => mergePages(params.period, pages));
 
-    // 4. Save the report, if the starter is still a member right now (a
+    // 5. Save the report, if the starter is still a member right now (a
     // consequential write). Safe to repeat: the UPDATE only moves a report
     // from 'running', so a second run finds it moved and changes nothing.
     const saved = await step.do("save report", DB_STEP, async (): Promise<{ ok: true } | Ended> => {
@@ -166,7 +258,7 @@ export class SalesReportWorkflow extends WorkflowEntrypoint<Env, unknown> {
     });
     if (!saved.ok) return saved.outcome;
 
-    // 5. Wait for an admin's approval (approve_report sends the event). The
+    // 6. Wait for an admin's approval (approve_report sends the event). The
     // instance sleeps meanwhile: no CPU, and on the Free plan it doesn't
     // count toward the 100 instances that may run at once. If nobody
     // approves within APPROVAL_TIMEOUT, waitForEvent throws.
@@ -185,12 +277,12 @@ export class SalesReportWorkflow extends WorkflowEntrypoint<Env, unknown> {
       return { outcome: "expired" };
     }
 
-    // 6. A cooling-off pause before publishing: a mistaken approval, or the
+    // 7. A cooling-off pause before publishing: a mistaken approval, or the
     // approver's demotion, can still stop the report. Durable like a step: a
     // run that resumes after it doesn't sleep again.
     await step.sleep("cooling-off pause", COOLING_OFF);
 
-    // 7. Publish, if both people still have the right to it NOW, read from D1
+    // 8. Publish, if both people still have the right to it NOW, read from D1
     // right before the write: the approver must still be an admin of the
     // company, and the starter still a member. Otherwise end it as refused.
     // Safe to repeat: both endings are guarded by status = 'awaiting_approval'.
@@ -228,9 +320,9 @@ export class SalesReportWorkflow extends WorkflowEntrypoint<Env, unknown> {
 
 // One page: where it ends, then its totals by month, product and customer,
 // all in one read-only transaction so they describe the same orders.
-async function readPage(tenant: Tenant, year: number, after: PageTotals["next"]): Promise<PageTotals> {
+async function readPage(tenant: Tenant, dates: { from: string; to: string }, after: PageTotals["next"]): Promise<PageTotals> {
   return forTenant(tenant, async (db) => {
-    const range = [tenant.orgId, year, after?.date ?? null, after?.no ?? null];
+    const range = [tenant.orgId, dates.from, dates.to, after?.date ?? null, after?.no ?? null];
     const end = await db.query<{ last_date: string; last_no: string; orders: number }>(PAGE_END_SQL, [...range, PAGE_SIZE]);
     const last = end.rows[0];
     if (!last) return { orders: 0, next: null, months: [], products: [], customers: [] };
@@ -251,7 +343,7 @@ async function readPage(tenant: Tenant, year: number, after: PageTotals["next"])
   });
 }
 
-type EndStatus = "refused" | "expired" | "failed";
+type EndStatus = "refused" | "expired" | "failed" | "cancelled";
 
 // Ends the report without publishing it, with the reason, but only from the
 // statuses given: an ending never overwrites a published report.
@@ -263,6 +355,15 @@ async function endReport(authDb: D1Database, params: ReportParams, status: EndSt
   await forTenant({ orgId, database }, (db) => db.query(END_REPORT_SQL, [orgId, params.reportId, status, shorten(reason), from]), {
     write: true,
   });
+}
+
+// Step 14: cancels a report that was waiting for its size to be confirmed.
+// The reason is written for the user who started it ("Cancelled: you chose
+// not to build a report this size.").
+async function cancel(authDb: D1Database, params: ReportParams, reason: string): Promise<Ended> {
+  await endReport(authDb, params, "cancelled", `Cancelled: ${reason}.`, ["awaiting_confirmation"]);
+  console.warn("report.cancelled", { ...logOf(params), reason });
+  return { ok: false, outcome: { outcome: "cancelled", reason } };
 }
 
 async function refuse(authDb: D1Database, params: ReportParams, reason: string, from: string[]): Promise<Ended> {
@@ -278,7 +379,7 @@ async function currentStatus(db: Parameters<Parameters<typeof forTenant>[1]>[0],
 
 // What the logs may say about a run: IDs, never sales figures or names.
 function logOf(params: ReportParams) {
-  return { reportId: params.reportId, year: params.year, requestId: params.tenant.requestId };
+  return { reportId: params.reportId, period: describePeriod(params.period), months: monthsIn(params.period), requestId: params.tenant.requestId };
 }
 
 function errorName(error: unknown): string {

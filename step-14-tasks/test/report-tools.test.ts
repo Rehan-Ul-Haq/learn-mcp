@@ -167,7 +167,10 @@ describe("the sales report tools", { timeout: 90_000 }, () => {
     const userClient = await connect(user);
     const first = crypto.randomUUID();
     await withOwnerDb((db) =>
-      db.query("INSERT INTO sales_reports (org_id, report_id, started_by, request_id, year) VALUES ($1, $2, $3, 'test', 2024)", [
+      db.query(
+        `INSERT INTO sales_reports (org_id, report_id, started_by, request_id, year, period_from, period_to)
+         VALUES ($1, $2, $3, 'test', 2024, date '2024-01-01', date '2025-01-01')`,
+        [
         admin.orgId,
         first,
         user.userId,

@@ -7,6 +7,8 @@
 // run again. Money is counted in paisa (whole numbers), so the sums are exact
 // however many pages there are; rupees appear only at the very end.
 
+import { monthKeys, type Period } from "./period";
+
 // One group's numbers within a page (a month, a product or a customer).
 export interface PartialRow {
   key: string; // "2026-03", or a product or customer ID (internal, never shown)
@@ -39,11 +41,11 @@ export interface ReportLine {
 }
 
 export interface SalesReport {
-  year: number;
+  period: Period; // the months it covers, both included (step 14; step 13 had only a year)
   orders: number;
   units: number;
   revenue: number;
-  months: ReportLine[]; // all twelve, in order, including months with no sales
+  months: ReportLine[]; // every month of the period, in order, including months with no sales
   products: ReportLine[]; // the top TOP_ROWS by revenue
   customers: ReportLine[]; // the top TOP_ROWS by revenue
   product_count: number; // how many products sold at all
@@ -52,17 +54,14 @@ export interface SalesReport {
   other_customers_revenue: number;
 }
 
-export function mergePages(year: number, pages: PageTotals[]): SalesReport {
+export function mergePages(period: Period, pages: PageTotals[]): SalesReport {
   const months = sumRows(pages.flatMap((p) => p.months));
   const products = sumRows(pages.flatMap((p) => p.products));
   const customers = sumRows(pages.flatMap((p) => p.customers));
 
-  // Every month of the year, so the report shows a gap as a zero.
+  // Every month of the period, so the report shows a gap as a zero.
   const byMonth = new Map(months.map((m) => [m.key, m]));
-  const allMonths = Array.from({ length: 12 }, (_, i) => {
-    const key = `${year}-${String(i + 1).padStart(2, "0")}`;
-    return byMonth.get(key) ?? { key, name: key, orders: 0, units: 0, cents: 0 };
-  });
+  const allMonths = monthKeys(period).map((key) => byMonth.get(key) ?? { key, name: key, orders: 0, units: 0, cents: 0 });
 
   const ranked = (rows: PartialRow[]) =>
     [...rows].sort((a, b) => b.cents - a.cents || a.name.localeCompare(b.name) || a.key.localeCompare(b.key));
@@ -71,8 +70,8 @@ export function mergePages(year: number, pages: PageTotals[]): SalesReport {
   const total = (rows: PartialRow[], field: "orders" | "units" | "cents") => rows.reduce((n, r) => n + r[field], 0);
 
   return {
-    year,
-    // Each order is in exactly one month, so the months add up to the year.
+    period,
+    // Each order is in exactly one month, so the months add up to the period.
     orders: total(allMonths, "orders"),
     units: total(allMonths, "units"),
     revenue: rupees(total(allMonths, "cents")),

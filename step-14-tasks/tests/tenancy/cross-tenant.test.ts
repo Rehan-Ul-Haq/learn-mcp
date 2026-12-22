@@ -16,10 +16,11 @@ import { COMPARISON_NAMES } from "../../src/sales/comparisons";
 import { encodeCursor } from "../../src/sales/orders";
 import { QUESTION_NAMES } from "../../src/sales/questions";
 import { tenantKey } from "../../src/tenant/names";
-import { ORDER_FORM_URI, ORDERS_TABLE_URI, SALES_CHART_URI } from "../../src/widgets/uris";
+import { ORDER_FORM_URI, ORDERS_TABLE_URI, SALES_CHART_URI, TASK_STATUS_URI } from "../../src/widgets/uris";
 import { PLAYBOOK_URI, REVIEW_URI } from "../../src/skills/source";
 import { requireConnector } from "../../test/helpers/db";
 import { connectBrowser, connectMemberOf, connectNewUser, type Connection, mcpClient } from "../../test/helpers/oauth";
+import { rpc } from "../../test/helpers/tasks";
 
 const SHARED = { orgId: "demo_margalla_supplies", database: "HYPERDRIVE" };
 const DEDICATED = { orgId: "retailer_test", database: "HYPERDRIVE_RETAILER" };
@@ -120,7 +121,10 @@ describe.each(DIRECTIONS)("%s can't reach %s", { timeout: 240_000 }, (_attacker,
     await forTenant(
       victim,
       (db) =>
-        db.query("INSERT INTO sales_reports (org_id, report_id, started_by, request_id, year) VALUES ($1, $2, $3, 'xt', 2024)", [
+        db.query(
+          `INSERT INTO sales_reports (org_id, report_id, started_by, request_id, year, period_from, period_to)
+           VALUES ($1, $2, $3, 'xt', 2024, date '2024-01-01', date '2025-01-01')`,
+          [
           victim.orgId,
           victimReport,
           `xt-${victimReport.slice(0, 8)}`, // a new "user" each run (one running report per user)
@@ -180,6 +184,9 @@ describe.each(DIRECTIONS)("%s can't reach %s", { timeout: 240_000 }, (_attacker,
       start_sales_report: [{ year: 2024 }],
       get_report_status: [{}, { report_id: victimReport }],
       approve_report: [{ report_id: victimReport }],
+      // Step 14: the same, for a period (this client doesn't declare Tasks,
+      // so it gets a plain answer). The task methods are attacked below.
+      generate_sales_report: [{ from_month: "2024-01", to_month: "2024-06" }],
     };
     const secrets = [...target.secrets, theirAdmin, victim.orgId];
     let sawOwnData = false;
@@ -281,7 +288,7 @@ describe.each(DIRECTIONS)("%s can't reach %s", { timeout: 240_000 }, (_attacker,
   });
 
   it("through a resource or a prompt", async () => {
-    const WIDGETS = [ORDERS_TABLE_URI, SALES_CHART_URI, ORDER_FORM_URI];
+    const WIDGETS = [ORDERS_TABLE_URI, SALES_CHART_URI, ORDER_FORM_URI, TASK_STATUS_URI];
     const read = (user: Connection) =>
       withClient(user, async (client) => {
         const { resources } = await client.listResources();
@@ -355,6 +362,39 @@ describe.each(DIRECTIONS)("%s can't reach %s", { timeout: 240_000 }, (_attacker,
         await call(company, "update_company_playbook", { monthly_target: 0, product_terms: "", signoff_steps: [] });
       }
     }
+  });
+
+  it("through the Tasks methods, with the ID of one of its tasks", async () => {
+    // Step 14: the victim's admin starts a report as an MCP task. 18 months,
+    // so it waits for its starter's confirmation (input_required) and stays
+    // open while it is attacked.
+    const owner = admins.get(victim)!;
+    const created = await rpc(owner.accessToken, "tools/call", {
+      name: "generate_sales_report",
+      arguments: { from_month: "2023-07", to_month: "2024-12" },
+    });
+    const taskId = String(created.result?.taskId);
+    expect(created.result?.resultType, JSON.stringify(created)).toBe("task");
+    const ownView = async () => (await rpc(owner.accessToken, "tasks/get", { taskId })).result?.status;
+    expect(["working", "input_required"]).toContain(await ownView());
+
+    // The attacker's admin, with the real task ID: every method answers as for
+    // an ID nobody used, and none of them reveals or changes anything.
+    const attackerToken = admins.get(attacker)!.accessToken;
+    for (const [method, params] of [
+      ["tasks/get", { taskId }],
+      ["tasks/update", { taskId, inputResponses: { "confirm-size": { action: "accept", content: { confirm: true } } } }],
+      ["tasks/cancel", { taskId }],
+    ] as const) {
+      const answer = await rpc(attackerToken, method, params);
+      expect(answer.error, method).toEqual({ code: -32602, message: "Failed to retrieve task: Task not found" });
+      expect(JSON.stringify(answer), method).not.toContain(victim.orgId);
+    }
+    // The victim's task is as it was: still open, not cancelled, not confirmed.
+    for (let i = 0; i < 20 && (await ownView()) === "working"; i++) await new Promise((resolve) => setTimeout(resolve, 1_000));
+    expect(await ownView()).toBe("input_required");
+    await rpc(owner.accessToken, "tasks/cancel", { taskId }); // tidy up: the owner may cancel it
+    expect(await ownView()).toBe("cancelled");
   });
 
   it("by switching to it without being a member", async () => {
