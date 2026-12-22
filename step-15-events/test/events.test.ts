@@ -27,6 +27,7 @@ import { ORDERS_TABLE_URI, SALES_CHART_URI, TASK_STATUS_URI } from "../src/widge
 import { requireConnector, withOwnerDb } from "./helpers/db";
 import { connectMemberOf, mcpClient } from "./helpers/oauth";
 import { rpc } from "./helpers/tasks";
+import { testWebhookSecret } from "./helpers/webhooks";
 
 const suffix = () => crypto.randomUUID().replaceAll("-", "").slice(0, 12);
 const SHOP = `test_events_shop_${suffix()}`; // orders through create_order
@@ -275,7 +276,7 @@ describe("webhook delivery", { timeout: 60_000 }, () => {
       eventName: "order.created",
       url,
       arguments: "{}",
-      secret: "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw",
+      secret: testWebhookSecret(),
       expiresAt: Date.now() + 3_600_000,
     });
     await state.markWebhookVerified(id);
@@ -504,7 +505,7 @@ describe("the Events methods", { timeout: 60_000 }, () => {
   });
 
   it("events/subscribe refuses a webhook that isn't https or points at a private or local address, before any network call", async () => {
-    const secret = "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw";
+    const secret = testWebhookSecret();
     for (const url of ["http://hooks.acme.io/x", "https://10.0.0.5/x", "https://localhost/x", "https://[::1]/x", "https://169.254.169.254/latest"]) {
       const answer = await rpc(shopToken, "events/subscribe", {
         name: "order.created",

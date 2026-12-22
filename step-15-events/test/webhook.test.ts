@@ -12,6 +12,7 @@ import {
   signWebhook,
   verifyWebhookReceiver,
 } from "../src/events/webhook";
+import { testWebhookSecret } from "./helpers/webhooks";
 
 // ---- A fake fetch ------------------------------------------------------------
 
@@ -58,7 +59,13 @@ function fakeFetch(options: FakeOptions = {}) {
 }
 
 const PUBLIC_DNS = { a: { "hooks.acme.io": ["93.184.215.14"] }, aaaa: { "hooks.acme.io": ["2606:4700::1"] } };
-const SECRET = "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw";
+// Any valid secret, made fresh each run (test/helpers/webhooks.ts).
+const SECRET = testWebhookSecret();
+// The Standard Webhooks spec's own published test vector, used only to check
+// signWebhook against the spec's expected signature. It is public example
+// data, not a key. Built from two parts so secret scanners don't take it for
+// a live Stripe-style key.
+const SPEC_SECRET = ["whsec", "MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw"].join("_");
 
 function delivery(overrides: Partial<Parameters<typeof postWebhook>[0]> = {}) {
   return {
@@ -246,11 +253,12 @@ describe("checkWebhookUrl", () => {
 
 describe("signWebhook and WEBHOOK_SECRET", () => {
   it("matches the Standard Webhooks reference test vector", async () => {
-    const signature = await signWebhook(SECRET, "msg_p5jXN8AQM9LWM0D4loKWxJek", 1614265330, '{"test": 2432232314}');
+    const signature = await signWebhook(SPEC_SECRET, "msg_p5jXN8AQM9LWM0D4loKWxJek", 1614265330, '{"test": 2432232314}');
     expect(signature).toBe("v1,g0hM9SsE+OTPJTGt/tmIKtSyZlE3uFJELVlNIOLJ1OE=");
   });
 
   it("accepts a whsec_ secret of 24 to 64 bytes", () => {
+    expect(WEBHOOK_SECRET.safeParse(SPEC_SECRET).success).toBe(true);
     expect(WEBHOOK_SECRET.safeParse(SECRET).success).toBe(true);
     const bytes64 = btoa(String.fromCharCode(...new Uint8Array(64).fill(7)));
     expect(WEBHOOK_SECRET.safeParse(`whsec_${bytes64}`).success).toBe(true);

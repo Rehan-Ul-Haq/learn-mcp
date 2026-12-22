@@ -24,6 +24,7 @@ import { PLAYBOOK_URI, REVIEW_URI } from "../../src/skills/source";
 import { requireConnector } from "../../test/helpers/db";
 import { connectBrowser, connectMemberOf, connectNewUser, type Connection, mcpClient } from "../../test/helpers/oauth";
 import { rpc } from "../../test/helpers/tasks";
+import { testWebhookSecret } from "../../test/helpers/webhooks";
 
 const SHARED = { orgId: "demo_margalla_supplies", database: "HYPERDRIVE" };
 const DEDICATED = { orgId: "retailer_test", database: "HYPERDRIVE_RETAILER" };
@@ -472,7 +473,7 @@ describe.each(DIRECTIONS)("%s can't reach %s", { timeout: 240_000 }, (_attacker,
       eventName: "order.created",
       url: "https://hooks.attacker.io/steal",
       arguments: "{}",
-      secret: "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw",
+      secret: testWebhookSecret(),
       expiresAt: Date.now() + 3_600_000,
     });
     await attackerState.markWebhookVerified(hookId);
