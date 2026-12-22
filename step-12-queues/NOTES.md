@@ -1,9 +1,13 @@
 Live server: https://learn-mcp-step-12.rehan-panaversity.workers.dev/mcp
 Route: FDE Hackathon
-Hours: total (to fill in)
+Hours: total 2
 Defence video: not done (step 12 isn't a milestone)
 
 # Step 12 notes: Background work with Queues
+
+## In my words
+
+For long jobs, we can't rely on a simple tool call, because the connection can drop and the Worker instance can change, and nothing stays in a Worker's memory. So the tool puts the work on a Cloudflare queue in chunks and answers at once with an import ID. The queue holds the chunks, and the Worker's consumer saves them one by one, even if the instance changes, because Cloudflare keeps the messages and retries a chunk that fails. The status is kept in Neon, not in the queue, so `get_import_status` can always tell how far the import got.
 
 ## What I built and how to run it
 
@@ -41,7 +45,9 @@ npm run db:migrate:all      # Neon migrations on every company database (:produc
 - **Neon:** `step-12` and `step-12-dev` in the shared project, branched from step 11's, so migrations 0001 to 0011 were already there. The retailer (dedicated) database's `step-12` and `step-12-dev` are in a new Neon project, so they started empty: every migration (0001 to 0013) was run there, and `retailer_test` was seeded for the tests.
 
 - **Deploy (2026-12-22):** version `3a05de21`, to the second Cloudflare account, with a newly generated `BETTER_AUTH_SECRET` uploaded through `--secrets-file` (the file was deleted straight after). The deploy created the `UserState` Durable Object class and attached the Worker as producer for `learn-mcp-step-12-order-imports` and consumer for it and for `learn-mcp-step-12-order-imports-dlq`. Without a token, `/mcp` answers 401 with `WWW-Authenticate: Bearer resource_metadata=".../.well-known/oauth-protected-resource/mcp"`, and a made-up token gets 401 too. Both queues' backlogs were 0 (`npx cf queues metrics get <queue id>`).
-- **Sample import:** `samples/sample-import.csv`, 18 rows in 13 orders: 7 good orders (11 rows, one of them from 2025) and 6 bad ones (7 rows): an unknown product, quantity `12x`, a date in 2027, 2026-02-30, an unknown customer, and a product twice in one order.
+- **Seeding (2026-12-22):** step 12's sign-in database is new, so Sara signed up again and got a new company. `npm run db:seed:production -- <companyId>` copied the Indus Traders demo data into it (13 customers, 19 products, 150 orders), and `npm run embed:production -- <companyId>` loaded its three policy documents (15 passages) and embedded its 19 product descriptions with bge-m3. Omar signed up again too (in ChatGPT) and got a new company, which is the enterprise company again: `npm run db:seed:production -- <companyId> HYPERDRIVE_RETAILER` put the same demo data in the retailer production database (and deleted the demo companies there, so it holds only Omar's company), `embed:production` loaded its search data, and a `tenants` row (`enterprise`, `HYPERDRIVE_RETAILER`) in the live D1 routes his company there.
+- **Sample import:** `samples/sample-import.csv`, 18 rows in 13 orders: 7 good orders (11 rows, one of them from 2025) and 6 bad ones (7 rows): an unknown product, quantity `12x`, a date in 2027, 2026-02-30, an unknown customer, and a product twice in one order. Imported in Claude.
+- **Second sample:** `samples/sample-import-chatgpt.csv`, imported in ChatGPT by Omar, whose company is on the enterprise tier, so this import also shows the queue consumer writing to a company's dedicated database: 16 rows in 12 orders, 6 good orders (9 rows, one from 2024) and 6 bad ones (7 rows): an unknown product, quantity 0, month 13, an unknown customer, one order with two dates, and a date before 2000.
 
 ## Queues in my own words (prompt 2)
 
@@ -111,6 +117,22 @@ The first three were my choices when Claude asked (2026-12-22). The rest came ou
 | Table names | `order_imports` and `order_import_rows` | They say what they hold and sit together with the order tables | `imports`, the prompt's wording |
 | Row numbers | As a spreadsheet shows them (header = row 1) | The user can find "row 7" in their own file | Counting from the first data row |
 
+## Tested in Claude and ChatGPT (2026-12-22)
+
+| | Claude (`claude.png`) | ChatGPT (`chatgpt.png`, `chatgpt-status.png`) |
+| --- | --- | --- |
+| Signed in as | Sara, admin of Sara's company | Omar, admin of Omar's company |
+| Tier and database | shared (shared Neon database) | enterprise (his own retailer database) |
+| CSV | `samples/sample-import.csv`, 18 rows, 13 orders | `samples/sample-import-chatgpt.csv`, 16 rows, 12 orders |
+| Import ID | `7718eb3f-d537-47aa-bffa-0dbfb88b562d` | `509ead03-4760-44f7-b49a-44ea31712601` |
+| Queued, then last row recorded (UTC) | 04:49:15, 04:49:31 (16 s) | 04:52:48, 04:53:27 (39 s: the retailer database is in Singapore) |
+| Result | finished: 11 rows done (7 orders), 7 failed, 0 pending | finished: 9 rows done (6 orders), 7 failed, 0 pending |
+| Failures, by problem | repeated product (2 rows), unknown product, bad quantity, future date, bad date, unknown customer | mixed order (2 rows), unknown product, bad quantity (0), bad date (month 13), unknown customer, too old (1999) |
+
+Both match what the sample files were built to produce. ChatGPT asked me to confirm before calling `bulk_import_orders` (it writes data); Claude showed the tool call. In Claude, `list_orders` for November 2026 then showed the six November orders from the import next to the existing ones, priced at list price; S-1006 (dated 2025-06-20) is saved but outside that month.
+
+Queue backlogs right after both imports (`npx cf queues metrics get`, 04:53:54 UTC): 0 messages on `learn-mcp-step-12-order-imports` and 0 on the dead-letter queue. Each import was one message, consumed and acked within seconds; nothing reached the dead-letter queue.
+
 ## Queue or Workflow?
 
 A queue suits this import because it is many independent pieces of work: each batch of orders can be saved on its own, in any order, and retried on its own. A Workflow (step 13) suits one job with ordered steps, waits and a status to check, such as "build a report, wait for a manager's approval, then send it".
@@ -127,8 +149,25 @@ Today the CSV travels as text in the tool call, so it passes through the model a
 
 ## Tests
 
-(to fill in after the test run)
+`npm test` (2026-12-22): **34 files, 567 tests, all passed** (about 7½ minutes, against my step-12-dev branches). New in step 12:
+
+| File | Tests | What it proves |
+| --- | --- | --- |
+| `test/import-csv.test.ts` | 29 | The CSV reader (quotes, CRLF, blank lines, BOM), the header and size limits (1,000 rows yes, 1,001 no; 25 lines per order yes, 26 no), problem rows named by spreadsheet row, orders never split across messages, and every row check with its kind of problem |
+| `test/import-consumer.test.ts` | 12 | The same message twice, and two deliveries racing, give one order each; bad orders fail with reasons while good ones are saved; **a user removed after batch 1, or demoted to member, stops the import** (`refused`, nothing written, and re-adding them doesn't restart it); an envelope naming another company's or another user's import writes nothing; the dead-letter consumer fails the leftover rows and leaves saved ones alone; an enterprise company's import lands in its own database; malformed messages are acked without writing; a database failure is retried with backoff |
+| `test/bulk-import.test.ts` | 6 | Through real sign-in and a real MCP client: annotations; a member is refused; a wrong header queues nothing; a real import goes through the local queue and consumer, and `get_import_status` reports it finished with its failures summarized; a colleague and another company get the same "no import" answer as an unused ID |
+| `test/schema.test.ts` | +7 | The database refuses a failed row without a problem or reason, a saved row with a problem, an unknown problem, and row 1 (the header) |
+
+The existing tests that list every company table or every tool now include the two new tables and tools (role check, query check, grants, cross-tenant attempts, tenant context, data matrix). The query check's rule 2 now allows a line break in `forTenant(ctx`, because a formatter had put `ctx` on its own line; the rule itself is unchanged.
+
+Known leftover: each test run leaves a few `order_imports` and failed-row records on the dev branches (the connector role can't delete them). No orders are created and no test counts these tables.
 
 ## Practice
 
+Practice: not done yet (the fifteen questions in the step README; not graded).
+
 ## Reflection
+
+- What I learned: For long jobs we can't rely on a simple tool call, because the connection can drop and the worker instance can change. So we use a Cloudflare queue. The work goes in chunks, the worker saves them in the background, and the status stays in Neon, not in the queue.
+- What was hard, and how I got past it: I got confused when one client imports and the other checks: are they in the same org or not? Then I understood the company comes from the account I sign in with. Claude was Sara and ChatGPT was Omar, so each one imported its own CSV into its own company.
+- What I will learn next on my own: Cloudflare Workflows in step 13, and when to use a Workflow instead of a queue.

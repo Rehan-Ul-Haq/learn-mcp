@@ -11,7 +11,7 @@
 //     list prices change later. The model can't send a price at all.
 //   - the order number, made here, so the model can't pick or reuse one.
 
-import type { Client } from "pg";
+import type { DbClient as Client } from "../db/client";
 
 export const MAX_LINES = 25;
 export const MAX_QUANTITY = 10_000; // the same limit as the order_items CHECK

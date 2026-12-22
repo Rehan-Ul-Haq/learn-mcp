@@ -24,6 +24,10 @@
 // and pg supports real transactions, which step 6's row-level security needs.
 
 import { Client } from "pg";
+
+// The connection type, for code that runs queries inside forTenant (the SQL
+// modules). They import it from here, so only src/db/ ever names the driver.
+export type DbClient = Client;
 import { describeDatabaseUrl } from "./url";
 
 // Long enough for Neon to wake a sleeping compute (a cold start takes a few

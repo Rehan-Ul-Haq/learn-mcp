@@ -3,7 +3,7 @@
 // security and the `org_id = $1` filter both keep it to one company
 // (test/query-check.test.ts reads every statement here).
 
-import type { Client } from "pg";
+import type { DbClient as Client } from "../db/client";
 import type { ImportRow } from "./messages";
 
 export const INSERT_IMPORT_SQL = `
