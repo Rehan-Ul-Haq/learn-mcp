@@ -169,7 +169,7 @@ export async function consentPage(request: Request): Promise<Response> {
     .first<{ name: string | null; uri: string | null; redirectUris: string }>();
   // Only show where the user will be sent if it is one of the app's own
   // registered addresses (Better Auth refuses any other on Allow anyway).
-  if (!client || !parseList(client.redirectUris).includes(redirectUri)) return expired();
+  if (!client || !parseList(client.redirectUris).some((registered) => redirectMatches(registered, redirectUri))) return expired();
   // The same company the token will carry (see effectiveCompany).
   const companyId = await effectiveCompany(db, session.user.id, session.session.activeOrganizationId);
   const company = await db
@@ -364,6 +364,39 @@ ${body}
 function hostOf(uri: string): string {
   const parsed = new URL(uri);
   return parsed.host || uri;
+}
+
+// Is `requested` one of the app's own return addresses? Exactly equal, with
+// one exception: a native app (Claude Code, a desktop client) registers a
+// loopback address such as http://localhost/callback and then listens on
+// whatever port is free, so for loopback hosts any port matches, as OAuth
+// for native apps requires (RFC 8252, section 7.3). Scheme, host, path and
+// query must still match exactly, so this can't send a code anywhere but the
+// user's own machine. Step 15 found it: Claude Code's sign-in came back as
+// http://localhost:<port>/callback and this page said "expired".
+const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+export function redirectMatches(registered: string, requested: string): boolean {
+  if (registered === requested) return true;
+  let a: URL;
+  let b: URL;
+  try {
+    a = new URL(registered);
+    b = new URL(requested);
+  } catch {
+    return false;
+  }
+  return (
+    a.protocol === "http:" &&
+    b.protocol === "http:" &&
+    LOOPBACK_HOSTS.has(a.hostname) &&
+    a.hostname === b.hostname &&
+    a.pathname === b.pathname &&
+    a.search === b.search &&
+    a.username === "" &&
+    b.username === "" &&
+    a.password === "" &&
+    b.password === ""
+  );
 }
 
 function parseList(json: string): string[] {

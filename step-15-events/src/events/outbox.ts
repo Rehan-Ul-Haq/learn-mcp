@@ -19,7 +19,7 @@
 // row-level security applies on top (book lesson 19.9).
 
 import { env } from "cloudflare:workers";
-import type { Client } from "pg";
+import type { DbClient as Client } from "../db/client";
 import { z } from "zod";
 import { TIME_ZONE, todayIn } from "../sales/place-order";
 import { type TenantEnvelope, tenantEnvelopeSchema } from "../tenant/names";
