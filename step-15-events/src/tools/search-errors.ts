@@ -1,0 +1,22 @@
+import type { CallToolResult } from "@modelcontextprotocol/server";
+import { EmbeddingError } from "../search/vectors";
+
+// When the question can't be embedded (Workers AI down, the daily free
+// allowance used up, a model that answered in the wrong shape), the search
+// can't run. The model is told so plainly, so it doesn't fill the gap from
+// memory. Logged without the question: it is the user's own text.
+export function embeddingErrorResult(error: unknown, what: string): CallToolResult {
+  if (!(error instanceof EmbeddingError)) throw error;
+  console.error("search.embed_failed", { what });
+  return {
+    isError: true,
+    content: [
+      {
+        type: "text",
+        text:
+          `The ${what} couldn't be searched right now: ${error.message} Try again in a moment, and meanwhile ` +
+          "don't answer it from general knowledge.",
+      },
+    ],
+  };
+}
