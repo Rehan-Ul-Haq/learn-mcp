@@ -31,7 +31,7 @@ const DIRECTIONS = [
 
 const TABLES = [
   "customers", "categories", "products", "orders", "order_items", "staging.flat_sales", "company_settings",
-  "company_playbook", "policy_documents", "policy_passages", "order_imports", "order_import_rows",
+  "company_playbook", "policy_documents", "policy_passages", "order_imports", "order_import_rows", "sales_reports",
 ];
 
 // What a company really has, read as that company.
@@ -114,6 +114,19 @@ describe.each(DIRECTIONS)("%s can't reach %s", { timeout: 240_000 }, (_attacker,
   it("through any tool, even by naming its customers, products, orders and people", async () => {
     const target = facts.get(victim)!;
     const theirAdmin = await emailOf(admins.get(victim)!);
+    // Step 13: a report in the victim's company, waiting to be built, whose
+    // ID the attacker somehow learned.
+    const victimReport = crypto.randomUUID();
+    await forTenant(
+      victim,
+      (db) =>
+        db.query("INSERT INTO sales_reports (org_id, report_id, started_by, request_id, year) VALUES ($1, $2, $3, 'xt', 2024)", [
+          victim.orgId,
+          victimReport,
+          `xt-${victimReport.slice(0, 8)}`, // a new "user" each run (one running report per user)
+        ]),
+      { write: true },
+    );
     const ranges = { limit: 50 };
     const attempts: Record<string, Record<string, unknown>[]> = {
       whoami: [{}],
@@ -161,6 +174,12 @@ describe.each(DIRECTIONS)("%s can't reach %s", { timeout: 240_000 }, (_attacker,
       // nothing; the status tool shows only the attacker's own imports.
       bulk_import_orders: [{ csv: `order_ref,order_date,customer,product,quantity\nXT-1,2025-01-02,${csvField(target.customer)},${csvField(target.product)},1` }],
       get_import_status: [{}],
+      // Step 13: a report of the attacker's OWN company (the tool takes no
+      // company); and the victim's report, by its real ID, which the status
+      // and approval tools must treat exactly like an ID nobody used.
+      start_sales_report: [{ year: 2024 }],
+      get_report_status: [{}, { report_id: victimReport }],
+      approve_report: [{ report_id: victimReport }],
     };
     const secrets = [...target.secrets, theirAdmin, victim.orgId];
     let sawOwnData = false;
@@ -191,7 +210,8 @@ describe.each(DIRECTIONS)("%s can't reach %s", { timeout: 240_000 }, (_attacker,
               : quoted(args);
           for (const typed of echoes) text = text.replaceAll(typed, "");
           expect(secrets.filter((s) => text.includes(s)), `${name} ${JSON.stringify(args)}`).toEqual([]);
-          if (["create_order", "remove_member", "submit_draft"].includes(name)) expect(result.isError, name).toBe(true);
+          if (["create_order", "remove_member", "submit_draft", "approve_report"].includes(name)) expect(result.isError, name).toBe(true);
+          if (name === "get_report_status" && args.report_id) expect(text, name).toContain("You have no report with ID");
         }
       }
     });

@@ -41,6 +41,8 @@ const TENANT_TABLES = [
   // Step 12: the bulk imports and what happened to each CSV row.
   "order_imports",
   "order_import_rows",
+  // Step 13: the year-end sales reports.
+  "sales_reports",
   "policy_documents",
   "policy_passages",
   "staging.flat_sales",

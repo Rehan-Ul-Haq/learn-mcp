@@ -96,6 +96,7 @@ describe("the connector role has only the rights the tools need", () => {
             "company_playbook",
             "order_imports",
             "order_import_rows",
+            "sales_reports",
             "policy_documents",
             "policy_passages",
             "staging.flat_sales",
@@ -121,6 +122,8 @@ describe("the connector role has only the rights the tools need", () => {
       // record, once written, is never changed or deleted.
       order_imports: "select,insert,update",
       order_import_rows: "select,insert",
+      // Step 13: a report is added, and only its status and totals change.
+      sales_reports: "select,insert,update",
       // Replacing a document deletes it; its passages go with it.
       policy_documents: "select,insert,delete",
       policy_passages: "select,insert",

@@ -324,6 +324,11 @@ describe("4. tools", { timeout: 180_000 }, () => {
     // insert as create_order, and each user reads only their own.
     bulk_import_orders: "writes orders in the background; test/import-consumer.test.ts and test/bulk-import.test.ts",
     get_import_status: "the user's own imports, not sales; test/bulk-import.test.ts",
+    // Step 13: reports are built by the Workflow in the background, and each
+    // user sees only their own (admins: their company's).
+    start_sales_report: "starts a background report; test/report-tools.test.ts and test/sales-report-workflow.test.ts",
+    get_report_status: "a saved report, checked against an oracle in test/sales-report-workflow.test.ts",
+    approve_report: "sends an approval to a run; test/report-tools.test.ts",
   };
 
   const clients: Record<string, McpClient> = {};

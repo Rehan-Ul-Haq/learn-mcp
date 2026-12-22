@@ -84,14 +84,14 @@ export default defineConfig(({ mode }) => ({
       // instead, from CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE
       // in .dev.vars.
       HYPERDRIVE: bindings.hyperdrive({
-        id: "REPLACE-WITH-HYPERDRIVE-ID", // learn-mcp-step-13 (second Cloudflare account)
+        id: "090f350e647345b9bf7d6272e29de1f5", // learn-mcp-step-13 (second Cloudflare account)
       }),
       // A dedicated database, for the one enterprise company whose row in the
       // tenants table names this binding (src/db/router.ts). Same role, same
       // migrations, caching off. Created the same way, named
       // learn-mcp-step-13-retailer.
       HYPERDRIVE_RETAILER: bindings.hyperdrive({
-        id: "REPLACE-WITH-HYPERDRIVE-RETAILER-ID", // learn-mcp-step-13-retailer (second Cloudflare account)
+        id: "4a439cab5eaa43529594f67fdbe445a2", // learn-mcp-step-13-retailer (second Cloudflare account)
       }),
 
       // A cache of each company's settings (src/tenant/settings.ts). Every key
@@ -129,6 +129,19 @@ export default defineConfig(({ mode }) => ({
       // later step that copied this config with the same name would take this
       // step's messages.
       ORDER_IMPORTS: bindings.queue<OrderImportMessage>({ name: "learn-mcp-step-13-order-imports" }),
+
+      // Step 13: the sales report Workflow (src/reports/workflow.ts), declared
+      // under `exports` below. The tools start a run with
+      // env.SALES_REPORT.create(), check it with get(id).status() and send it
+      // the approval with get(id).sendEvent(). The binding names this same
+      // Worker, like USER_STATE; the tests use it to drive runs step by step.
+      // The name must match the export's, and carries the step number so a
+      // later step's Workflow is a different one.
+      SALES_REPORT: bindings.workflow({
+        name: "learn-mcp-step-13-sales-report",
+        worker: "learn-mcp-step-13",
+        exportName: "SalesReportWorkflow",
+      }),
     },
     // Step 12: the CONSUMER side. This same Worker's queue() handler
     // (src/index.ts, then src/imports/consumer.ts) receives the messages.
@@ -172,6 +185,10 @@ export default defineConfig(({ mode }) => ({
     // the Workers Free plan, and the one Cloudflare recommends for new classes.
     exports: {
       UserState: exports.durableObject({ storage: "sqlite" }),
+      // Step 13: the class that builds year-end sales reports, a
+      // WorkflowEntrypoint. Cloudflare creates the Workflow on deploy; its
+      // runs keep their saved steps across crashes and redeploys.
+      SalesReportWorkflow: exports.workflow({ name: "learn-mcp-step-13-sales-report" }),
     },
   },
 }));

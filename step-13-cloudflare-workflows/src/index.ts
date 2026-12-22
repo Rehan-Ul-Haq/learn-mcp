@@ -15,6 +15,9 @@ import { resolveTenant, tenantFrom, toAuthInfo } from "./tenant/context";
 // `exports`). The handler below stays stateless; tools reach a user's object
 // through userState(ctx) in src/state/user-state-client.ts.
 export { UserState } from "./state/user-state";
+// Step 13: the same goes for the Workflow class (declared under `exports` in
+// cloudflare.config.ts), which builds year-end sales reports.
+export { SalesReportWorkflow } from "./reports/workflow";
 
 // Created once, when the Worker starts. The handler holds no request data:
 // it calls createServer() for every request, so each request gets its own

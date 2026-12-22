@@ -2,6 +2,9 @@ import { McpServer } from "@modelcontextprotocol/server";
 import type { TenantContext } from "./tenant/context";
 import { registerBulkImportOrders } from "./tools/bulk-import-orders";
 import { registerGetImportStatus } from "./tools/get-import-status";
+import { registerApproveReport } from "./tools/approve-report";
+import { registerGetReportStatus } from "./tools/get-report-status";
+import { registerStartSalesReport } from "./tools/start-sales-report";
 import { registerAnswerBusinessQuestion } from "./tools/answer-business-question";
 import { registerCompareDesigns } from "./tools/compare-designs";
 import { registerCompanySettings } from "./tools/company-settings";
@@ -41,7 +44,7 @@ export interface ServerOptions {
 export function createServer({ ctx }: ServerOptions): McpServer {
   const server = new McpServer({
     name: "learn-mcp-step-13",
-    version: "0.12.0",
+    version: "0.13.0",
   });
 
   // Tools: the model decides when to call them.
@@ -83,6 +86,14 @@ export function createServer({ ctx }: ServerOptions): McpServer {
   // (src/imports/consumer.ts) saves them; get_import_status reports progress.
   registerBulkImportOrders(server, ctx);
   registerGetImportStatus(server, ctx);
+
+  // Step 13: year-end sales reports, built by a Cloudflare Workflow
+  // (src/reports/workflow.ts). start_sales_report starts a run and answers
+  // at once; get_report_status follows it; approve_report (admins only)
+  // sends the approval the run waits for before it publishes.
+  registerStartSalesReport(server, ctx);
+  registerGetReportStatus(server, ctx);
+  registerApproveReport(server, ctx);
 
   // Step 10: skills. Admins set the company's playbook here; every member
   // gets it as the company-playbook skill.

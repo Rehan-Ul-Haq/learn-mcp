@@ -40,6 +40,10 @@ const VALID_ARGUMENTS: Record<string, Record<string, unknown>> = {
   // Step 12: the bulk import and its status.
   bulk_import_orders: { csv: "order_ref,order_date,customer,product,quantity\nA-1,2025-01-02,Someone,Something,1" },
   get_import_status: {},
+  // Step 13: the sales report tools.
+  start_sales_report: { year: 2024 },
+  get_report_status: {},
+  approve_report: { report_id: "00000000-0000-4000-8000-000000000000" },
 };
 
 describe("resolveTenant", () => {
