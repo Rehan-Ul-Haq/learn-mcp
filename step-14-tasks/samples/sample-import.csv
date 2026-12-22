@@ -1,0 +1,19 @@
+order_ref,order_date,customer,product,quantity
+S-1001,2026-11-03,accounts@kbc.example,Basmati Rice 5kg,4
+S-1001,2026-11-03,accounts@kbc.example,Biryani Masala 50g,20
+S-1001,2026-11-03,accounts@kbc.example,Canola Oil 5L,2
+S-1002,2026-11-05,Bismillah Kiryana Store,Chakki Atta 10kg,10
+S-1002,2026-11-05,Bismillah Kiryana Store,Daal Chana 1kg,15
+S-1003,2026-11-08,bookings@shalimarbanquet.example,Black Tea 950g,6
+S-1004,2026-11-12,events@greenvalley.example,Banaspati Ghee 1kg,8
+S-1004,2026-11-12,events@greenvalley.example,Daal Masoor 1kg,12
+S-1005,2026-11-15,Faisal Super Mart,Basmati Rice 5kg,3
+S-1006,2025-06-20,Khan Brothers General Store,Canola Oil 5L,1
+S-1007,2026-11-18,accounts@kbc.example,Green Tee 500g,5
+S-1008,2026-11-19,faisal.mart@mail.example,Daal Chana 1kg,12x
+S-1009,2027-01-15,Bismillah Kiryana Store,Basmati Rice 5kg,2
+S-1010,2026-02-30,Khan Brothers General Store,Daal Masoor 1kg,4
+S-1011,2026-11-20,Lahore Sweets House,Black Tea 950g,3
+S-1012,2026-11-21,events@greenvalley.example,Chakki Atta 10kg,2
+S-1012,2026-11-21,events@greenvalley.example,Chakki Atta 10kg,1
+S-1013,2026-11-22,"Shalimar Banquet Hall",Biryani Masala 50g,"7"
