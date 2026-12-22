@@ -2,7 +2,7 @@
 
 Made by the work-checker skill (scripts/check.py). No AI: the same files always give the same report. Saved unedited; to change it, run the check again.
 
-**Read:** `step-11-durable-objects/README.md` (its Submission checklist); the files in `step-11-durable-objects`; git (tracked files, tags, changes)
+**Read:** `step-11-durable-objects/README.md` (its Submission checklist); the files in `step-11-durable-objects`; git (tracked files, tags, changes); `npm run typecheck`, `npm test` and the architecture check
 
 ## Exceptions to look into (25)
 
@@ -28,7 +28,7 @@ Made by the work-checker skill (scripts/check.py). No AI: the same files always 
 - [ ] Secrets: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it
 - [ ] Secrets: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it
 - [ ] Secrets: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it
-- [ ] The bootcamp's stack and tenancy rules (AGENTS.md): cloudflare.config.ts still sets nodejs_compat
+- [ ] Secrets: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it
 - [ ] The bootcamp's stack and tenancy rules (AGENTS.md): a schema has an ID field that may let the caller choose the company or user: `step-11-durable-objects/src/auth/sso-setup.ts` line 182 (`companyId`); `step-11-durable-objects/src/tools/whoami.ts` line 21 (`companyId`); `step-11-durable-objects/src/tools/whoami.ts` line 21 (`userId`) (fine only if it isn't a tool's input)
 - [ ] The bootcamp's stack and tenancy rules (AGENTS.md): 3 files import the driver: `step-11-durable-objects/src/sales/create-order.ts`, `step-11-durable-objects/src/db/client.ts`, `step-11-durable-objects/src/db/tenant.ts`
 
@@ -71,7 +71,7 @@ Made by the work-checker skill (scripts/check.py). No AI: the same files always 
 | `dist/` (build output) is not committed | yes |
 | A lockfile is committed | yes |
 | Tag step-11-done | not checked: not tagged yet: tag the commit in GitHub Desktop once the step is finished |
-| Everything is committed | not checked: 17 changed or new file(s) not committed yet (review them in GitHub Desktop) |
+| Everything is committed | not checked: 21 changed or new file(s) not committed yet (review them in GitHub Desktop) |
 
 **Secrets**
 
@@ -86,6 +86,7 @@ Made by the work-checker skill (scripts/check.py). No AI: the same files always 
 | `step-11-durable-objects/.dev.vars.example` line 54 | **no**: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it |
 | `step-11-durable-objects/.dev.vars.production` line 1 | **no**: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it |
 | `step-11-durable-objects/.dev.vars.production` line 2 | **no**: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it |
+| `step-11-durable-objects/step-check-review.md` line 18 | **no**: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it |
 | `step-11-durable-objects/vitest.config.ts` line 25 | **no**: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it |
 | `step-11-durable-objects/test/db-url.test.ts` line 6 | **no**: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it |
 | `step-11-durable-objects/test/db-url.test.ts` line 31 | **no**: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it |
@@ -99,7 +100,7 @@ Made by the work-checker skill (scripts/check.py). No AI: the same files always 
 | No wrangler config: the step is configured in cloudflare.config.ts | yes |
 | No wrangler dependency | yes |
 | compatibilityDate is set in cloudflare.config.ts | yes |
-| No nodejs_compat flag (on by default from 2026-08-04) | **no**: cloudflare.config.ts still sets nodejs_compat |
+| No nodejs_compat flag (on by default from 2026-08-04) | yes |
 | The Worker is named learn-mcp-step-11 | yes |
 | No earlier step's name left in the config | yes |
 | MCP SDK v2 (@modelcontextprotocol/server), not v1 | yes |
@@ -121,11 +122,19 @@ Made by the work-checker skill (scripts/check.py). No AI: the same files always 
 | Only a small tenant/data module imports the database driver | **no**: 3 files import the driver: `step-11-durable-objects/src/sales/create-order.ts`, `step-11-durable-objects/src/db/client.ts`, `step-11-durable-objects/src/db/tenant.ts` |
 | A cross-tenant test suite is in the step | yes |
 
-**Typecheck, tests and architecture**
+**Typecheck, tests and architecture (--run)**
 
 | Check | Result |
 | --- | --- |
-| Not run | not checked: run again with --run in your project thread or the Code tab, after `npm install` |
+| `npm run typecheck` passes | yes |
+| `npm test` passes | yes |
+| `test` summary | yes: Test Files  31 passed (31) / Tests  506 passed (506) / Duration  440.85s (tests 95%, transform 3%, setup 2%) |
+
+**Saved checker reports**
+
+| Check | Result |
+| --- | --- |
+| `step-11-durable-objects/step-check.md` is unedited | yes |
 
 
-Seal (lets `stepcheck` confirm this report is unedited): 8f2b3ede39530494
+Seal (lets `stepcheck` confirm this report is unedited): af611294e44c5d47

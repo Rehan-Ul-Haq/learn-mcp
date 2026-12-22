@@ -222,6 +222,16 @@ describe("CIMD fetcher limits", () => {
     await expect(fetchClientMetadataResource("https://client.example/metadata.json")).rejects.toThrow(/redirect/);
   });
 
+  // Step 11: chatgpt.com answers a refresh with 304 when its document hasn't
+  // changed. That isn't a redirect, and refusing it broke ChatGPT's sign-in.
+  it("passes 304 Not Modified back to the plugin instead of calling it a redirect", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 304, headers: { etag: 'W/"1"' } }));
+    const response = await fetchClientMetadataResource("https://client.example/metadata.json", {
+      headers: { "if-none-match": 'W/"1"' },
+    });
+    expect(response.status).toBe(304);
+  });
+
   it("refuses a response over 64 KB", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("x".repeat(65 * 1024)));
     await expect(fetchClientMetadataResource("https://client.example/metadata.json")).rejects.toThrow(/too large/);

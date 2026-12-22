@@ -57,7 +57,12 @@ export const fetchClientMetadataResource: MetadataFetch = async (input, init) =>
     signal: AbortSignal.any(signals),
   });
 
-  if (response.status >= 300 && response.status < 400) {
+  // 304 Not Modified is not a redirect: it is the answer to the plugin's
+  // "has this changed?" refresh (If-None-Match), and the plugin keeps using
+  // its stored copy. Step 11 found that refusing it broke every ChatGPT
+  // sign-in after the first: chatgpt.com sends an ETag, so each refresh got
+  // 304, and the plugin reported "Failed to fetch metadata document".
+  if (response.status >= 300 && response.status < 400 && response.status !== 304) {
     throw new Error(`Client metadata URL redirected (HTTP ${response.status}); redirects are refused`);
   }
 

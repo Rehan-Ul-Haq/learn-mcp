@@ -1,6 +1,7 @@
-Live server: https://learn-mcp-step-11.rehan-panaversity.workers.dev/mcp   (not deployed yet)
-Route: [FILL: Semester edition / On my own / FDE Hackathon, keep one]
-Hours: [FILL: in class ___ · at home ___ · total ___]
+Live server: https://learn-mcp-step-11.rehan-panaversity.workers.dev/mcp
+Route: FDE Hackathon
+Hours: total 2.5
+Defence video: not done (step 11 isn't a milestone)
 
 # Step 11 notes: Durable Objects
 
@@ -39,7 +40,10 @@ npm run db:migrate:all      # Neon migrations on every company database (:produc
 - **My own resources:** Worker `learn-mcp-step-11`, D1 `learn-mcp-step-11-auth` (auth migrations applied, local then remote), KV `learn-mcp-step-11-settings`, Hyperdrive `learn-mcp-step-11` and `learn-mcp-step-11-retailer` (both as the connector role `stockroom_app`, query caching off) and a new `BETTER_AUTH_SECRET`. Nothing is shared with step 10.
 - **Neon:** branches `step-11` and `step-11-dev` in both the shared project and the retailer project, each made from step 10's branch, so migrations 0001 to 0011 were already there. Step 11 adds no Neon migration: drafts and counts live in the Durable Object, not in Neon.
 - **A second Cloudflare account:** my first account hit the free plan's limit of 10 Hyperdrive configs (error 2019). No earlier step had been graded yet, so I couldn't delete an earlier step's configs. From step 11 on I deploy to a second free Cloudflare account: a `cf` auth profile called `second-account`, bound to this folder, with the workers.dev subdomain `rehan-panaversity`. That is why the live URL is different from step 10's.
-- **To clean up by hand:** the step 11 resources I first made on the old account (the D1 database, the KV namespace and one Hyperdrive config) are unused and I still have to delete them there. [FILL: date deleted]
+- **To clean up by hand:** the step 11 resources I first made on the old account (the D1 database, the KV namespace and one Hyperdrive config) are unused and I still have to delete them there.
+- **Deploy (2026-12-21):** the first deploy created the `UserState` Durable Object class ("Durable Object exports reconciliation: Created: UserState") and used `--secrets-file` with a newly generated `BETTER_AUTH_SECRET`; the file was deleted straight after. Version `3233d509`. Without a token, `/mcp` answers 401 with `WWW-Authenticate: Bearer resource_metadata=".../.well-known/oauth-protected-resource/mcp"`, and a made-up token gets 401 too.
+- **Seeding (2026-12-21):** step 11's sign-in database is new, so Sara's and Omar's companies got new IDs when they signed up. Sara's company got the demo Indus Traders sales on the shared database with `npm run db:seed:production` (150 orders). Omar's company is the enterprise company again: I moved step 10 Omar's data on the retailer branch to his new company ID (copy with the same row IDs, then delete the old rows) in one transaction that committed only after every table's count matched (18 orders, 40 order lines, 3 policy documents, 15 passages, the playbook), then added his `tenants` row (`enterprise`, `HYPERDRIVE_RETAILER`). The seed script copies products but not their search embeddings, so Claude reported "the catalog search isn't set up"; `npm run embed:production` then loaded Sara's three Indus policy documents (15 passages) and embedded her 19 product descriptions with bge-m3.
+- **A ChatGPT sign-in bug, fixed (2026-12-21):** ChatGPT failed with `invalid_client`, "Failed to fetch metadata document (network error or redirect blocked)". ChatGPT's client ID is a metadata document at `https://chatgpt.com/oauth/client.json`, which sends an `ETag`. The first sign-in worked; every refresh after it asks "has it changed?" and gets `304 Not Modified`, and `src/auth/cimd-fetch.ts` refused every 3xx as a redirect. Claude's document has no `ETag`, so Claude never hit it. The fetcher now lets 304 through (it isn't a redirect), with a test in `test/security.test.ts`. Redeployed as version `3fc78d39`; the same request that failed now goes on to the sign-in page. The bug has been in the fetcher since step 7.
 
 ## The plan (prompt 2)
 
@@ -88,25 +92,33 @@ Cloudflare gives every name its own object and its own storage, so the name is t
 
 | Check | Result | Date |
 | --- | --- | --- |
-| `npm run typecheck` | [FILL after the full run] | [FILL] |
-| `test/user-state.test.ts` (names, draft, 24-hour alarm) | [FILL after the full run] | [FILL] |
-| `test/draft-order.test.ts` (five tools, annotations, submit, a fix with remove_from_draft, two submits at once) | [FILL after the full run] | [FILL] |
-| `test/rate-limit.test.ts` (20 of 25 at once, sliding window, limit before the 403) | [FILL after the full run] | [FILL] |
-| `tests/tenancy/cross-tenant.test.ts` (with the draft tools) | [FILL after the full run] | [FILL] |
-| `npm test`, whole suite | [FILL after the full run] | [FILL] |
-| Live: `/mcp` without a token | [FILL after deploy] | [FILL] |
-| Claude: draft over several messages, submitted, rate-limit error | [FILL] (`claude.png`) | [FILL] |
-| ChatGPT: the same | [FILL] (`chatgpt.png`) | [FILL] |
+| `npm run typecheck` | Passes | 2026-12-21 |
+| `test/user-state.test.ts` (names, draft, 24-hour alarm) | Passes, in the whole-suite run below | 2026-12-21 |
+| `test/draft-order.test.ts` (five tools, annotations, submit, a fix with remove_from_draft, two submits at once) | Passes, in the whole-suite run below | 2026-12-21 |
+| `test/rate-limit.test.ts` (20 of 25 at once, sliding window, limit before the 403) | Passes, in the whole-suite run below | 2026-12-21 |
+| `tests/tenancy/cross-tenant.test.ts` (with the draft tools) | Passes, in the whole-suite run below | 2026-12-21 |
+| `npm test`, whole suite | **507 of 507 passed**, 31 of 31 files (495 s), after the ChatGPT fix and its test (506 of 506 before it, run by the work-checker with `--run`) | 2026-12-21 |
+| Live: `/mcp` without a token | 401 with `resource_metadata`; a made-up token also 401 | 2026-12-21 |
+| Claude: draft over several messages, submitted, rate-limit error | Works: order `SO-261222-RJNPF`, limit hit after 19 calls (`claude.png`, `claude-rate-limit.png`) | 2026-12-22 |
+| ChatGPT: the same | Works: order `SO-261222-MVJQD`, limit hit at call 20 (`chatgpt.png`, `chatgpt-submit.png`, `chatgpt-rate-limit.png`) | 2026-12-22 |
 
-Screenshots: [FILL: commit claude.png and chatgpt.png showing a draft built over several messages and submitted, plus the rate-limit error, in each client]
+Screenshots, in this folder:
+
+| File | What it shows |
+| --- | --- |
+| `claude.png` | Claude, signed in as Sara: a draft for Karachi Biryani Centre built over several messages (the rice merges from 4 + 3 into 7), Black Tea added and then taken out with `remove_from_draft`, and the same draft shown in a new chat |
+| `claude-rate-limit.png` | Claude: 25 separate `add_to_draft` calls; 19 go through, then "Rate limit reached: at most 20 changes per user every 60 seconds. Nothing was saved. Try again in 18 seconds." with the wait counting down (18, 17, 16 …). The submit just before it, order `SO-261222-RJNPF`, used one of the 20. Then `clear_draft` empties the test draft and leaves the order alone |
+| `chatgpt.png` | ChatGPT, signed in as Omar (the enterprise company): a draft for Roots Grammar School built over several messages (A4 paper merges from 10 + 5 into 15), Staplers added and then taken out with `remove_from_draft` |
+| `chatgpt-rate-limit.png` | ChatGPT: 19 `add_to_draft` calls go through and the 20th gets the rate-limit error. ChatGPT asked me to confirm before `clear_draft` (it is marked destructive), and that clear, sent within the same minute, was refused by the limit too |
+| `chatgpt-submit.png` | ChatGPT: the finished draft shown with "Ready to submit" and ChatGPT's own "Confirm & place order" button, then `submit_draft` saves order `SO-261222-MVJQD` for Roots Grammar School (27 units, Rs 34,900, at each product's list price) and reports "Draft status: Cleared" |
+
 
 ## Practice
 
-Practice: [FILL: your 15 answers, before opening the key]
+Practice: not done
 
 ## Reflection
 
-<!-- Write these three lines yourself, in your own words. -->
-- What I learned:
-- What was hard, and how I got past it:
-- What I will learn next on my own:
+- What I learned: how to keep per-user state in a Cloudflare Durable Object, one object per user in each company, named from the verified token. I learned how a rate limit works and built one in the Durable Object: at most 20 changes a minute, counted exactly, even when calls arrive at the same time.
+- What was hard, and how I got past it: ChatGPT stopped signing in with "Failed to fetch metadata document", while Claude worked on the same server. The first ChatGPT sign-in worked; after that the server asks chatgpt.com if its document has changed, chatgpt.com answers 304 Not Modified, and our fetcher treated every 3xx answer as a redirect and refused it. Claude's document never gets a 304, so Claude never hit it. I found it by reproducing the error on the live server and checking what chatgpt.com answers, then let 304 through, added a test and redeployed.
+- What I will learn next on my own: Cloudflare Queues, for background work like bulk imports (step 12).
