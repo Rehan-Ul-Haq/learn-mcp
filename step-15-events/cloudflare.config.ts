@@ -28,6 +28,12 @@ export default defineConfig(({ mode }) => ({
   worker: {
     // Each step deploys as its own Worker, so earlier steps stay live while they are graded.
     name: "learn-mcp-step-15",
+    // Step 15: Workers Logs, so the console.log lines (events.listed,
+    // events.subscribe_attempt, events.delivered, ...) can be read with
+    // `npx cf observability tail --worker learn-mcp-step-15` and in the
+    // dashboard. Step 17 builds logs and traces properly. No secret is ever
+    // logged: the code logs IDs, names, hosts and counts.
+    observability: { enabled: true },
     // The day this step was created, in UTC. Node.js compatibility is on by
     // default from 2026-08-04, so this step sets no compatibility flags.
     compatibilityDate: "2026-12-22",

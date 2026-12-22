@@ -80,10 +80,11 @@ const unsubscribeParams = z.looseObject({
 export function attachEvents(server: McpServer, ctx: TenantContext): void {
   const low = server.server;
 
-  low.setRequestHandler("events/list", { params: z.looseObject({}).optional() }, async () => ({
-    resultType: "complete",
-    events: EVENT_NAMES.map((name) => describeEvent(EVENTS[name])),
-  }));
+  low.setRequestHandler("events/list", { params: z.looseObject({}).optional() }, async () => {
+    // Logged so we can see which clients really use the extension.
+    console.log("events.listed", { orgId: ctx.orgId, userId: ctx.userId, clientId: ctx.clientId });
+    return { resultType: "complete", events: EVENT_NAMES.map((name) => describeEvent(EVENTS[name])) };
+  });
 
   low.setRequestHandler("events/poll", { params: pollParams }, async (params) => {
     const name = eventName(params.name);
@@ -113,6 +114,28 @@ export function attachEvents(server: McpServer, ctx: TenantContext): void {
   });
 
   low.setRequestHandler("events/subscribe", { params: subscribeParams }, async (params) => {
+    // Every attempt is logged, with the callback's host only (never its path,
+    // which may carry a token, and never the secret), so a client whose
+    // subscription fails can be told why.
+    const attempt = {
+      orgId: ctx.orgId,
+      userId: ctx.userId,
+      clientId: ctx.clientId,
+      name: String(params.name).slice(0, 100),
+      mode: params.delivery.mode,
+      host: hostOf(params.delivery.url),
+      ttlMs: params.ttlMs,
+    };
+    console.log("events.subscribe_attempt", attempt);
+    try {
+      return await subscribe(params);
+    } catch (error) {
+      console.warn("events.subscribe_refused", { ...attempt, reason: error instanceof Error ? error.message.slice(0, 300) : "unknown" });
+      throw error;
+    }
+  });
+
+  const subscribe = async (params: z.infer<typeof subscribeParams>) => {
     const name = eventName(params.name);
     const args = checkArguments(name, params.arguments);
     if (params.delivery.mode !== "webhook") {
@@ -148,7 +171,7 @@ export function attachEvents(server: McpServer, ctx: TenantContext): void {
     const cursor = await forTenant(ctx, async (db) => (await db.query<{ seq: string }>(LATEST_SEQ_SQL, [ctx.orgId])).rows[0].seq);
     console.log("events.subscribed", { orgId: ctx.orgId, userId: ctx.userId, name, subscriptionId: id, ttlMs });
     return { resultType: "complete", id, refreshBefore: new Date(expiresAt).toISOString(), cursor, truncated: false };
-  });
+  };
 
   low.setRequestHandler("events/unsubscribe", { params: unsubscribeParams }, async (params) => {
     const name = eventName(params.name);
@@ -167,7 +190,13 @@ export function attachEvents(server: McpServer, ctx: TenantContext): void {
   });
 
   // Declared in server/discover. No listChanged: the two events never change at run time.
-  low.registerCapabilities({ extensions: { [EVENTS_EXTENSION]: {} } });
+  // Twice, on purpose:
+  //   - extensions["io.modelcontextprotocol/events"], the standard way (SEP-3415);
+  //   - a top-level `events: {}`, which ChatGPT's MCP Events docs show
+  //     (developers.openai.com/plugins/build/mcp-events, following an earlier
+  //     draft of the extension). Other clients ignore a key they don't know.
+  // ServerCapabilities has no `events` key, hence the cast.
+  low.registerCapabilities({ extensions: { [EVENTS_EXTENSION]: {} }, events: {} } as Parameters<typeof low.registerCapabilities>[0]);
 }
 
 // ---- helpers ---------------------------------------------------------------
@@ -194,6 +223,15 @@ async function subscriptionId(ctx: Pick<TenantContext, "orgId" | "userId">, name
   const key = [ctx.orgId, ctx.userId, name, url, args].join("\n");
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key)));
   return `sub_${Array.from(digest.slice(0, 12), (b) => b.toString(16).padStart(2, "0")).join("")}`;
+}
+
+// The callback URL's host, for logs. Nothing else of the URL is logged.
+function hostOf(url: string | undefined): string | null {
+  try {
+    return url ? new URL(url).host : null;
+  } catch {
+    return "(not a URL)";
+  }
 }
 
 function invalid(message: string): ProtocolError {

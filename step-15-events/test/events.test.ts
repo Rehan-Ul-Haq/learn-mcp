@@ -414,6 +414,14 @@ describe("the Events methods", { timeout: 60_000 }, () => {
   }, 60_000);
   afterAll(() => shopClient?.close());
 
+  it("server/discover declares Events both ways: the standard extension, and the top-level key ChatGPT's docs show", async () => {
+    const { result, error } = await rpc(shopToken, "server/discover", {});
+    expect(error).toBeUndefined();
+    const capabilities = result?.capabilities as Record<string, unknown>;
+    expect(capabilities.extensions).toMatchObject({ "io.modelcontextprotocol/events": {} });
+    expect(capabilities.events).toEqual({});
+  });
+
   it("events/list describes both events, offered by poll and webhook", async () => {
     const { result } = await rpc(shopToken, "events/list", {});
     const events = (result?.events ?? []) as { name: string; delivery: string[] }[];
