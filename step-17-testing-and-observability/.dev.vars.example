@@ -65,3 +65,9 @@ CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_RETAILER=postgresql://s
 #   DATABASE_URL=postgresql://neondb_owner:...@ep-yyyy-yyyy.REGION.aws.neon.tech/neondb?sslmode=require
 #   DATABASE_URL_RETAILER=postgresql://neondb_owner:...@ep-wwww-wwww.REGION.aws.neon.tech/neondb?sslmode=require
 # used by `npm run db:migrate:production` and `db:connector-password:production`.
+
+# Step 17: `npm run evals` sends the eval prompts to the Claude API with this
+# key, and costs a little per run. Only the script on your computer reads it:
+# never make it a Worker secret. The evals' sign-in to your server is kept
+# apart, in .dev.vars.evals (git-ignored), written by `npm run evals:sign-in`.
+ANTHROPIC_API_KEY=
