@@ -6,6 +6,7 @@
 import type { Client } from "@modelcontextprotocol/client";
 import { RESOURCE_MIME_TYPE, RESOURCE_URI_META_KEY } from "@modelcontextprotocol/ext-apps/server";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import packageSource from "../package.json?raw";
 import { MAX_FORM_CHOICES } from "../src/sales/catalog";
 import { fitToBudget, summaryText } from "../src/tools/open-order-form";
 import { RESULT_BUDGET, resultSize } from "../src/widgets/budget";
@@ -40,6 +41,11 @@ describe("the widgets", { timeout: 30_000 }, () => {
 
   afterAll(async () => {
     await Promise.all([ana, bilal].map((client) => client?.close()));
+  });
+
+  it("come from a server that gives this step's own name and version", () => {
+    const { name, version } = JSON.parse(packageSource) as { name: string; version: string };
+    expect(ana.getServerVersion()).toMatchObject({ name, version });
   });
 
   it("are linked from exactly four tools, by the standard key and the older one", async () => {

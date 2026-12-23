@@ -11,6 +11,8 @@
     "deploy": "npm run build:widgets && cf deploy",
     "typecheck": "cf workers types && tsc && tsc -p widgets",
     "test": "npm run build:widgets && vitest run",
+    "test:unit": "npm run build:widgets && TEST_SUITE=unit vitest run",
+    "test:integration": "npm run build:widgets && TEST_SUITE=integration vitest run",
     "auth:migrate:local": "node scripts/auth-migrate.ts local",
     "auth:migrate:remote": "node scripts/auth-migrate.ts remote",
     "db:status": "node --env-file-if-exists=.dev.vars scripts/migrate.ts status",

@@ -18,15 +18,31 @@ const HYPERDRIVE_VAR = "CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE
 const TEST_CONNECTOR_URL = process.env[HYPERDRIVE_VAR] ?? devVars[HYPERDRIVE_VAR] ?? "";
 const TEST_OWNER_DATABASE_URL = process.env.DATABASE_URL ?? devVars.DATABASE_URL ?? "";
 
+// Step 17: the suite in two halves (npm test runs both).
+//   npm run test:unit         one function at a time. No Neon and no secrets, so
+//                             it takes seconds, and CI can run it anywhere.
+//   npm run test:integration  everything else: mostly real sign-ins and MCP
+//                             calls, against your step-17-dev branches.
+// A new test file counts as integration until it is listed here.
+const UNIT_TESTS = [
+  "auth-schema", "config", "db-url", "embeddings", "event-definitions", "import-csv", "migrations", "redirect-matches",
+  "report-task-mapping", "security-md", "tenant-names", "untrusted", "user-state", "webhook", "widget-logic",
+].map((name) => `test/${name}.test.ts`);
+const ALL_TESTS = ["test/**/*.test.ts", "tests/**/*.test.ts"];
+const SUITE = process.env.TEST_SUITE ?? "all";
+if (!["all", "unit", "integration"].includes(SUITE)) throw new Error(`TEST_SUITE is "${SUITE}": use unit or integration.`);
+
 // The local Workers runtime reads the HYPERDRIVE binding's local database from
 // this variable, and refuses to start without one. A placeholder keeps the tests that don't
 // touch Neon running when .dev.vars has no connector string yet; the Neon
 // tests then fail with a clear message (test/helpers/db.ts).
 const MISSING = "postgresql://missing:missing@127.0.0.1:9/missing";
-process.env[HYPERDRIVE_VAR] = TEST_CONNECTOR_URL || MISSING;
+// The unit half never gets the real strings, so a test listed there by mistake
+// fails instead of quietly using a database.
+process.env[HYPERDRIVE_VAR] = (SUITE !== "unit" && TEST_CONNECTOR_URL) || MISSING;
 // The same for the enterprise company's own database.
 const RETAILER_VAR = `${HYPERDRIVE_VAR}_RETAILER`;
-process.env[RETAILER_VAR] = process.env[RETAILER_VAR] || devVars[RETAILER_VAR] || MISSING;
+process.env[RETAILER_VAR] = (SUITE !== "unit" && (process.env[RETAILER_VAR] || devVars[RETAILER_VAR])) || MISSING;
 
 // Runs the tests inside the Workers runtime (workerd), using the same
 // cloudflare.config.ts as `cf dev` and `cf deploy`.
@@ -56,12 +72,14 @@ export default defineConfig(async () => {
             BETTER_AUTH_URL: "http://localhost:8787",
             MCP_RESOURCE_URL: "http://localhost:8787/mcp",
             EMBEDDINGS: "test",
-            TEST_OWNER_DATABASE_URL,
+            TEST_OWNER_DATABASE_URL: SUITE === "unit" ? "" : TEST_OWNER_DATABASE_URL,
           },
         },
       }),
     ],
     test: {
+      include: SUITE === "unit" ? UNIT_TESTS : ALL_TESTS,
+      exclude: ["**/node_modules/**", ...(SUITE === "integration" ? UNIT_TESTS : [])],
       setupFiles: ["./test/apply-migrations.ts"],
       // Many tests open real connections to Neon, at a second or two each from
       // far away. Vitest's default of 5 seconds fails them on a slow moment.

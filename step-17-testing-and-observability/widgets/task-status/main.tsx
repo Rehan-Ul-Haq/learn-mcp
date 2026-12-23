@@ -11,7 +11,8 @@ import {
 } from "../../src/widgets/contracts";
 import { formatCount, formatMonth, formatRs } from "../shared/format";
 import { Empty, ErrorBox, Loading, Waiting } from "../shared/StateViews";
-import { callTool, resultText, useWidget } from "../shared/useWidget";
+import { resultText } from "../shared/result";
+import { callTool, useWidget } from "../shared/useWidget";
 import "../shared/styles.css";
 
 // TaskStatus (step 14): a sales report's progress, then the finished report.

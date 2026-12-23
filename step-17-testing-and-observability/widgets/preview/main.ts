@@ -1,4 +1,5 @@
 import { AppBridge, PostMessageTransport } from "@modelcontextprotocol/ext-apps/app-bridge";
+import { version } from "../../package.json";
 // The BUILT widgets (npm run build:widgets, which widgets:preview runs first):
 // the very files the server sends to Claude and ChatGPT.
 import orderForm from "../dist/order-form/index.html?raw";
@@ -76,7 +77,7 @@ async function show() {
 
   const bridge = new AppBridge(
     null,
-    { name: "Stockroom preview host", version: "0.12.0" },
+    { name: "Stockroom preview host", version },
     { serverTools: {}, updateModelContext: { text: {} } },
     { hostContext: { theme } },
   );

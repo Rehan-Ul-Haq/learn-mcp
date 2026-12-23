@@ -3,7 +3,8 @@ import { createRoot } from "react-dom/client";
 import { SUMMARY_GROUPS, type SalesSummaryOutput, salesSummaryOutput, type SummaryGroup } from "../../src/widgets/contracts";
 import { formatCount, formatMonth, formatMonthShort, formatPeriod, formatRs } from "../shared/format";
 import { Empty, ErrorBox, Waiting } from "../shared/StateViews";
-import { callTool, parseResult, useWidget } from "../shared/useWidget";
+import { parseResult } from "../shared/result";
+import { callTool, useWidget } from "../shared/useWidget";
 import "../shared/styles.css";
 
 // The sales chart, shown with get_sales_summary's result: the period's totals,

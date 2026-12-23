@@ -9,7 +9,8 @@ import {
 } from "../../src/widgets/contracts";
 import { formatRs } from "../shared/format";
 import { Empty, ErrorBox, Waiting } from "../shared/StateViews";
-import { callTool, parseResult, resultText, useWidget } from "../shared/useWidget";
+import { parseResult, resultText } from "../shared/result";
+import { callTool, useWidget } from "../shared/useWidget";
 import "../shared/styles.css";
 
 // The order form, shown with open_order_form's result: the company's

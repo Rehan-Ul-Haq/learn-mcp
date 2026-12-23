@@ -3,7 +3,8 @@ import { createRoot } from "react-dom/client";
 import { type ListOrdersOutput, listOrdersOutput } from "../../src/widgets/contracts";
 import { formatCount, formatPeriod, formatRs } from "../shared/format";
 import { Empty, ErrorBox, Waiting } from "../shared/StateViews";
-import { callTool, parseResult, useWidget } from "../shared/useWidget";
+import { parseResult } from "../shared/result";
+import { callTool, useWidget } from "../shared/useWidget";
 import "../shared/styles.css";
 
 // The orders table, shown with list_orders' result.

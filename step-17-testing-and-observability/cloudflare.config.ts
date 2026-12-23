@@ -100,14 +100,14 @@ export default defineConfig(({ mode }) => ({
       // instead, from CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE
       // in .dev.vars.
       HYPERDRIVE: bindings.hyperdrive({
-        id: "REPLACE_WITH_STEP_17_HYPERDRIVE_ID", // learn-mcp-step-17 (third Cloudflare account)
+        id: "3fd58e9b643c43679a22dc1a9141ab48", // learn-mcp-step-17 (third Cloudflare account)
       }),
       // A dedicated database, for the one enterprise company whose row in the
       // tenants table names this binding (src/db/router.ts). Same role, same
       // migrations, caching off. Created the same way, named
       // learn-mcp-step-17-retailer.
       HYPERDRIVE_RETAILER: bindings.hyperdrive({
-        id: "REPLACE_WITH_STEP_17_RETAILER_HYPERDRIVE_ID", // learn-mcp-step-17-retailer (third Cloudflare account)
+        id: "552880d8f9c74fa4890d947d2186e2c2", // learn-mcp-step-17-retailer (third Cloudflare account)
       }),
 
       // A cache of each company's settings (src/tenant/settings.ts). Every key

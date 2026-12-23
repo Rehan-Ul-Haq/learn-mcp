@@ -1,4 +1,5 @@
 import { McpServer } from "@modelcontextprotocol/server";
+import { version } from "../package.json";
 import type { TenantContext } from "./tenant/context";
 import { registerBulkImportOrders } from "./tools/bulk-import-orders";
 import { registerGetImportStatus } from "./tools/get-import-status";
@@ -50,7 +51,8 @@ export interface ServerOptions {
 export function createServer({ ctx }: ServerOptions): McpServer {
   const server = new McpServer({
     name: "learn-mcp-step-17",
-    version: "0.14.0",
+    // Read from package.json, so it can't go stale: it said 0.14.0 until step 17.
+    version,
   });
 
   // Step 16: every tool registered below is rate-limited and audited

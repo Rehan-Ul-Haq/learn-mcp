@@ -1,10 +1,8 @@
 import type { App } from "@modelcontextprotocol/ext-apps";
 import { useApp, useHostStyles } from "@modelcontextprotocol/ext-apps/react";
 import { useEffect, useState } from "react";
-import type { z } from "zod";
-
-// What a tool call returns, as the host hands it to the widget.
-export type ToolResult = Awaited<ReturnType<App["callServerTool"]>>;
+import { version } from "../../package.json";
+import type { ToolResult } from "./result";
 
 export interface Widget {
   // Connected to the host; null while connecting (or if it failed).
@@ -27,7 +25,7 @@ export function useWidget(name: string): Widget {
   const [cancelled, setCancelled] = useState(false);
 
   const { app, error } = useApp({
-    appInfo: { name, version: "0.12.0" },
+    appInfo: { name, version },
     capabilities: {},
     // The frame's height follows the page's, so nothing is cut off or padded.
     autoResize: true,
@@ -68,29 +66,6 @@ function useSafeArea(app: App | null): void {
     app.addEventListener("hostcontextchanged", apply);
     return () => app.removeEventListener("hostcontextchanged", apply);
   }, [app]);
-}
-
-// The text a tool sent, for errors: create_order and the rest explain what
-// went wrong in words the user can act on.
-export function resultText(result: ToolResult): string {
-  return result.content
-    .map((block) => (block.type === "text" ? block.text : ""))
-    .filter(Boolean)
-    .join("\n");
-}
-
-export type Parsed<T> = { ok: true; data: T } | { ok: false; message: string };
-
-// Reads a result with the same zod schema the tool declares as its
-// outputSchema (src/widgets/contracts.ts), so a widget never draws a result
-// it doesn't understand.
-export function parseResult<T>(schema: z.ZodType<T>, result: ToolResult): Parsed<T> {
-  if (result.isError) return { ok: false, message: resultText(result) || "The tool reported an error." };
-  const parsed = schema.safeParse(result.structuredContent);
-  if (!parsed.success) {
-    return { ok: false, message: "This result isn't in the shape this screen expects. The answer in the chat has the details." };
-  }
-  return { ok: true, data: parsed.data };
 }
 
 // Calls one of this server's tools from the widget. The host sends the call to
