@@ -1,0 +1,95 @@
+# Step 17: the checks every push has to pass.
+#
+#   checks       the architecture check, the typecheck, the retrieval question
+#                set and the unit tests. No secrets, no database, no Cloudflare
+#                sign-in, about 2 minutes.
+#   integration  the tenant isolation suite, then every other integration test:
+#                real sign-ins and MCP calls against the step-17-dev branches on
+#                Neon. It needs three repository secrets (below).
+#
+# The evals (npm run evals) are not here: they call the Claude API and cost
+# money on every run, so they are run by hand before a release.
+#
+# Secrets, set once with `gh secret set` from your own terminal. They hold the
+# DEV branches' connection strings, never production's:
+#   STEP_17_DATABASE_URL          the shared dev branch's owner
+#   STEP_17_HYPERDRIVE            its connector (stockroom_app)
+#   STEP_17_HYPERDRIVE_RETAILER   the retailer dev branch's connector
+# After `npm run db:connector-password`, set the connector's secret again.
+
+name: step-17 CI
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# The integration tests share one dev database, so one run at a time. A newer
+# push waits: stopping a run halfway would leave its test companies behind.
+concurrency:
+  group: step-17-ci
+  cancel-in-progress: false
+
+defaults:
+  run:
+    working-directory: step-17-testing-and-observability
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: step-17-testing-and-observability/package-lock.json
+      # First, and before anything is installed: it needs only bash and grep.
+      - name: Architecture check
+        run: bash scripts/check-architecture.sh
+      - run: npm ci
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Retrieval question set (test embedder)
+        run: npm run eval:retrieval
+      - name: Unit tests
+        run: npm run test:unit
+
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      TEST_SUITE: integration
+      DATABASE_URL: ${{ secrets.STEP_17_DATABASE_URL }}
+      CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE: ${{ secrets.STEP_17_HYPERDRIVE }}
+      CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_RETAILER: ${{ secrets.STEP_17_HYPERDRIVE_RETAILER }}
+      # GitHub's computers are further from the database than yours, so each
+      # round trip takes longer. Longer limits, but no retries: a test that
+      # fails now and then can be a real bug (it was, on 2026-12-23).
+      SLOWER: --testTimeout=90000 --hookTimeout=120000
+    steps:
+      - name: The database secrets are set
+        working-directory: .
+        run: |
+          missing=0
+          for name in DATABASE_URL CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_RETAILER; do
+            if [ -z "${!name}" ]; then echo "::error::$name has no value. Set the repository secrets named at the top of step-17-ci.yml."; missing=1; fi
+          done
+          exit $missing
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: step-17-testing-and-observability/package-lock.json
+      - run: npm ci
+      - run: npm run build:widgets
+      - name: Tenant isolation suite
+        run: npx vitest run $SLOWER tests/tenancy test/data-matrix.test.ts test/isolation.test.ts test/two-users.test.ts
+      # Runs even if isolation failed, so one push shows everything that broke.
+      - name: Every other integration test
+        if: success() || failure()
+        run: npx vitest run $SLOWER --exclude 'tests/tenancy/**' --exclude test/data-matrix.test.ts --exclude test/isolation.test.ts --exclude test/two-users.test.ts

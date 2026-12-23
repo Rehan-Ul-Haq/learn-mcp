@@ -200,6 +200,10 @@ export interface OutboxRow {
   request_id: string;
 }
 
+// seq is sent as text (a bigint doesn't fit a JavaScript number), under its own
+// name. So sort by event_outbox.seq, never plain seq: plain seq in ORDER BY
+// means the text column, where "999" comes after "1000", and a poll could then
+// skip events for good (step 17 found it when the numbers passed 1000).
 const COLUMNS = "seq::text AS seq, event_id::text AS event_id, name, data, created_at, published_at, actor_user_id, request_id";
 
 export const FIND_EVENT_SQL = `SELECT ${COLUMNS} FROM event_outbox WHERE org_id = $1 AND event_id = $2::uuid`;
@@ -229,7 +233,7 @@ SELECT ${COLUMNS}
    AND seq > $3::bigint
    AND created_at <= now() - make_interval(secs => ${SETTLE_SECONDS})
    AND created_at >= now() - make_interval(secs => $4::float8 / 1000)
- ORDER BY seq
+ ORDER BY event_outbox.seq
  LIMIT $5`;
 
 // list_recent_events: the company's events, newest first, within `days`,
@@ -242,7 +246,7 @@ SELECT ${COLUMNS}
    AND ($2::text IS NULL OR name = $2)
    AND ($3::bigint IS NULL OR seq < $3::bigint)
    AND created_at >= now() - make_interval(days => $4::int)
- ORDER BY seq DESC
+ ORDER BY event_outbox.seq DESC
  LIMIT $5`;
 
 export function toOccurrence(row: OutboxRow): EventOccurrence {

@@ -103,7 +103,34 @@ logs 24 '{"key":"requestId","operation":"eq","type":"string","value":"PASTE-THE-
 npx cf observability tail --worker learn-mcp-step-17
 ```
 
-For traces, use `--view traces` in place of `--view events`.
+One whole trace: take `$metadata.traceId` from any line above, and it returns every span and log line in that request.
+
+```bash
+logs 24 '{"key":"$metadata.traceId","operation":"eq","type":"string","value":"PASTE-THE-TRACE-ID"}'
+```
+
+And the metrics, with a second helper:
+
+```bash
+# metrics <hours back> '<filters>' '<calculations>' '<group by>'
+metrics() {
+  local now=$(($(date +%s) * 1000))
+  npx cf o11y telemetry query --query-id adhoc --view calculations --chart-type aggregate --ignore-series --limit 50 \
+    --timeframe-from $((now - $1 * 3600000)) --timeframe-to $now \
+    --parameters-filters "[{\"key\":\"\$metadata.service\",\"operation\":\"eq\",\"type\":\"string\",\"value\":\"learn-mcp-step-17\"},$2]" \
+    --parameters-calculations "$3" --parameters-group-bys "$4"
+}
+
+# Calls and response times for each tool, by outcome
+metrics 24 '{"key":"event","operation":"eq","type":"string","value":"tool.call"}' \
+  '[{"operator":"count","alias":"calls"},{"operator":"median","key":"durationMs","keyType":"number","alias":"p50"},{"operator":"p95","key":"durationMs","keyType":"number","alias":"p95"}]' \
+  '[{"type":"string","value":"tool"},{"type":"string","value":"outcome"}]'
+
+# Requests and CPU time, by HTTP status
+metrics 24 '{"key":"faas.trigger","operation":"eq","type":"string","value":"http"}' \
+  '[{"operator":"count","alias":"requests"},{"operator":"p95","key":"cpu_time_ms","keyType":"number","alias":"cpu_p95"}]' \
+  '[{"type":"number","value":"http.response.status_code"}]'
+```
 
 ## What is never recorded
 

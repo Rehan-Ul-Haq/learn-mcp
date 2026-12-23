@@ -17,6 +17,7 @@
 //   3. The company is set in one place, with set_config(..., $1, true).
 //   4. The Worker never reads a database connection string.
 //   5. No tool knows which tier or database its company is on.
+//   6. No query sorts by a number it has turned into text (step 17).
 
 import { describe, expect, it } from "vitest";
 
@@ -165,5 +166,22 @@ describe("rule 4: the Worker holds no connection string", () => {
   it("never reads DATABASE_URL or the test-only owner string", () => {
     const reads = files.filter((f) => /env\.(DATABASE_URL\w*|TEST_OWNER_DATABASE_URL)\b/.test(f.text));
     expect(reads.map((f) => f.path)).toEqual([]);
+  });
+});
+
+// `SELECT seq::text AS seq ... ORDER BY seq` sorts the text, so 1000 comes
+// before 999. Sorting by the table's own column (event_outbox.seq) is right.
+describe("rule 6: a number sent as text is still sorted as a number", () => {
+  const sortsText = (text: string) => {
+    const asText = [...text.matchAll(/\b(?:\w+\.)?\w+::text AS (\w+)/gi)].map((m) => m[1]);
+    return asText.filter((name) => new RegExp(`ORDER BY\\s+(?:[\\w.]+(?:\\s+(?:ASC|DESC))?,\\s*)*${name}\\b(?!\\.)`, "i").test(text));
+  };
+  it("recognises the mistake, and the right way", () => {
+    expect(sortsText("SELECT seq::text AS seq FROM t ORDER BY seq DESC")).toEqual(["seq"]);
+    expect(sortsText("SELECT seq::text AS seq FROM t ORDER BY name, seq")).toEqual(["seq"]);
+    expect(sortsText("SELECT seq::text AS seq FROM t ORDER BY t.seq DESC")).toEqual([]);
+  });
+  it("no source file does it", () => {
+    expect(files.flatMap((f) => sortsText(f.text).map((name) => `${f.path}: ${name}`))).toEqual([]);
   });
 });

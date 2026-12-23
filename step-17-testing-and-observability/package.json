@@ -13,6 +13,7 @@
     "test": "npm run build:widgets && vitest run",
     "test:unit": "npm run build:widgets && TEST_SUITE=unit vitest run",
     "test:integration": "npm run build:widgets && TEST_SUITE=integration vitest run",
+    "check:architecture": "bash scripts/check-architecture.sh",
     "auth:migrate:local": "node scripts/auth-migrate.ts local",
     "auth:migrate:remote": "node scripts/auth-migrate.ts remote",
     "db:status": "node --env-file-if-exists=.dev.vars scripts/migrate.ts status",

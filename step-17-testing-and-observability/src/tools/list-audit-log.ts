@@ -30,7 +30,7 @@ SELECT audit_id::text AS audit_id,
    AND at > now() - make_interval(days => $2::int)
    AND ($3::text IS NULL OR action = $3)
    AND ($4::bigint IS NULL OR audit_id < $4::bigint)
- ORDER BY audit_id DESC
+ ORDER BY audit_log.audit_id DESC
  LIMIT $5`;
 // Newest first by insertion: rows can be written a moment out of call order
 // (each after its own answer), so `at`, the call's own start time, is what
