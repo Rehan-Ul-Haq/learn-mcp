@@ -31,6 +31,7 @@ import { describeProblem, repeatedProducts, TIME_ZONE, todayIn } from "../sales/
 import { loadCompanyDatabase, loadMembership } from "../tenant/context";
 import { FIND_IMPORT_SQL, type ImportProblem, MARK_REFUSED_SQL, RECORDED_ROWS_SQL, recordRows } from "./store";
 import { type ImportOrder, type ImportRow, type OrderImportMessage, orderImportMessageSchema, rowsOf } from "./messages";
+import { type SpanAttributes, withSpan } from "../observability/spans";
 
 export const IMPORT_QUEUE = "learn-mcp-step-17-order-imports";
 export const DEAD_LETTER_QUEUE = "learn-mcp-step-17-order-imports-dlq";
@@ -53,7 +54,7 @@ export async function handleQueueBatch(batch: MessageBatch<unknown>, env: Env): 
   if (batch.queue === DEAD_LETTER_QUEUE) return handleDeadLetterBatch(batch, env);
   // A queue this Worker doesn't consume: a configuration mistake. Retrying
   // can't help, so let the messages go to that queue's own dead-letter queue.
-  console.error("queue.unknown", { queue: batch.queue });
+  console.error({ event: "queue.unknown", queue: batch.queue });
   batch.retryAll();
 }
 
@@ -64,18 +65,19 @@ export async function handleImportBatch(batch: MessageBatch<unknown>, env: Env):
     const parsed = orderImportMessageSchema.safeParse(msg.body);
     if (!parsed.success) {
       // A retry can't fix a malformed message. Log where it is, never its body.
-      console.error("import.bad_message", { id: msg.id, issues: parsed.error.issues.length });
+      console.error({ event: "import.bad_message", id: msg.id, issues: parsed.error.issues.length });
       msg.ack();
       continue;
     }
     try {
-      await importMessage(parsed.data, env.AUTH_DB);
+      await withSpan("queue.process", aboutMessage("order-imports", msg, parsed.data), () => importMessage(parsed.data, env.AUTH_DB));
       msg.ack();
     } catch (error) {
       // The database didn't answer, or a bug. Try again later, waiting longer
       // each time; after the last try the message goes to the dead-letter queue.
       const delaySeconds = RETRY_BASE_SECONDS * 2 ** (msg.attempts - 1);
-      console.warn("import.retry", {
+      console.warn({
+        event: "import.retry",
         importId: parsed.data.importId,
         batchNo: parsed.data.batchNo,
         attempt: msg.attempts,
@@ -85,6 +87,20 @@ export async function handleImportBatch(batch: MessageBatch<unknown>, env: Env):
       msg.retry({ delaySeconds });
     }
   }
+}
+
+// Step 17: which message a span is about. A queue message starts a new trace,
+// so the request ID is what leads back to the tool call that sent it.
+function aboutMessage(queue: string, msg: Message<unknown>, { importId, batchNo, tenant }: OrderImportMessage): SpanAttributes {
+  return {
+    "messaging.destination.name": queue,
+    "messaging.message.id": msg.id,
+    "stockroom.attempt": msg.attempts,
+    "stockroom.request_id": tenant.requestId,
+    "stockroom.org_id": tenant.orgId,
+    "stockroom.import_id": importId,
+    "stockroom.batch_no": batchNo,
+  };
 }
 
 // Handles one message. Returns what happened to each order, for logs and tests.
@@ -112,13 +128,13 @@ export async function importMessage(message: OrderImportMessage, authDb: D1Datab
     if (outcome.kind === "mismatch") {
       // Not this company's import, or not this user's: a forged or broken
       // message. Nothing was written. Log it for the audit trail and drop it.
-      console.error("import.tenant_mismatch", { ...log, orgId: message.tenant.orgId });
+      console.error({ event: "import.tenant_mismatch", ...log, orgId: message.tenant.orgId });
       return outcomes;
     }
     outcomes.push(outcome.kind);
-    if (outcome.kind === "refused") console.warn("import.refused", { ...log, reason: outcome.reason });
+    if (outcome.kind === "refused") console.warn({ event: "import.refused", ...log, reason: outcome.reason });
   }
-  console.log("import.batch_done", { ...log, outcomes });
+  console.log({ event: "import.batch_done", ...log, outcomes });
   return outcomes;
 }
 
@@ -310,15 +326,16 @@ export async function handleDeadLetterBatch(batch: MessageBatch<unknown>, env: E
   for (const msg of batch.messages) {
     const parsed = orderImportMessageSchema.safeParse(msg.body);
     if (!parsed.success) {
-      console.error("import.dead_letter_bad_message", { actor: IMPORT_DEAD_LETTER_IDENTITY, id: msg.id });
+      console.error({ event: "import.dead_letter_bad_message", actor: IMPORT_DEAD_LETTER_IDENTITY, id: msg.id });
       msg.ack();
       continue;
     }
     try {
-      await recordDeadLetter(parsed.data, env.AUTH_DB);
+      await withSpan("queue.process", aboutMessage("order-imports-dlq", msg, parsed.data), () => recordDeadLetter(parsed.data, env.AUTH_DB));
       msg.ack();
     } catch (error) {
-      console.warn("import.dead_letter_retry", {
+      console.warn({
+        event: "import.dead_letter_retry",
         actor: IMPORT_DEAD_LETTER_IDENTITY,
         importId: parsed.data.importId,
         code: error instanceof DatabaseError ? error.code : "not_database",
@@ -352,7 +369,7 @@ export async function recordDeadLetter(message: OrderImportMessage, authDb: D1Da
     { write: true },
   );
   const actor = IMPORT_DEAD_LETTER_IDENTITY;
-  if (result === "mismatch") console.error("import.dead_letter_tenant_mismatch", { actor, importId: message.importId, orgId });
-  else console.warn("import.dead_lettered", { actor, importId: message.importId, batchNo: message.batchNo, rows: rowsOf(message).length });
+  if (result === "mismatch") console.error({ event: "import.dead_letter_tenant_mismatch", actor, importId: message.importId, orgId });
+  else console.warn({ event: "import.dead_lettered", actor, importId: message.importId, batchNo: message.batchNo, rows: rowsOf(message).length });
   return result;
 }

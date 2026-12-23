@@ -4,6 +4,7 @@
 import type { CallToolResult } from "@modelcontextprotocol/server";
 import { DatabaseError } from "../db/client";
 import { oneLine } from "../security/untrusted";
+import { withErrorType } from "../security/outcome";
 
 type Cell = string | number | boolean | null;
 
@@ -50,7 +51,7 @@ export function outsiderFields(rows: Record<string, unknown>[]): string[] {
 // Anything else is a bug, so it is thrown and the SDK reports it.
 export function databaseErrorResult(error: unknown): CallToolResult {
   if (!(error instanceof DatabaseError)) throw error;
-  return { isError: true, content: [{ type: "text", text: error.message }] };
+  return withErrorType({ isError: true, content: [{ type: "text", text: error.message }] }, "database");
 }
 
 export const NO_DATA =

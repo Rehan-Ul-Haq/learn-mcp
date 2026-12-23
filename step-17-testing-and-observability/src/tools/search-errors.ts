@@ -1,5 +1,6 @@
 import type { CallToolResult } from "@modelcontextprotocol/server";
 import { EmbeddingError } from "../search/vectors";
+import { withErrorType } from "../security/outcome";
 
 // When the question can't be embedded (Workers AI down, the daily free
 // allowance used up, a model that answered in the wrong shape), the search
@@ -7,8 +8,8 @@ import { EmbeddingError } from "../search/vectors";
 // memory. Logged without the question: it is the user's own text.
 export function embeddingErrorResult(error: unknown, what: string): CallToolResult {
   if (!(error instanceof EmbeddingError)) throw error;
-  console.error("search.embed_failed", { what });
-  return {
+  console.error({ event: "search.embed_failed", what });
+  const result: CallToolResult = {
     isError: true,
     content: [
       {
@@ -22,4 +23,5 @@ export function embeddingErrorResult(error: unknown, what: string): CallToolResu
       },
     ],
   };
+  return withErrorType(result, "workers_ai");
 }

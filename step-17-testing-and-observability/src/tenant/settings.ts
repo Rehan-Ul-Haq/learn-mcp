@@ -68,6 +68,6 @@ export async function updateSettings(ctx: TenantContext, changes: Partial<Compan
   );
   // After the commit, so a reader can't refill the cache from the old row. The
   // change is already saved, so a failed clear only means waiting for expiry.
-  await env.SETTINGS.delete(tenantKey(ctx, "settings")).catch(() => console.warn("settings.cache_clear_failed", { orgId: ctx.orgId }));
+  await env.SETTINGS.delete(tenantKey(ctx, "settings")).catch(() => console.warn({ event: "settings.cache_clear_failed", orgId: ctx.orgId }));
   return settings;
 }

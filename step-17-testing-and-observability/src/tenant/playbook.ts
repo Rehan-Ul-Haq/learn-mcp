@@ -78,6 +78,6 @@ export async function updatePlaybook(ctx: TenantContext, input: Playbook): Promi
     { write: true },
   );
   // After the commit, so a reader can't refill the cache from the old row.
-  await env.SETTINGS.delete(tenantKey(ctx, "playbook")).catch(() => console.warn("playbook.cache_clear_failed", { orgId: ctx.orgId }));
+  await env.SETTINGS.delete(tenantKey(ctx, "playbook")).catch(() => console.warn({ event: "playbook.cache_clear_failed", orgId: ctx.orgId }));
   return playbook;
 }

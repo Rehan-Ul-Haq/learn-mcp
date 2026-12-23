@@ -141,7 +141,7 @@ describe("company settings", { timeout: 60_000 }, () => {
     const ana = await connectNewUser();
     const other = await connectNewUser();
     try {
-      expect((await callTool(ana, "get_company_settings")).data).toEqual({ currency: "PKR", fiscal_year_start_month: 7, sales_threshold: 0 });
+      expect((await callTool(ana, "get_company_settings")).data).toEqual({ currency: "PKR", fiscal_year_start_month: 7, sales_threshold: 0, monthly_target: null });
       expect(await cached(ana)).not.toBeNull();
 
       const updated = await callTool(ana, "update_company_settings", { sales_threshold: 50000.5 });
@@ -150,11 +150,17 @@ describe("company settings", { timeout: 60_000 }, () => {
 
       await callTool(ana, "update_company_settings", { currency: "USD" });
       const bilal = await connectMemberOf(ana.orgId); // any member may read
-      expect((await callTool(bilal, "get_company_settings")).data).toEqual({ currency: "USD", fiscal_year_start_month: 7, sales_threshold: 50000.5 });
+      expect((await callTool(bilal, "get_company_settings")).data).toEqual({ currency: "USD", fiscal_year_start_month: 7, sales_threshold: 50000.5, monthly_target: null });
 
-      expect((await callTool(other, "get_company_settings")).data).toMatchObject({ currency: "PKR", sales_threshold: 0 });
+      // Step 17: the target lives in the playbook, and the settings show it.
+      await callTool(ana, "update_company_playbook", { monthly_target: 400000, product_terms: "", signoff_steps: [] });
+      expect((await callTool(bilal, "get_company_settings")).data).toMatchObject({ monthly_target: 400000 });
+
+      expect((await callTool(other, "get_company_settings")).data).toMatchObject({ currency: "PKR", sales_threshold: 0, monthly_target: null });
     } finally {
-      await withOwnerDb((db) => db.query("DELETE FROM company_settings WHERE org_id = $1", [ana.orgId]));
+      await withOwnerDb(async (db) => {
+        for (const table of ["company_settings", "company_playbook"]) await db.query(`DELETE FROM ${table} WHERE org_id = $1`, [ana.orgId]);
+      });
     }
   });
 

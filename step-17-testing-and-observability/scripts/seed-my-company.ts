@@ -9,8 +9,8 @@
 // runs on your computer and connects as the owner, with DATABASE_URL from
 // .dev.vars or, for production, .dev.vars.production.
 //
-// It copies the normalized tables and the flat spreadsheet (compare_designs
-// needs both). Running it twice changes nothing: every insert skips rows the
+// It copies the normalized tables and the flat spreadsheet (describe_schema
+// shows both). Running it twice changes nothing: every insert skips rows the
 // company already has, matched by their natural keys (a customer's email, a
 // product's name, an order's number).
 //

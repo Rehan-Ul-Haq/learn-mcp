@@ -23,7 +23,6 @@ const VALID_ARGUMENTS: Record<string, Record<string, unknown>> = {
   remove_member: { email: "someone@example.com" },
   describe_schema: {},
   answer_business_question: { question: "monthly_revenue" },
-  compare_designs: { comparison: "monthly_revenue" },
   list_orders: {},
   get_sales_summary: { group_by: "month" },
   create_order: { customer: "Someone", items: [{ product: "Something", quantity: 1 }] },
@@ -42,7 +41,6 @@ const VALID_ARGUMENTS: Record<string, Record<string, unknown>> = {
   bulk_import_orders: { csv: "order_ref,order_date,customer,product,quantity\nA-1,2025-01-02,Someone,Something,1" },
   get_import_status: {},
   // Step 13: the sales report tools.
-  start_sales_report: { year: 2024 },
   get_report_status: {},
   approve_report: { report_id: "00000000-0000-4000-8000-000000000000" },
   // Step 14: a report for a period, as a task for clients that support Tasks.

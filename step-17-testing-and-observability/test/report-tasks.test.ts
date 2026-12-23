@@ -135,7 +135,7 @@ describe("sales reports as MCP tasks", { timeout: 120_000 }, () => {
     expect((await reportRow(admin.orgId, created.taskId)).status).toBe("awaiting_approval");
   });
 
-  it("answers a client without Tasks as start_sales_report does, never with a task", async () => {
+  it("answers a client without Tasks with the report's ID, never with a task", async () => {
     const member = await connectMemberOf(admin.orgId);
     const { result, error } = await call(member, "generate_sales_report", { from_month: "2024-03", to_month: "2024-08" }, { tasks: false });
     expect(error).toBeUndefined();

@@ -460,7 +460,7 @@ describe("the import consumer", { timeout: 60_000 }, () => {
     try {
       expect((await deliver(IMPORT_QUEUE, [body], 1)).retryMessages).toEqual([expect.objectContaining({ msgId: "msg-0" })]);
       expect((await deliver(IMPORT_QUEUE, [body], 3)).retryMessages).toEqual([expect.objectContaining({ msgId: "msg-0" })]);
-      const delays = warn.mock.calls.filter(([event]) => event === "import.retry").map(([, fields]) => fields);
+      const delays = warn.mock.calls.map(([line]) => line as { event?: string }).filter((line) => line.event === "import.retry");
       expect(delays).toEqual([
         expect.objectContaining({ attempt: 1, delaySeconds: 30 }),
         expect.objectContaining({ attempt: 3, delaySeconds: 120 }),

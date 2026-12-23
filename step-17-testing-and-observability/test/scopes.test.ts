@@ -28,7 +28,6 @@ const TOOL_SCOPES: Record<string, string> = {
   get_company_settings: SALES_READ,
   describe_schema: SALES_READ,
   answer_business_question: SALES_READ,
-  compare_designs: SALES_READ,
   list_orders: SALES_READ,
   get_sales_summary: SALES_READ,
   search_sales_policy: SALES_READ,
@@ -44,7 +43,6 @@ const TOOL_SCOPES: Record<string, string> = {
   remove_from_draft: SALES_WRITE,
   clear_draft: SALES_WRITE,
   submit_draft: SALES_WRITE,
-  start_sales_report: SALES_WRITE,
   generate_sales_report: SALES_WRITE,
   // Run the company (admins only, by role as well).
   list_company_members: COMPANY_ADMIN,

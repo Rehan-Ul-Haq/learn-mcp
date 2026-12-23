@@ -301,7 +301,7 @@ function supportsForms(call: ServerContext): boolean {
 // One plain word per answer, and the tool: never what was typed, never the
 // state or token (src/security/log.ts has why logs stay this small).
 function logAnswer(tool: string, answer: "accept" | "decline" | "cancel" | "missing" | "token"): void {
-  console.log("confirm.answered", { tool, answer });
+  console.log({ event: "confirm.answered", tool, answer });
 }
 
 // Case and surrounding spaces don't matter; everything else must match.

@@ -13,7 +13,7 @@ export function databaseFor(ctx: Pick<TenantContext, "database">): Hyperdrive {
   // reach any other binding. It never falls back to the shared database: that
   // could save an enterprise company's orders in the wrong place.
   if (!isDatabase(ctx.database)) {
-    console.error("tenant.unknown_database", { database: ctx.database });
+    console.error({ event: "tenant.unknown_database", database: ctx.database });
     throw new DatabaseError("Your company's database isn't set up correctly. Contact Stockroom support.", undefined);
   }
   return env[ctx.database];

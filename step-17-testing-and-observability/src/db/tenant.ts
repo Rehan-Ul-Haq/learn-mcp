@@ -28,6 +28,7 @@
 //     sees no company and no rows: it fails closed.
 
 import type { Client } from "pg";
+import { withSpan } from "../observability/spans";
 import type { TenantContext } from "../tenant/context";
 import { TENANT_ID } from "../tenant/names";
 import { withDb } from "./client";
@@ -52,19 +53,28 @@ export async function forTenant<T>(
     throw new Error("forTenant: the company ID is malformed");
   }
 
-  return withDb(databaseFor(ctx), async (db) => {
-    await db.query(write ? "BEGIN READ WRITE" : "BEGIN READ ONLY");
-    try {
-      await db.query("SELECT set_config('app.tenant_id', $1, true)", [ctx.orgId]);
-      const result = await work(db);
-      await db.query("COMMIT");
-      return result;
-    } catch (error) {
-      // Everything the tool wrote in this transaction is undone, so an order
-      // is never saved without all its lines. If the connection itself broke,
-      // ROLLBACK fails too; Postgres discards the transaction anyway.
-      await db.query("ROLLBACK").catch(() => {});
-      throw error;
-    }
-  });
+  // Step 17: which company and database, and whether it could write.
+  const about = {
+    "db.system.name": "postgresql",
+    "stockroom.org_id": ctx.orgId,
+    "stockroom.database": ctx.database,
+    "stockroom.access": write ? "read write" : "read only",
+  };
+  return withSpan("db.transaction", about, () =>
+    withDb(databaseFor(ctx), async (db) => {
+      await db.query(write ? "BEGIN READ WRITE" : "BEGIN READ ONLY");
+      try {
+        await db.query("SELECT set_config('app.tenant_id', $1, true)", [ctx.orgId]);
+        const result = await work(db);
+        await db.query("COMMIT");
+        return result;
+      } catch (error) {
+        // Everything the tool wrote in this transaction is undone, so an order
+        // is never saved without all its lines. If the connection itself broke,
+        // ROLLBACK fails too; Postgres discards the transaction anyway.
+        await db.query("ROLLBACK").catch(() => {});
+        throw error;
+      }
+    }),
+  );
 }

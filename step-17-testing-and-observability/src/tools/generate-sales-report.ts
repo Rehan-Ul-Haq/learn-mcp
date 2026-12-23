@@ -25,15 +25,17 @@ import { appToolScope, needs } from "../auth/scopes";
 // the task (input_required) with a form asking the user to confirm its size.
 //
 // To any other client (ChatGPT, for now) it MUST NOT answer with a task (the
-// spec), so it answers as start_sales_report does: the report ID, to follow
+// spec), so it answers with the report ID, to follow
 // with get_report_status. There is no form then, so a report longer than 12
 // months uses the plain two-call fallback: the first call states the size and
 // starts nothing; the model asks the user, and calls again with
 // confirm_large_report: true.
 //
-// The report is built by the same SalesReportWorkflow as start_sales_report's,
-// and started the same way (src/reports/start.ts): write limit, one report at
-// a time, the row first, then the run.
+// The report is built by the SalesReportWorkflow, started by
+// src/reports/start.ts: one report at a time, the row first, then the run.
+//
+// Step 17: this is the only tool that starts a report. A calendar year is
+// January to December (or to this month), so start_sales_report was removed.
 
 export function registerGenerateSalesReport(server: McpServer, ctx: TenantContext): void {
   // registerAppTool: the SDK's registerTool plus the widget link (see
@@ -48,8 +50,11 @@ export function registerGenerateSalesReport(server: McpServer, ctx: TenantContex
       title: "Generate a sales report for a period",
       description:
         `Build the user's company's sales report for a period of 1 to ${MAX_MONTHS} months, in the background: totals by ` +
-        "month, and the top products and customers by revenue. from_month and to_month are both included, written " +
-        "YYYY-MM (for the last 18 months ending December 2026: from_month 2025-07, to_month 2026-12). If your app supports " +
+        "month, and the top products and customers by revenue. Use this when the user asks for a sales report to be made, " +
+        "such as a half-year or year-end report for an admin to approve; to look at figures now, use get_sales_summary. " +
+        "from_month and to_month are both included, written YYYY-MM (for the last 18 months ending December 2026: " +
+        "from_month 2025-07, to_month 2026-12). For a calendar year, give January to December, or to the current month " +
+        "if the year isn't over. If your app supports " +
         "MCP tasks this returns a task that you can follow until the report is ready; a report longer than " +
         `${LARGE_REPORT_MONTHS} months asks the user to confirm its size first, through the task. Otherwise it returns ` +
         "a report ID to check with get_report_status. Once built, a company admin approves it with approve_report. " +
@@ -113,7 +118,7 @@ export function registerGenerateSalesReport(server: McpServer, ctx: TenantContex
 
       // With a task, a long report asks through the task (the run waits for
       // the answer); without one, the user has just confirmed it.
-      const started = await startReport(ctx, { period, year: null, confirmed: !large || !asTask });
+      const started = await startReport(ctx, { period, confirmed: !large || !asTask });
       if (!started.ok) return started.result;
       const { reportId, createdAt } = started;
 

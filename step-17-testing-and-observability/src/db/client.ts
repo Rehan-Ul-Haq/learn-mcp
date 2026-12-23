@@ -24,6 +24,7 @@
 // and pg supports real transactions, which step 6's row-level security needs.
 
 import { Client } from "pg";
+import { withSpan } from "../observability/spans";
 
 // The connection type, for code that runs queries inside forTenant (the SQL
 // modules). They import it from here, so only src/db/ ever names the driver.
@@ -70,7 +71,7 @@ export async function withDb<T>(database: Hyperdrive, work: (db: Client) => Prom
   // own promise, so anything else only needs logging.
   let closing = false;
   db.on("error", (error) => {
-    if (!closing) console.warn("neon.connection_error", { code: codeOf(error) });
+    if (!closing) console.warn({ event: "neon.connection_error", code: codeOf(error) });
   });
   const close = async () => {
     closing = true;
@@ -79,12 +80,13 @@ export async function withDb<T>(database: Hyperdrive, work: (db: Client) => Prom
   };
 
   try {
-    await db.connect();
+    await withSpan("db.connect", { "db.system.name": "postgresql" }, () => db.connect());
+    traceQueries(db);
   } catch (error) {
     await close();
     // Log where we tried to connect and the error code only: pg's messages
     // can echo parts of what was sent, and logs are kept.
-    console.error("neon.connect_failed", { target: describeDatabaseUrl(connectionString), code: codeOf(error) });
+    console.error({ event: "neon.connect_failed", target: describeDatabaseUrl(connectionString), code: codeOf(error) });
     throw new DatabaseError("The sales database didn't answer. Try again in a moment.", codeOf(error));
   }
 
@@ -92,12 +94,30 @@ export async function withDb<T>(database: Hyperdrive, work: (db: Client) => Prom
     return await work(db);
   } catch (error) {
     if (error instanceof DatabaseError) throw error;
-    console.error("neon.query_failed", { code: codeOf(error) });
+    console.error({ event: "neon.query_failed", code: codeOf(error) });
     throw new DatabaseError("The sales database couldn't answer that request.", codeOf(error));
   } finally {
     // Close even when the query failed, so no connection is left open on Neon.
     await close();
   }
+}
+
+// Step 17: a span for each statement, so a slow one stands out in a trace. It
+// names the kind of statement (SELECT, INSERT, COMMIT) and counts the rows,
+// never the SQL or its values.
+function traceQueries(db: Client): void {
+  const query = db.query.bind(db) as (...args: unknown[]) => Promise<{ rowCount?: number | null }>;
+  const traced = (...args: unknown[]) => {
+    const sql = typeof args[0] === "string" ? args[0] : String((args[0] as { text?: unknown } | undefined)?.text ?? "");
+    const operation = /^\s*([A-Za-z]+)/.exec(sql)?.[1].toUpperCase() ?? "UNKNOWN";
+    return withSpan("db.query", { "db.system.name": "postgresql", "db.operation.name": operation }, async (span) => {
+      const result = await query(...args);
+      span.setAttributes({ "db.response.returned_rows": result?.rowCount ?? undefined });
+      return result;
+    });
+  };
+  // pg's query() has many overloads; ours passes its arguments straight on.
+  db.query = traced as unknown as Client["query"];
 }
 
 function codeOf(error: unknown): string | undefined {

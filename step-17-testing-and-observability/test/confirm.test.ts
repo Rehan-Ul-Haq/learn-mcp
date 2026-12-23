@@ -82,7 +82,7 @@ describe("confirming with a form (elicitation)", () => {
     const answer = await rpc(admin.accessToken, "tools/call", removeCall(memberEmail, { inputResponses: { confirm: { action: "decline" } }, requestState }), form);
     expect(textOf(answer)).toContain("declined");
     expect((answer.result?._meta as Record<string, unknown> | undefined)?.["com.stockroom/outcome"]).toBe("refused");
-    expect(logged).toHaveBeenCalledWith("confirm.answered", { tool: "remove_member", answer: "decline" });
+    expect(logged).toHaveBeenCalledWith({ event: "confirm.answered", tool: "remove_member", answer: "decline" });
     logged.mockRestore();
     expect(await stillMember(member)).toBe(true);
   });
@@ -95,7 +95,7 @@ describe("confirming with a form (elicitation)", () => {
     const answer = await rpc(admin.accessToken, "tools/call", removeCall(memberEmail, { inputResponses: { confirm: { action: "cancel" } }, requestState }), form);
     expect(textOf(answer)).toContain("cancelled");
     expect((answer.result?._meta as Record<string, unknown> | undefined)?.["com.stockroom/outcome"]).toBe("refused");
-    expect(logged).toHaveBeenCalledWith("confirm.answered", { tool: "remove_member", answer: "cancel" });
+    expect(logged).toHaveBeenCalledWith({ event: "confirm.answered", tool: "remove_member", answer: "cancel" });
     logged.mockRestore();
     expect(await stillMember(member)).toBe(true);
   });

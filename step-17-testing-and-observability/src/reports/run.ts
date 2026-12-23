@@ -1,7 +1,7 @@
 // What the Workflow engine says about a report's run. The sales_reports row in
 // Neon is the source of truth; the engine only adds live news while a report
 // is still being built (is a step being retried? did the run fail, or was it
-// terminated?). Shared by start_sales_report, get_report_status and the task
+// terminated?). Shared by src/reports/start.ts, get_report_status and the task
 // methods (src/tasks/extension.ts). Moved here from get-report-status.ts in
 // step 14.
 //
@@ -9,6 +9,7 @@
 // anything.
 
 import { env } from "cloudflare:workers";
+import { withSpan } from "../observability/spans";
 
 // The engine's statuses for a run that will never finish building the report.
 export const STOPPED_RUN = ["errored", "terminated", "complete", "unknown"];
@@ -22,7 +23,7 @@ export interface RunView {
 // DatabaseError's message is safe to show), shortened all the same.
 export async function runStatus(reportId: string): Promise<RunView> {
   try {
-    const { status, error } = await (await env.SALES_REPORT.get(reportId)).status();
+    const { status, error } = await withSpan("workflow.status", { "stockroom.report_id": reportId }, async () => (await env.SALES_REPORT.get(reportId)).status());
     return { status, error: error ? `${error.name}: ${error.message}`.slice(0, 200) : null };
   } catch {
     return { status: "unknown", error: null }; // no such run (never created, or past its retention)

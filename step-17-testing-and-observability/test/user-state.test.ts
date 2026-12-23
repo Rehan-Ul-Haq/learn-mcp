@@ -101,6 +101,22 @@ describe("the draft order in UserState", () => {
     });
   });
 
+  it("keeps one customer per draft, unless the products are said to be for the new name", async () => {
+    const state = userState(someone());
+    await state.addToDraft({ customer: "Indus Traders" });
+    // No products yet, so there is nothing to mix up.
+    expect(await state.addToDraft({ customer: "Margalla Supplies", items: [{ product: "Steel bolts", quantity: 4 }] })).toMatchObject({ ok: true });
+    expect(await state.addToDraft({ customer: "Indus Traders", items: [{ product: "Nuts", quantity: 1 }] })).toMatchObject({
+      ok: false,
+      problem: expect.stringContaining('for "Margalla Supplies"'),
+    });
+    expect(await state.viewDraft()).toMatchObject({ customer: "Margalla Supplies", items: [{ product: "Steel bolts", quantity: 4 }], version: 2 });
+    expect(await state.addToDraft({ customer: "Indus Traders", keepProducts: true })).toMatchObject({
+      ok: true,
+      draft: { customer: "Indus Traders", items: [{ product: "Steel bolts", quantity: 4 }] },
+    });
+  });
+
   it("refuses a change that breaks a limit, and stores nothing from it", async () => {
     const state = userState(someone());
     await state.addToDraft({ items: [{ product: "Steel bolts", quantity: MAX_QUANTITY }] });

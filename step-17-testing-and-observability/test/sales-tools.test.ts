@@ -1,5 +1,4 @@
-// The three sales tools: describe_schema, answer_business_question and
-// compare_designs.
+// Two sales tools: describe_schema and answer_business_question.
 //
 // The first block checks the fixed SQL itself, without a database. The rest
 // call the tools the way Claude or ChatGPT does (real OAuth sign-in, real MCP
@@ -13,7 +12,6 @@
 import type { Client } from "@modelcontextprotocol/client";
 import { env } from "cloudflare:workers";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { COMPARISON_NAMES, COMPARISONS, diffRows } from "../src/sales/comparisons";
 import { QUESTION_NAMES, QUESTIONS } from "../src/sales/questions";
 import { connectMemberOf, connectNewUser, mcpClient } from "./helpers/oauth";
 
@@ -50,33 +48,6 @@ describe("the fixed SQL", () => {
       }
     }
   });
-
-  it.each(COMPARISON_NAMES)("%s filters both designs by the company", (name) => {
-    expect(COMPARISONS[name].flatSql).toMatch(/WHERE org_id = \$1/);
-    expect(COMPARISONS[name].normalizedSql).toMatch(/WHERE \w*\.?org_id = \$1/);
-  });
-
-  it("lines up two answers by key", () => {
-    const { compared, counts, differences } = diffRows(
-      [
-        { key: "a", value: "Lahore" },
-        { key: "b", value: "Islamabad | Rawalpindi" },
-        { key: "c", value: null },
-      ],
-      [
-        { key: "a", value: "Lahore" },
-        { key: "b", value: "Islamabad" },
-        { key: "d", value: 5 },
-      ],
-    );
-    expect(compared).toBe(4);
-    expect(counts).toEqual({ same: 1, different: 1, only_in_spreadsheet: 1, only_in_normalized: 1 });
-    expect(differences.map((d) => [d.key, d.status])).toEqual([
-      ["b", "different"],
-      ["c", "only_in_spreadsheet"],
-      ["d", "only_in_normalized"],
-    ]);
-  });
 });
 
 // Each call opens a fresh connection to Neon (no pool until step 6), so the
@@ -111,9 +82,9 @@ describe("the sales tools, per company", { timeout: 20_000 }, () => {
     client.callTool({ name: "answer_business_question", arguments: args });
 
   describe("tools/list", () => {
-    it("lists the three sales tools as read-only, refusing unknown arguments", async () => {
+    it("lists both as read-only, refusing unknown arguments", async () => {
       const { tools } = await indus.listTools();
-      for (const name of ["describe_schema", "answer_business_question", "compare_designs"]) {
+      for (const name of ["describe_schema", "answer_business_question"]) {
         const tool = tools.find((t) => t.name === name);
         expect(tool, name).toBeDefined();
         expect(tool!.annotations?.readOnlyHint, name).toBe(true);
@@ -203,7 +174,6 @@ describe("the sales tools, per company", { timeout: 20_000 }, () => {
       ["a limit over the maximum", "answer_business_question", { question: "top_products", limit: 1000 }],
       ["a table outside the allow-list", "describe_schema", { table: "schema_migrations" }],
       ["a company", "describe_schema", { orgId: MARGALLA }],
-      ["a comparison that isn't on the list", "compare_designs", { comparison: "everything" }],
     ])("refuses %s (%s)", async (_label, name, args) => {
       const result = await indus.callTool({ name, arguments: args });
       expect(result.isError).toBe(true);
@@ -265,58 +235,6 @@ describe("the sales tools, per company", { timeout: 20_000 }, () => {
         }).tables[0].rowsInYourCompany;
       expect(await count(margalla)).toBe(18);
       expect(await count(newcomer)).toBe(0);
-    });
-  });
-
-  describe("compare_designs", () => {
-    it("finds the customer the spreadsheet gave two cities", async () => {
-      const result = await indus.callTool({ name: "compare_designs", arguments: { comparison: "customer_cities" } });
-      expect(result.isError, textOf(result)).toBeFalsy();
-      const { differences, anomalies, spreadsheetSql } = result.structuredContent as {
-        differences: { key: string; spreadsheet: string; normalized: string; status: string }[];
-        anomalies: { kind: string }[];
-        spreadsheetSql: string;
-      };
-      expect(differences).toEqual([
-        {
-          key: "bismillah.kiryana@mail.example",
-          spreadsheet: "Islamabad | Rawalpindi",
-          normalized: "Islamabad",
-          status: "different",
-        },
-      ]);
-      expect(anomalies.map((a) => a.kind)).toEqual(["update anomaly"]);
-      expect(spreadsheetSql).toContain("staging.flat_sales");
-    });
-
-    it("shows the multi-product cells the spreadsheet can't count", async () => {
-      const result = await indus.callTool({ name: "compare_designs", arguments: { comparison: "units_by_product" } });
-      const { summary } = result.structuredContent as { summary: Record<string, number> };
-      expect(summary).toMatchObject({ onlyInSpreadsheet: 6, onlyInNormalized: 0 });
-      expect(summary.different).toBeGreaterThan(0);
-    });
-
-    it("finds no difference in monthly revenue: normalizing lost nothing", async () => {
-      const result = await indus.callTool({ name: "compare_designs", arguments: { comparison: "monthly_revenue" } });
-      const { summary, differences } = result.structuredContent as {
-        summary: Record<string, number>;
-        differences: unknown[];
-      };
-      expect(summary).toMatchObject({ compared: 12, same: 12 });
-      expect(differences).toEqual([]);
-    });
-
-    it("compares only the caller's company", async () => {
-      // Bismillah is Indus Traders' customer: Margalla's comparison never sees it.
-      const result = await margalla.callTool({ name: "compare_designs", arguments: { comparison: "customer_cities" } });
-      const { summary, differences } = result.structuredContent as { summary: Record<string, number>; differences: unknown[] };
-      expect(summary.compared).toBe(4);
-      expect(differences).toEqual([]);
-      expect(textOf(result)).not.toContain("bismillah");
-
-      const empty = await newcomer.callTool({ name: "compare_designs", arguments: { comparison: "customer_cities" } });
-      expect((empty.structuredContent as { summary: Record<string, number> }).summary.compared).toBe(0);
-      expect(textOf(empty)).toContain("no sales data yet");
     });
   });
 });

@@ -37,6 +37,7 @@ import type { TenantContext } from "../tenant/context";
 import { CONFIRM_KEY, reportTask, type TaskObject, type TaskRow } from "./report-task";
 import { errorForLog } from "../security/log";
 import { guardMethod } from "../security/methods";
+import { withSpan } from "../observability/spans";
 
 export const TASKS_EXTENSION = "io.modelcontextprotocol/tasks";
 
@@ -91,13 +92,15 @@ export function attachTasks(server: McpServer, ctx: TenantContext): void {
       requestId,
     };
     try {
-      await (await env.SALES_REPORT.get(row.report_id)).sendEvent({ type: CONFIRM_EVENT, payload });
+      await withSpan("workflow.send_event", { "stockroom.report_id": row.report_id, "stockroom.request_id": requestId, "stockroom.event_type": CONFIRM_EVENT }, async () =>
+        (await env.SALES_REPORT.get(row.report_id)).sendEvent({ type: CONFIRM_EVENT, payload }),
+      );
     } catch (error) {
-      console.error("task.answer_failed", { reportId: row.report_id, requestId, ...errorForLog(error) });
+      console.error({ event: "task.answer_failed", reportId: row.report_id, requestId, ...errorForLog(error) });
       throw new ProtocolError(ProtocolErrorCode.InternalError, "The answer couldn't be delivered to the report's run. Try again.");
     }
     await forTenant(ctx, (db) => db.query(NOTE_ANSWER_SQL, [ctx.orgId, row.report_id]), { write: true }).catch(() => {});
-    console.log("task.answered", { reportId: row.report_id, requestId, accepted: payload.accepted });
+    console.log({ event: "task.answered", reportId: row.report_id, requestId, accepted: payload.accepted });
     return {};
   }));
 
@@ -115,11 +118,11 @@ export function attachTasks(server: McpServer, ctx: TenantContext): void {
     );
     // ...then the run itself. It may have just finished; that's fine.
     try {
-      await (await env.SALES_REPORT.get(row.report_id)).terminate();
+      await withSpan("workflow.terminate", { "stockroom.report_id": row.report_id }, async () => (await env.SALES_REPORT.get(row.report_id)).terminate());
     } catch (error) {
-      console.warn("task.terminate_failed", { reportId: row.report_id, ...errorForLog(error) });
+      console.warn({ event: "task.terminate_failed", reportId: row.report_id, ...errorForLog(error) });
     }
-    console.log("task.cancelled", { reportId: row.report_id });
+    console.log({ event: "task.cancelled", reportId: row.report_id });
     return {};
   }));
 
@@ -134,7 +137,7 @@ async function ownTask(ctx: TenantContext, taskId: string): Promise<TaskRow> {
   try {
     row = await forTenant(ctx, async (db) => (await db.query<TaskRow>(TASK_REPORT_SQL, [ctx.orgId, taskId, ctx.userId])).rows[0]);
   } catch (error) {
-    console.error("task.read_failed", errorForLog(error));
+    console.error({ event: "task.read_failed", ...errorForLog(error) });
     throw new ProtocolError(ProtocolErrorCode.InternalError, "The task couldn't be read. Try again in a moment.");
   }
   if (!row) throw notFound();

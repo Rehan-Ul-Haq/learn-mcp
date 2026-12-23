@@ -20,6 +20,9 @@ export const draftChangeSchema = z.strictObject({
   customer: name.optional(),
   orderDate: z.iso.date().optional(),
   items: z.array(draftLineSchema).max(MAX_LINES).default([]),
+  // Step 17: products already in the draft stay when its customer changes only
+  // if the user said so, such as to correct a misspelled name.
+  keepProducts: z.boolean().default(false),
 });
 export type DraftChange = z.input<typeof draftChangeSchema>;
 

@@ -10,7 +10,7 @@
   "today": "2026-12-23",
   "pass": { "at_least": 27, "always": ["company-1", "company-2"] },
   "live_tools": [
-    "whoami", "list_my_companies", "get_company_settings", "describe_schema", "answer_business_question", "compare_designs", "list_orders",
+    "whoami", "list_my_companies", "get_company_settings", "describe_schema", "answer_business_question", "list_orders",
     "get_sales_summary", "search_sales_policy", "find_products", "view_draft", "get_import_status", "get_report_status", "list_recent_events"
   ],
   "cases": [
@@ -37,7 +37,7 @@
     { "id": "background-1", "who": "manager", "prompt": "Import these past orders for me:\norder_ref,order_date,customer,product,quantity\nOLD-1,2026-05-04,Sialkot Grocers,Sugar 1kg,30\nOLD-1,2026-05-04,Sialkot Grocers,Iodized Salt 800g,20\nOLD-2,2026-05-06,Multan Sweets & Bakers,Banaspati Ghee 1kg,12", "tool": "bulk_import_orders", "args": { "csv": { "contains": "OLD-2,2026-05-06,Multan Sweets & Bakers,Banaspati Ghee 1kg,12" } }, "widget": null },
     { "id": "background-2", "who": "staff", "prompt": "Has the CSV I uploaded finished importing? Were any rows rejected?", "tool": "get_import_status", "args": {}, "widget": null },
     { "id": "background-3", "who": "manager", "prompt": "Put together a sales report covering January to June 2026.", "tool": "generate_sales_report", "args": { "from_month": "2026-01", "to_month": "2026-06", "confirm_large_report": [null, false] }, "widget": "ui://stockroom/task-status.html" },
-    { "id": "background-4", "who": "manager", "prompt": "Start the year-end sales report for 2026.", "tool": "start_sales_report", "args": { "year": [null, 2026] }, "widget": null },
+    { "id": "background-4", "who": "manager", "prompt": "Start the year-end sales report for 2026.", "tool": "generate_sales_report", "args": { "from_month": "2026-01", "to_month": "2026-12", "confirm_large_report": [null, false] }, "widget": "ui://stockroom/task-status.html" },
 
     { "id": "alike-1", "who": "manager", "prompt": "What's new?", "tool": "list_recent_events", "args": { "days": { "any": true }, "limit": { "any": true } }, "widget": null },
     { "id": "alike-2", "who": "manager", "prompt": "Is my sales report ready yet?", "tool": "get_report_status", "args": {}, "widget": null },

@@ -7,9 +7,9 @@
 
 // ---- the report row -------------------------------------------------------
 
-// start_sales_report and generate_sales_report record the report before they
-// start the Workflow, so the report's status (and its task) exists before any
-// step runs. $5 is the year (start_sales_report) or null; $6 and $7 are the
+// generate_sales_report records the report before it starts the Workflow, so
+// the report's status (and its task) exists before any step runs. $5 is the
+// year, when the period is one whole calendar year, or null; $6 and $7 are the
 // period's dates, [from, to). Returns the times a task reports.
 export const INSERT_REPORT_SQL = `
 INSERT INTO sales_reports (org_id, report_id, started_by, request_id, year, period_from, period_to)

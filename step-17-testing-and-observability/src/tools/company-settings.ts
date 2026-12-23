@@ -2,6 +2,7 @@ import type { CallToolResult, McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { databaseErrorResult } from "../sales/format";
 import type { TenantContext } from "../tenant/context";
+import { getPlaybook, playbookShape } from "../tenant/playbook";
 import { type CompanySettings, getSettings, settingsShape, updateSettings } from "../tenant/settings";
 import { checkWriteLimit } from "../state/rate-limit";
 import { WRITE_LIMIT } from "../state/user-state";
@@ -17,6 +18,15 @@ const fields = {
   sales_threshold: settingsShape.shape.sales_threshold.describe("An order total from this amount up counts as a large order. 0 means no threshold."),
 };
 
+// Step 17: the monthly target belongs to the playbook (step 10), which only
+// apps that load skills could read. The evals asked "what's our monthly sales
+// target?" and no tool could answer, so reading the settings shows it too.
+const readShape = settingsShape.extend({
+  monthly_target: playbookShape.shape.monthly_target
+    .nullable()
+    .describe("The company's monthly revenue target in rupees (Rs), or null if no admin has set one. Set with update_company_playbook."),
+});
+
 export function registerCompanySettings(server: McpServer, ctx: TenantContext): void {
   server.registerTool(
     "get_company_settings",
@@ -25,13 +35,26 @@ export function registerCompanySettings(server: McpServer, ctx: TenantContext): 
       scopeChallenge: needs.read,
       title: "Company settings",
       description:
-        "Show the user's company's settings: currency, the month its financial year starts, and the order total that counts as a " +
-        "large order. Any member may see them. The sales tools don't use these settings yet: their amounts are always in rupees.",
+        "Show the user's company's settings: currency, the month its financial year starts, the order total that counts as a " +
+        "large order, and its monthly sales target. Any member may see them. Use this when the user asks what the target or " +
+        "any other setting is. The sales tools don't use these settings yet: their amounts are always in rupees.",
       inputSchema: z.strictObject({}),
-      outputSchema: settingsShape,
+      outputSchema: readShape,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
-    async () => answer("Company settings", () => getSettings(ctx)),
+    async () => {
+      try {
+        const [settings, playbook] = await Promise.all([getSettings(ctx), getPlaybook(ctx)]);
+        const target = playbook?.monthly_target ?? null;
+        const line = `- Monthly sales target: ${target === null ? "not set" : `Rs ${target}`}`;
+        return {
+          content: [{ type: "text", text: `${describe("Company settings", settings)}\n${line}` }],
+          structuredContent: { ...settings, monthly_target: target },
+        };
+      } catch (error) {
+        return databaseErrorResult(error);
+      }
+    },
   );
 
   server.registerTool(
@@ -91,12 +114,16 @@ function describeChanges(changes: { currency?: string; fiscal_year_start_month?:
 async function answer(title: string, load: () => Promise<CompanySettings>): Promise<CallToolResult> {
   try {
     const settings = await load();
-    const threshold = settings.sales_threshold === 0 ? "none" : String(settings.sales_threshold);
-    const text =
-      `${title}:\n- Currency: ${settings.currency}\n- Financial year starts: ${MONTHS[settings.fiscal_year_start_month - 1]}\n` +
-      `- Large-order threshold: ${threshold}`;
-    return { content: [{ type: "text", text }], structuredContent: { ...settings } };
+    return { content: [{ type: "text", text: describe(title, settings) }], structuredContent: { ...settings } };
   } catch (error) {
     return databaseErrorResult(error);
   }
+}
+
+function describe(title: string, settings: CompanySettings): string {
+  const threshold = settings.sales_threshold === 0 ? "none" : String(settings.sales_threshold);
+  return (
+    `${title}:\n- Currency: ${settings.currency}\n- Financial year starts: ${MONTHS[settings.fiscal_year_start_month - 1]}\n` +
+    `- Large-order threshold: ${threshold}`
+  );
 }

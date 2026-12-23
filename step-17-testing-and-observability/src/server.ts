@@ -5,13 +5,11 @@ import { registerBulkImportOrders } from "./tools/bulk-import-orders";
 import { registerGetImportStatus } from "./tools/get-import-status";
 import { registerApproveReport } from "./tools/approve-report";
 import { registerGetReportStatus } from "./tools/get-report-status";
-import { registerStartSalesReport } from "./tools/start-sales-report";
 import { registerGenerateSalesReport } from "./tools/generate-sales-report";
 import { attachEvents } from "./events/extension";
 import { registerListRecentEvents } from "./tools/list-recent-events";
 import { attachTasks } from "./tasks/extension";
 import { registerAnswerBusinessQuestion } from "./tools/answer-business-question";
-import { registerCompareDesigns } from "./tools/compare-designs";
 import { registerCompanySettings } from "./tools/company-settings";
 import { registerAddPolicyDocument } from "./tools/add-policy-document";
 import { registerCreateOrder } from "./tools/create-order";
@@ -69,7 +67,6 @@ export function createServer({ ctx }: ServerOptions): McpServer {
   // Sales data, for every member of the company.
   registerDescribeSchema(server, ctx);
   registerAnswerBusinessQuestion(server, ctx);
-  registerCompareDesigns(server, ctx);
   // Step 6: paging through orders, and totals by month, product or customer.
   registerListOrders(server, ctx);
   registerGetSalesSummary(server, ctx);
@@ -100,19 +97,20 @@ export function createServer({ ctx }: ServerOptions): McpServer {
   registerBulkImportOrders(server, ctx);
   registerGetImportStatus(server, ctx);
 
-  // Step 13: year-end sales reports, built by a Cloudflare Workflow
-  // (src/reports/workflow.ts). start_sales_report starts a run and answers
-  // at once; get_report_status follows it; approve_report (admins only)
-  // sends the approval the run waits for before it publishes.
-  registerStartSalesReport(server, ctx);
+  // Step 13: sales reports, built by a Cloudflare Workflow
+  // (src/reports/workflow.ts). generate_sales_report (below) starts a run and
+  // answers at once; get_report_status follows it; approve_report (admins
+  // only) sends the approval the run waits for before it publishes.
   registerGetReportStatus(server, ctx);
   registerApproveReport(server, ctx);
 
   // Step 14: the same reports as MCP tasks. generate_sales_report answers a
   // client that supports the Tasks extension with a task handle (the report's
   // Workflow run ID); attachTasks answers tasks/get, tasks/update and
-  // tasks/cancel on it, and declares the extension. The step 13 tools above
-  // stay as the fallback for clients without Tasks.
+  // tasks/cancel on it, and declares the extension. A client without Tasks
+  // gets the report's ID instead, for get_report_status. Step 17 removed
+  // start_sales_report (one calendar year), which built the same report: the
+  // evals showed the model choosing it, so users never saw the report widget.
   registerGenerateSalesReport(server, ctx);
   attachTasks(server, ctx);
 

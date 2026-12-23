@@ -15,7 +15,6 @@ import { forTenant } from "../../src/db/tenant";
 import { deliverEvent } from "../../src/events/delivery";
 import { recordEvent } from "../../src/events/outbox";
 import { userState } from "../../src/state/user-state-client";
-import { COMPARISON_NAMES } from "../../src/sales/comparisons";
 import { encodeCursor } from "../../src/sales/orders";
 import { QUESTION_NAMES } from "../../src/sales/questions";
 import { tenantKey } from "../../src/tenant/names";
@@ -146,7 +145,6 @@ describe.each(DIRECTIONS)("%s can't reach %s", { timeout: 240_000 }, (_attacker,
       list_audit_log: [{ days: 30, limit: 50 }],
       describe_schema: [{}],
       answer_business_question: QUESTION_NAMES.map((question) => ({ question, ...ranges })),
-      compare_designs: COMPARISON_NAMES.map((comparison) => ({ comparison })),
       list_orders: [
         ranges,
         { ...ranges, customer: target.customer },
@@ -186,14 +184,13 @@ describe.each(DIRECTIONS)("%s can't reach %s", { timeout: 240_000 }, (_attacker,
       // nothing; the status tool shows only the attacker's own imports.
       bulk_import_orders: [{ csv: `order_ref,order_date,customer,product,quantity\nXT-1,2025-01-02,${csvField(target.customer)},${csvField(target.product)},1` }],
       get_import_status: [{}],
-      // Step 13: a report of the attacker's OWN company (the tool takes no
-      // company); and the victim's report, by its real ID, which the status
-      // and approval tools must treat exactly like an ID nobody used.
-      start_sales_report: [{ year: 2024 }],
+      // Step 13: the victim's report, by its real ID, which the status and
+      // approval tools must treat exactly like an ID nobody used.
       get_report_status: [{}, { report_id: victimReport }],
       approve_report: [{ report_id: victimReport }],
-      // Step 14: the same, for a period (this client doesn't declare Tasks,
-      // so it gets a plain answer). The task methods are attacked below.
+      // Step 14: a report of the attacker's OWN company (the tool takes no
+      // company; this client doesn't declare Tasks, so it gets a plain
+      // answer). The task methods are attacked below.
       generate_sales_report: [{ from_month: "2024-01", to_month: "2024-06" }],
       // Step 15: the events fallback, as far back and as wide as it goes. The
       // events themselves are attacked below, with one planted in the victim.

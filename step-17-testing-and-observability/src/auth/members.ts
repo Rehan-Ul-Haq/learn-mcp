@@ -82,7 +82,7 @@ export async function removeMember(ctx: TenantContext, email: string): Promise<R
   // events to them. Delivery only asks current members, so without this their
   // subscriptions and secrets would stay stored for ever.
   const dropped = await userState({ orgId: organizationId, userId: member.userId }).removeAllWebhooks();
-  if (dropped > 0) console.log("events.subscriptions_dropped", { orgId: organizationId, userId: member.userId, dropped, reason: "removed" });
+  if (dropped > 0) console.log({ event: "events.subscriptions_dropped", orgId: organizationId, userId: member.userId, dropped, reason: "removed" });
   return { ok: true };
 }
 

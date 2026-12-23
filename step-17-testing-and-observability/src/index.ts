@@ -110,8 +110,9 @@ export default {
     if (pathname === "/mcp" && request.method !== "OPTIONS") {
       // Step 16 (SECURITY.md R8): a size cap before anything reads the body.
       const capped = await capBody(request, MAX_MCP_BODY_BYTES);
-      if (!capped.ok) return withCors(tooLarge());
-      return mcpWithAuth(capped.request, env);
+      const response = capped.ok ? await mcpWithAuth(capped.request, env) : withCors(tooLarge());
+      logRefusal(response);
+      return response;
     }
 
     return handler(request, env, ctx);
@@ -194,6 +195,20 @@ async function mcpWithAuth(request: Request, env: Env): Promise<Response> {
   // The MCP handler adds its own CORS headers; add ours to the 401 and 403
   // answers too, so a browser-based client can read the WWW-Authenticate header.
   return response.status === 401 || response.status === 403 ? withCors(response) : response;
+}
+
+// Step 17: a request stopped before any tool ran, which leaves no tool.call
+// line. A 401 is also how every new connection starts (the client asks, and is
+// told where to sign in), so one is normal and a stream of them isn't. Nothing
+// here says who: no token has been trusted at this point.
+function logRefusal(response: Response): void {
+  if (response.status !== 401 && response.status !== 403 && response.status !== 413) return;
+  const challenge = response.headers.get("www-authenticate") ?? "";
+  // Our own words (insufficient_scope, invalid_token), never the caller's.
+  const error = /error="([a-z_]{1,40})"/.exec(challenge)?.[1];
+  const scope = error === "insufficient_scope" ? /scope="([a-z: _]{1,80})"/.exec(challenge)?.[1] : undefined;
+  const reason = error ?? { 401: "not_signed_in", 403: "not_a_member", 413: "too_large" }[response.status];
+  console.warn({ event: "mcp.refused", status: response.status, reason, scope });
 }
 
 // The same 401 requireMcpAuth sends for a bad token, so the client discovers

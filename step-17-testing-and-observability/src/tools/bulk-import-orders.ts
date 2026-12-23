@@ -15,6 +15,8 @@ import { refuseUnlessAdmin } from "./admin-only";
 import { needs } from "../auth/scopes";
 import { CONFIRMATION_NOTE, confirmAction, confirmationArgument } from "../security/confirm";
 import { errorForLog } from "../security/log";
+import { withSpan } from "../observability/spans";
+import { withErrorType } from "../security/outcome";
 
 // Step 12: imports a CSV of past orders in the background. The tool checks
 // the CSV's shape, records the import, puts the orders on the
@@ -119,22 +121,23 @@ export function registerBulkImportOrders(server: McpServer, ctx: TenantContext):
       }));
       try {
         for (const chunk of sendChunks(messages)) {
-          await env.ORDER_IMPORTS.sendBatch(chunk.map((body) => ({ body, contentType: "json" })));
+          const about = { "messaging.destination.name": "order-imports", "messaging.batch.message_count": chunk.length, "stockroom.request_id": requestId };
+          await withSpan("queue.send", about, () => env.ORDER_IMPORTS.sendBatch(chunk.map((body) => ({ body, contentType: "json" }))));
         }
       } catch (error) {
         // Some messages may already be on the queue. Marking the import
         // stops the consumer from saving them (it treats queue_failed like a
         // refusal), so the user can simply import the CSV again.
-        console.error("import.send_failed", { importId, requestId, ...errorForLog(error) });
+        console.error({ event: "import.send_failed", importId, requestId, ...errorForLog(error) });
         await forTenant(
           ctx,
           (db) => db.query(MARK_QUEUE_FAILED_SQL, [ctx.orgId, importId, "The orders couldn't be queued; nothing was imported."]),
           { write: true },
         ).catch(() => {});
-        return problemResult("The import couldn't be queued, so nothing will be imported. Try again in a minute.");
+        return withErrorType(problemResult("The import couldn't be queued, so nothing will be imported. Try again in a minute."), "queue");
       }
 
-      console.log("import.queued", { importId, requestId, rows: parsed.rows, orders: parsed.orders.length, messages: messages.length });
+      console.log({ event: "import.queued", importId, requestId, rows: parsed.rows, orders: parsed.orders.length, messages: messages.length });
       const result = { import_id: importId, rows_queued: parsed.rows, orders_queued: parsed.orders.length, messages_sent: messages.length };
       return {
         content: [

@@ -19,6 +19,7 @@ import {
   testEmbed,
 } from "./vectors";
 import { errorForLog } from "../security/log";
+import { withSpan } from "../observability/spans";
 
 export interface Embeddings {
   model: string;
@@ -49,7 +50,7 @@ export async function embed(texts: string[], options: EmbedOptions = {}): Promis
     const batch = texts.slice(start, start + BATCH);
     let output: unknown;
     try {
-      output = await ai.run(BGE_M3, { text: batch });
+      output = await withSpan("ai.embed", { "gen_ai.request.model": BGE_M3, "stockroom.texts": batch.length }, () => ai.run(BGE_M3, { text: batch }));
     } catch (error) {
       // Step 16 (SECURITY.md R9, R14): the model sees a fixed message, never
       // Workers AI's own text, which we don't control and which could quote
@@ -57,7 +58,7 @@ export async function embed(texts: string[], options: EmbedOptions = {}): Promis
       // allowance used up) is enough to look the cause up, and the log line
       // names the error without quoting it.
       const logged = errorForLog(error);
-      console.error("search.workers_ai_failed", logged);
+      console.error({ event: "search.workers_ai_failed", ...logged });
       const code = logged.code ?? leadingCode(error);
       throw new EmbeddingError(
         `Workers AI couldn't embed the text right now${code ? ` (error ${code})` : ""}. Try again in a moment.`,

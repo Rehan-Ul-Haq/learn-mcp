@@ -40,8 +40,8 @@ const SUMMARY_ROWS = 3;
 const lineOutput = z.object({ name: z.string(), orders: z.number().int(), units: z.number().int(), revenue: z.number() });
 const statusOutput = z.object({
   report_id: z.uuid(),
-  // The calendar year, for a report from start_sales_report; null for one
-  // from generate_sales_report (step 14), which covers from_month to to_month.
+  // The year, when the report covers exactly January to December of it; null
+  // for any other period. from_month and to_month are always there.
   year: z.number().int().nullable(),
   from_month: z.string(),
   to_month: z.string(),
@@ -75,14 +75,14 @@ export function registerGetReportStatus(server: McpServer, ctx: TenantContext): 
       scopeChallenge: needs.read,
       title: "Check a sales report",
       description:
-        "Report where one of the user's sales reports (from start_sales_report or generate_sales_report) has got: its " +
+        "Report where one of the user's sales reports (from generate_sales_report) has got: its " +
         "status (running, awaiting_confirmation, awaiting_approval, published, refused, expired, failed or cancelled), " +
         `the step it is on, any error, and once it is built a short summary: the period's totals, the best month and the top ${SUMMARY_ROWS} products and customers ` +
         "by revenue. Leave report_id out for the user's latest report. Members see the reports they started; " +
         "company admins see every report in the company. While a report is running, wait a little before checking " +
         "again rather than calling in a loop.",
       inputSchema: z.strictObject({
-        report_id: z.uuid().optional().describe("The report ID start_sales_report returned. Omit for the latest report."),
+        report_id: z.uuid().optional().describe("The report ID generate_sales_report returned. Omit for the latest report."),
       }),
       outputSchema: statusOutput,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -98,8 +98,8 @@ export function registerGetReportStatus(server: McpServer, ctx: TenantContext): 
       }
       if (!row) {
         const text = report_id
-          ? `You have no report with ID ${report_id}. Check the ID start_sales_report gave you.`
-          : "You haven't started any sales reports yet. Use start_sales_report to start one.";
+          ? `You have no report with ID ${report_id}. Check the ID generate_sales_report gave you.`
+          : "You haven't started any sales reports yet. Use generate_sales_report to start one.";
         return { isError: true, content: [{ type: "text", text }] };
       }
 

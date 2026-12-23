@@ -23,6 +23,7 @@ import { SHARED_DATABASE } from "../db/databases";
 import { TENANT_ID } from "../tenant/names";
 import { errorForLog } from "../security/log";
 import type { EventMessage } from "./outbox";
+import { withSpan } from "../observability/spans";
 
 export const RELAY_IDENTITY = "service:events-relay";
 // Old enough that its own publish has surely had its chance.
@@ -65,13 +66,14 @@ export async function relayUnpublished(env: Env): Promise<{ companies: number; r
           eventId: row.event_id,
         } satisfies EventMessage,
       }));
-      await env.EVENT_QUEUE.sendBatch(messages);
+      const about = { "messaging.destination.name": "events", "messaging.batch.message_count": messages.length, "stockroom.org_id": orgId };
+      await withSpan("queue.send", about, () => env.EVENT_QUEUE.sendBatch(messages));
       resent += messages.length;
     } catch (error) {
       // One company's database being down mustn't stop the others.
-      console.error("events.relay_failed", { actor: RELAY_IDENTITY, orgId, ...errorForLog(error) });
+      console.error({ event: "events.relay_failed", actor: RELAY_IDENTITY, orgId, ...errorForLog(error) });
     }
   }
-  console.log("events.relay", { actor: RELAY_IDENTITY, companies: companies.results.length, resent, deleted });
+  console.log({ event: "events.relay", actor: RELAY_IDENTITY, companies: companies.results.length, resent, deleted });
   return { companies: companies.results.length, resent, deleted };
 }

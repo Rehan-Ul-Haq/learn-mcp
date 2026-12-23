@@ -102,7 +102,7 @@ const setRole = (userId: string, role: "admin" | "member") =>
 const removeMember = (userId: string) =>
   env.AUTH_DB.prepare("DELETE FROM member WHERE organizationId = ? AND userId = ?").bind(ORG, userId).run();
 
-// Records the report the way start_sales_report does, and returns the params
+// Records the report the way generate_sales_report does, and returns the params
 // its run gets (the tenant envelope, the report ID and the year as a period).
 async function newReport(starter: string, year = YEAR): Promise<ReportParams> {
   const reportId = crypto.randomUUID();

@@ -32,6 +32,7 @@ import {
   salesThresholdReachedPayload,
 } from "./definitions";
 import { NEXT_STEPS_META_KEY, type NextStep, nextSteps } from "./next-steps";
+import { withSpan } from "../observability/spans";
 
 // One event, recorded in this transaction, waiting to be published once it commits.
 export interface RecordedEvent {
@@ -162,10 +163,12 @@ export async function publishEvents(events: RecordedEvent[]): Promise<void> {
   if (events.length === 0) return;
   const messages = events.map(({ envelope, eventId }) => ({ body: { v: 1, tenant: envelope, eventId } satisfies EventMessage }));
   try {
-    await env.EVENT_QUEUE.sendBatch(messages);
-    console.log("events.queued", { requestId: events[0].envelope.requestId, events: events.map((e) => e.name) });
+    const about = { "messaging.destination.name": "events", "messaging.batch.message_count": messages.length, "stockroom.request_id": events[0].envelope.requestId };
+    await withSpan("queue.send", about, () => env.EVENT_QUEUE.sendBatch(messages));
+    console.log({ event: "events.queued", requestId: events[0].envelope.requestId, events: events.map((e) => e.name) });
   } catch (error) {
-    console.error("events.queue_failed", {
+    console.error({
+      event: "events.queue_failed",
       requestId: events[0].envelope.requestId,
       events: events.length,
       ...errorForLog(error),

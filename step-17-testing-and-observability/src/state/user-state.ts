@@ -146,12 +146,24 @@ export class UserState extends DurableObject<Env> {
     // bad value could get into storage.
     const parsed = draftChangeSchema.safeParse(change);
     if (!parsed.success) return { ok: false, problem: "The draft change isn't valid: " + parsed.error.issues[0]?.message };
-    const { customer, orderDate, items } = parsed.data;
+    const { customer, orderDate, items, keepProducts } = parsed.data;
 
     const repeated = firstRepeated(items.map((item) => item.product));
     if (repeated) return { ok: false, problem: `"${repeated}" is listed more than once. Add the quantities together into one line.` };
 
     const current = new Map(this.readLines().map((line) => [line.product.toLowerCase(), line]));
+    // Step 17: one draft, one customer. Without this, a draft left over from
+    // one customer went out on the next customer's order.
+    const draftCustomer = this.readDraft().customer;
+    if (customer && draftCustomer && current.size > 0 && !keepProducts && customer.toLowerCase() !== draftCustomer.toLowerCase()) {
+      return {
+        ok: false,
+        problem:
+          `The draft already has ${current.size} product(s) for "${draftCustomer}". Nothing was changed. If this is a new order, ask the ` +
+          "user whether to submit that draft (submit_draft) or empty it (clear_draft) first. If the products are for the new name, " +
+          "such as a corrected spelling, call again with keep_products: true.",
+      };
+    }
     for (const item of items) {
       const before = current.get(item.product.toLowerCase())?.quantity ?? 0;
       if (before + item.quantity > MAX_QUANTITY) {

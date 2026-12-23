@@ -1,5 +1,5 @@
 // What the sales report Workflow receives: its params (from
-// start_sales_report or generate_sales_report), the size confirmation (from
+// generate_sales_report), the size confirmation (from
 // tasks/update, step 14) and the approval event (from approve_report). One Zod
 // schema each gives the TypeScript type and the check the Workflow runs on
 // what it receives, because a Workflow's type parameter checks nothing at run
@@ -32,12 +32,6 @@ export const COOLING_OFF = "1 minute";
 // for it before it cancels the report.
 export const CONFIRM_EVENT = "size-confirmation";
 export const CONFIRM_TIMEOUT = "24 hours";
-
-// The years start_sales_report accepts. 2000 matches the earliest order an
-// import accepts (src/imports/consumer.ts); a later year than this one is
-// refused by the tool, because nothing has been sold yet.
-export const EARLIEST_YEAR = 2000;
-export const LATEST_YEAR = 2100;
 
 export const reportParamsSchema = z.strictObject({
   // The params format's version. Step 14 moved from 1 (one calendar year) to

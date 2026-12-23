@@ -36,6 +36,8 @@ import { loadCompanyDatabase } from "../tenant/context";
 import { TENANT_ID } from "../tenant/names";
 import { type EventMessage, eventMessageSchema, FIND_EVENT_SQL, MARK_PUBLISHED_SQL, type OutboxRow, toOccurrence } from "./outbox";
 import { postWebhook } from "./webhook";
+import { type SpanAttributes, withSpan } from "../observability/spans";
+import { errorForLog } from "../security/log";
 
 export const EVENT_QUEUE = "learn-mcp-step-17-events";
 export const EVENT_DEAD_LETTER_QUEUE = "learn-mcp-step-17-events-dlq";
@@ -58,16 +60,17 @@ export async function handleEventBatch(batch: MessageBatch<unknown>, env: Env, f
   for (const msg of batch.messages) {
     const parsed = eventMessageSchema.safeParse(msg.body);
     if (!parsed.success) {
-      console.error("events.bad_message", { id: msg.id, issues: parsed.error.issues.length });
+      console.error({ event: "events.bad_message", id: msg.id, issues: parsed.error.issues.length });
       msg.ack();
       continue;
     }
     try {
-      const report = await deliverEvent(parsed.data, env.AUTH_DB, fetchImpl);
+      const report = await withSpan("queue.process", aboutMessage("events", msg, parsed.data), () => deliverEvent(parsed.data, env.AUTH_DB, fetchImpl));
       if (report.retry) msg.retry({ delaySeconds: RETRY_BASE_SECONDS * 2 ** (msg.attempts - 1) });
       else msg.ack();
     } catch (error) {
-      console.warn("events.retry", {
+      console.warn({
+        event: "events.retry",
         eventId: parsed.data.eventId,
         attempt: msg.attempts,
         code: error instanceof DatabaseError ? error.code : "not_database",
@@ -75,6 +78,18 @@ export async function handleEventBatch(batch: MessageBatch<unknown>, env: Env, f
       msg.retry({ delaySeconds: RETRY_BASE_SECONDS * 2 ** (msg.attempts - 1) });
     }
   }
+}
+
+// Step 17: which message a span is about (see src/imports/consumer.ts).
+function aboutMessage(queue: string, msg: Message<unknown>, { eventId, tenant }: EventMessage): SpanAttributes {
+  return {
+    "messaging.destination.name": queue,
+    "messaging.message.id": msg.id,
+    "stockroom.attempt": msg.attempts,
+    "stockroom.request_id": tenant.requestId,
+    "stockroom.org_id": tenant.orgId,
+    "stockroom.event_id": eventId,
+  };
 }
 
 // One event, to every subscribed webhook in its company. Throws only when the
@@ -87,7 +102,7 @@ export async function deliverEvent(message: EventMessage, authDb: D1Database, fe
   const row = await forTenant(company, async (db) => (await db.query<OutboxRow>(FIND_EVENT_SQL, [orgId, message.eventId])).rows[0]);
   if (!row) {
     // Not this company's event (a forged or broken message): nothing is sent.
-    console.error("events.not_found", { ...log, orgId });
+    console.error({ event: "events.not_found", ...log, orgId });
     return { outcome: "not_found", sent: 0, skipped: 0, failed: 0, retry: false };
   }
 
@@ -104,7 +119,7 @@ export async function deliverEvent(message: EventMessage, authDb: D1Database, fe
     if (role !== "admin") {
       // Demoted since they subscribed: stop, and keep nothing of theirs.
       const dropped = await state.removeAllWebhooks();
-      if (dropped > 0) console.log("events.subscriptions_dropped", { ...log, userId, dropped, reason: "not an admin" });
+      if (dropped > 0) console.log({ event: "events.subscriptions_dropped", ...log, userId, dropped, reason: "not an admin" });
       continue;
     }
     for (const hook of await state.webhooksFor(row.name)) {
@@ -121,19 +136,19 @@ export async function deliverEvent(message: EventMessage, authDb: D1Database, fe
         report.sent++;
       } else if (result.retry) {
         report.retry = true;
-        console.warn("events.webhook_failed", { ...log, subscriptionId: hook.id, status: result.status, reason: result.reason });
+        console.warn({ event: "events.webhook_failed", ...log, subscriptionId: hook.id, status: result.status, reason: result.reason });
       } else {
         report.failed++;
         // 410 Gone: the receiver says this subscription is over. The
         // extension treats it as final, so stop sending to it at all.
         if (result.status === 410) await state.removeWebhook(hook.id);
-        console.warn("events.webhook_refused", { ...log, subscriptionId: hook.id, status: result.status, reason: result.reason });
+        console.warn({ event: "events.webhook_refused", ...log, subscriptionId: hook.id, status: result.status, reason: result.reason });
       }
     }
   }
 
   if (!report.retry) await forTenant(company, (db) => db.query(MARK_PUBLISHED_SQL, [orgId, row.event_id]), { write: true });
-  console.log("events.delivered", { ...log, name: row.name, sent: report.sent, skipped: report.skipped, failed: report.failed, retry: report.retry });
+  console.log({ event: "events.delivered", ...log, name: row.name, sent: report.sent, skipped: report.skipped, failed: report.failed, retry: report.retry });
   return report;
 }
 
@@ -155,11 +170,15 @@ export async function handleEventDeadLetters(batch: MessageBatch<unknown>, env: 
     }
     const { orgId } = parsed.data.tenant;
     try {
-      const company = { orgId, database: await loadCompanyDatabase(env.AUTH_DB, orgId) };
-      await forTenant(company, (db) => db.query(MARK_PUBLISHED_SQL, [orgId, parsed.data.eventId]), { write: true });
-      console.warn("events.gave_up", { actor: EVENT_DEAD_LETTER_IDENTITY, eventId: parsed.data.eventId, requestId: parsed.data.tenant.requestId });
+      await withSpan("queue.process", aboutMessage("events-dlq", msg, parsed.data), async () => {
+        const company = { orgId, database: await loadCompanyDatabase(env.AUTH_DB, orgId) };
+        await forTenant(company, (db) => db.query(MARK_PUBLISHED_SQL, [orgId, parsed.data.eventId]), { write: true });
+      });
+      console.warn({ event: "events.gave_up", actor: EVENT_DEAD_LETTER_IDENTITY, eventId: parsed.data.eventId, requestId: parsed.data.tenant.requestId });
       msg.ack();
-    } catch {
+    } catch (error) {
+      // Step 17: this used to retry without a word.
+      console.warn({ event: "events.dead_letter_retry", actor: EVENT_DEAD_LETTER_IDENTITY, eventId: parsed.data.eventId, attempt: msg.attempts, ...errorForLog(error) });
       msg.retry({ delaySeconds: RETRY_BASE_SECONDS });
     }
   }

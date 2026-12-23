@@ -84,7 +84,7 @@ export function attachEvents(server: McpServer, ctx: TenantContext): void {
 
   low.setRequestHandler("events/list", { params: z.looseObject({}).optional() }, guardMethod(ctx, "events/list", "read", false, async () => {
     // Logged so we can see which clients really use the extension.
-    console.log("events.listed", { orgId: ctx.orgId, userId: ctx.userId, clientId: ctx.clientId });
+    console.log({ event: "events.listed", orgId: ctx.orgId, userId: ctx.userId, clientId: ctx.clientId });
     return { resultType: "complete", events: EVENT_NAMES.map((name) => describeEvent(EVENTS[name])) };
   }));
 
@@ -128,7 +128,7 @@ export function attachEvents(server: McpServer, ctx: TenantContext): void {
       host: hostOf(params.delivery.url),
       ttlMs: params.ttlMs,
     };
-    console.log("events.subscribe_attempt", attempt);
+    console.log({ event: "events.subscribe_attempt", ...attempt });
     try {
       return await subscribe(params);
     } catch (error) {
@@ -137,7 +137,7 @@ export function attachEvents(server: McpServer, ctx: TenantContext): void {
       // third party, so its text is logged to tell a client why. Anything
       // else is logged by name and code only (src/security/log.ts).
       const why = error instanceof ProtocolError ? { reason: ourRefusal(error) } : errorForLog(error);
-      console.warn("events.subscribe_refused", { ...attempt, ...why });
+      console.warn({ event: "events.subscribe_refused", ...attempt, ...why });
       throw error;
     }
   }));
@@ -188,7 +188,7 @@ export function attachEvents(server: McpServer, ctx: TenantContext): void {
     }
 
     const cursor = await forTenant(ctx, async (db) => (await db.query<{ seq: string }>(LATEST_SEQ_SQL, [ctx.orgId])).rows[0].seq);
-    console.log("events.subscribed", { orgId: ctx.orgId, userId: ctx.userId, name, subscriptionId: id, ttlMs });
+    console.log({ event: "events.subscribed", orgId: ctx.orgId, userId: ctx.userId, name, subscriptionId: id, ttlMs });
     return { resultType: "complete", id, refreshBefore: new Date(expiresAt).toISOString(), cursor, truncated: false };
   };
 
@@ -204,7 +204,7 @@ export function attachEvents(server: McpServer, ctx: TenantContext): void {
       return { resultType: "complete" };
     }
     const removed = await userState(ctx).removeWebhook(await subscriptionId(ctx, name, url, args));
-    console.log("events.unsubscribed", { orgId: ctx.orgId, userId: ctx.userId, name, removed });
+    console.log({ event: "events.unsubscribed", orgId: ctx.orgId, userId: ctx.userId, name, removed });
     return { resultType: "complete" };
   }));
 

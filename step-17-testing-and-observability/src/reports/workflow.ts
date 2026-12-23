@@ -115,7 +115,7 @@ export class SalesReportWorkflow extends WorkflowEntrypoint<Env, unknown> {
             ? `The report couldn't be built: ${error.message} Start it again.`
             : "The report couldn't be built because of an error on the server. Start it again.";
         await endReport(this.env.AUTH_DB, params, "failed", reason, ["running", "awaiting_confirmation", "awaiting_approval"]);
-        console.error("report.failed", { ...logOf(params), error: errorName(error) });
+        console.error({ event: "report.failed", ...logOf(params), error: errorName(error) });
         return { recorded: true };
       });
       throw error;
@@ -132,7 +132,7 @@ export class SalesReportWorkflow extends WorkflowEntrypoint<Env, unknown> {
     const start = await step.do("check starter", DB_STEP, async (): Promise<{ ok: true; tenant: Tenant } | Ended> => {
       const starter = await loadMembership(this.env.AUTH_DB, orgId, userId);
       if (starter === null) return refuse(this.env.AUTH_DB, params, "the user who started it is no longer a member of the company", ["running"]);
-      console.log("report.started", logOf(params));
+      console.log({ event: "report.started", ...logOf(params) });
       return { ok: true, tenant: { orgId, database: starter.database } };
     });
     if (!start.ok) return start.outcome;
@@ -168,7 +168,7 @@ export class SalesReportWorkflow extends WorkflowEntrypoint<Env, unknown> {
     // sleeps meanwhile, using no CPU. No answer within CONFIRM_TIMEOUT: the
     // report is cancelled.
     if (askFirst) {
-      console.log("report.awaiting_confirmation", { ...logOf(params), orders: measured.orders });
+      console.log({ event: "report.awaiting_confirmation", ...logOf(params), orders: measured.orders });
       let answer: ConfirmEvent;
       try {
         const event = await step.waitForEvent<ConfirmEvent>("wait for size confirmation", { type: CONFIRM_EVENT, timeout: CONFIRM_TIMEOUT });
@@ -208,7 +208,7 @@ export class SalesReportWorkflow extends WorkflowEntrypoint<Env, unknown> {
         // 'running' whether this run resumed it or an earlier try did; anything
         // else means it was cancelled meanwhile (tasks/cancel).
         if (status !== "running") return { ok: false, outcome: { outcome: "stopped", status } };
-        console.log("report.confirmed", { ...logOf(params), confirmRequestId: answer.requestId });
+        console.log({ event: "report.confirmed", ...logOf(params), confirmRequestId: answer.requestId });
         return { ok: true };
       });
       if (!confirmed.ok) return confirmed.outcome;
@@ -263,7 +263,7 @@ export class SalesReportWorkflow extends WorkflowEntrypoint<Env, unknown> {
       );
       // 'awaiting_approval' whether this run saved it or an earlier one did.
       if (status !== "awaiting_approval") return { ok: false, outcome: { outcome: "stopped", status } };
-      console.log("report.saved", { ...logOf(params), orders: report.orders });
+      console.log({ event: "report.saved", ...logOf(params), orders: report.orders });
       return { ok: true };
     });
     if (!saved.ok) return saved.outcome;
@@ -281,7 +281,7 @@ export class SalesReportWorkflow extends WorkflowEntrypoint<Env, unknown> {
       await step.do("mark expired", DB_STEP, async () => {
         const reason = `Nobody approved it within ${APPROVAL_TIMEOUT}. Start a new report if it is still needed.`;
         await endReport(this.env.AUTH_DB, params, "expired", reason, ["awaiting_approval"]);
-        console.warn("report.expired", logOf(params));
+        console.warn({ event: "report.expired", ...logOf(params) });
         return { expired: true };
       });
       return { outcome: "expired" };
@@ -319,7 +319,7 @@ export class SalesReportWorkflow extends WorkflowEntrypoint<Env, unknown> {
         { write: true },
       );
       if (status !== "published") return { outcome: "stopped", status };
-      console.log("report.published", { ...logOf(params), approvalRequestId: approval.requestId });
+      console.log({ event: "report.published", ...logOf(params), approvalRequestId: approval.requestId });
       return { outcome: "published" };
     });
     return published;
@@ -372,7 +372,7 @@ async function endReport(authDb: D1Database, params: ReportParams, status: EndSt
 // not to build a report this size.").
 async function cancel(authDb: D1Database, params: ReportParams, reason: string): Promise<Ended> {
   await endReport(authDb, params, "cancelled", `Cancelled: ${reason}.`, ["awaiting_confirmation"]);
-  console.warn("report.cancelled", { ...logOf(params), reason });
+  console.warn({ event: "report.cancelled", ...logOf(params), reason });
   return { ok: false, outcome: { outcome: "cancelled", reason } };
 }
 
@@ -388,7 +388,7 @@ async function starterGone(authDb: D1Database, params: ReportParams): Promise<En
 
 async function refuse(authDb: D1Database, params: ReportParams, reason: string, from: string[]): Promise<Ended> {
   await endReport(authDb, params, "refused", `Stopped: ${reason}.`, from);
-  console.warn("report.refused", { ...logOf(params), reason });
+  console.warn({ event: "report.refused", ...logOf(params), reason });
   return { ok: false, outcome: { outcome: "refused", reason } };
 }
 

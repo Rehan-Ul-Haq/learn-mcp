@@ -7,6 +7,20 @@ import type { CallToolResult } from "@modelcontextprotocol/server";
 
 export const OUTCOME_META_KEY = "com.stockroom/outcome";
 
+// Step 17: which of our services failed, for the log line
+// (src/observability/calls.ts). Only on an error result.
+export const ERROR_TYPE_META_KEY = "com.stockroom/error_type";
+export type ServiceError = "database" | "workers_ai" | "queue" | "workflow";
+
+export function withErrorType<T extends CallToolResult>(result: T, type: ServiceError): T {
+  return { ...result, _meta: { ...result._meta, [ERROR_TYPE_META_KEY]: type } };
+}
+
+export function errorTypeOf(result: unknown): string | undefined {
+  const named = (result as { _meta?: Record<string, unknown> } | undefined)?._meta?.[ERROR_TYPE_META_KEY];
+  return typeof named === "string" ? named : undefined;
+}
+
 export const OUTCOMES = ["ok", "error", "refused", "confirmation_needed", "input_required", "rate_limited"] as const;
 export type Outcome = (typeof OUTCOMES)[number];
 

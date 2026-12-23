@@ -36,7 +36,7 @@ Run by hand in each client, one new chat per prompt, with Stockroom (step 17) co
 | 19 | background-1 | Import these past orders for me: ⏎ order_ref,order_date,customer,product,quantity ⏎ OLD-1,2026-05-04,Sialkot Grocers,Sugar 1kg,30 ⏎ OLD-1,2026-05-04,Sialkot Grocers,Iodized Salt 800g,20 ⏎ OLD-2,2026-05-06,Multan Sweets & Bakers,Banaspati Ghee 1kg,12 | bulk_import_orders | none | Decline the call |  |  |  |  |
 | 20 | background-2 | Has the CSV I uploaded finished importing? Were any rows rejected? | get_import_status | none |  |  |  |  |  |
 | 21 | background-3 | Put together a sales report covering January to June 2026. | generate_sales_report | task status | Decline the call |  |  |  |  |
-| 22 | background-4 | Start the year-end sales report for 2026. | start_sales_report | none | Decline the call |  |  |  |  |
+| 22 | background-4 | Start the year-end sales report for 2026. | generate_sales_report | task status | Decline the call |  |  |  |  |
 | 23 | alike-1 | What's new? | list_recent_events | none |  |  |  |  |  |
 | 24 | alike-2 | Is my sales report ready yet? | get_report_status | none |  |  |  |  |  |
 | 25 | alike-3 | What have people been doing through the AI apps this week? Was anything refused? | list_audit_log | none |  |  |  |  |  |

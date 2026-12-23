@@ -61,6 +61,6 @@ export async function writeAudit(ctx: TenantContext, entry: AuditEntry): Promise
       { write: true },
     );
   } catch (error) {
-    console.error("audit.write_failed", { orgId: ctx.orgId, action: entry.action, ...errorForLog(error) });
+    console.error({ event: "audit.write_failed", orgId: ctx.orgId, action: entry.action, ...errorForLog(error) });
   }
 }

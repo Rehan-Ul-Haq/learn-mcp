@@ -64,8 +64,10 @@ export function registerDraftOrder(server: McpServer, ctx: TenantContext): void 
         "Build an order over several messages: set the customer and, optionally, the order date, and add products " +
         "with quantities to the user's draft. Call it as often as needed; a product already in the draft gets the " +
         "new quantity added to it. The draft is kept between messages and conversations for this user only. " +
-        "Name the customer by exact email or name and products by exact name (find_products helps); the names are " +
-        "checked against the company's records when the draft is submitted. Nothing is ordered until submit_draft. " +
+        "Call it straight away with the names the user gave: there is no need to look them up or view the draft first. The " +
+        "result shows the whole draft, the names are checked against the company's records when it is submitted, and " +
+        "nothing is ordered until submit_draft. A draft is for one customer: naming a different one while it has products " +
+        "is refused, so orders can't mix. " +
         "To take a product out, or change its quantity, use remove_from_draft and add it again. " +
         `Counts toward the user's limit of ${WRITE_LIMIT} changes a minute.`,
       inputSchema: z.strictObject({
@@ -84,6 +86,10 @@ export function registerDraftOrder(server: McpServer, ctx: TenantContext): void 
           .max(MAX_LINES)
           .default([])
           .describe(`Products to add, each once. A draft holds at most ${MAX_LINES} products.`),
+        keep_products: z
+          .boolean()
+          .optional()
+          .describe("Set true only after the user says the products already in the draft are for the new customer name, such as to correct its spelling."),
       }),
       outputSchema: draftOutput,
       // It changes the draft but destroys nothing, and calling it twice adds
@@ -91,14 +97,14 @@ export function registerDraftOrder(server: McpServer, ctx: TenantContext): void 
       // state (openWorld false).
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
-    async ({ customer, order_date, items }) => {
+    async ({ customer, order_date, items, keep_products }) => {
       const limited = await checkWriteLimit(ctx);
       if (limited) return limited;
 
       if (customer === undefined && order_date === undefined && items.length === 0) {
         return problemResult("Nothing to add: give a customer, an order date or at least one product.");
       }
-      const result = await userState(ctx).addToDraft({ customer, orderDate: order_date, items });
+      const result = await userState(ctx).addToDraft({ customer, orderDate: order_date, items, keepProducts: keep_products });
       if (!result.ok) return problemResult(result.problem);
       return draftResult(result.draft, "Draft updated.");
     },

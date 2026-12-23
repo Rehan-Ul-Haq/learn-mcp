@@ -66,7 +66,7 @@ export function createSkills(ctx: TenantContext): SkillsExtension {
       } catch (error) {
         // The spec allows a partial list. If Neon doesn't answer, the shared
         // skill is still offered, and skills/get for the playbook gives the error.
-        console.warn("skills.playbook_unavailable", { orgId: ctx.orgId, ...errorForLog(error) });
+        console.warn({ event: "skills.playbook_unavailable", orgId: ctx.orgId, ...errorForLog(error) });
       }
       return { skills };
     },

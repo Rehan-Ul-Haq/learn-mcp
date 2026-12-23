@@ -59,11 +59,10 @@ export function registerDescribeSchema(server: McpServer, ctx: TenantContext): v
         "Describe how the company's sales data is organized: each table's purpose, columns and types, primary key, " +
         "UNIQUE rules, foreign keys (what points at what) and CHECK rules, plus how many rows the user's company has in " +
         "each table and the design rules behind them. The five normalized tables are customers, categories, products, " +
-        "orders and order_items; staging.flat_sales is the original spreadsheet, kept for comparison. " +
+        "orders and order_items; staging.flat_sales is the original spreadsheet they were built from. " +
         "Use this when the user asks how the data is structured, what a table or column means, how tables relate, " +
         "why the design looks the way it does (normal forms, keys, why org_id is in every key), or before explaining " +
-        "a business answer's source. It describes structure only; for figures use answer_business_question, and to " +
-        "contrast the spreadsheet with the normalized design use compare_designs.",
+        "a business answer's source. It describes structure only; for figures use answer_business_question.",
       // strictObject: any argument not listed here (an SQL string, a company)
       // is refused, not silently dropped.
       inputSchema: z.strictObject({

@@ -1,4 +1,4 @@
-// start_sales_report, get_report_status and approve_report, called the way
+// generate_sales_report, get_report_status and approve_report, called the way
 // Claude or ChatGPT calls them (real sign-in, real MCP client), against your
 // step-17-dev branch. The runs are real Workflow runs in the local runtime;
 // get_report_status is polled until they get where the test needs them.
@@ -80,7 +80,8 @@ describe("the sales report tools", { timeout: 90_000 }, () => {
     });
   });
 
-  const start = (c: Client, args: Record<string, unknown> = { year: 2024 }) => c.callTool({ name: "start_sales_report", arguments: args });
+  const start = (c: Client, args: Record<string, unknown> = { from_month: "2024-01", to_month: "2024-12" }) =>
+    c.callTool({ name: "generate_sales_report", arguments: args });
   const status = (c: Client, args: Record<string, unknown> = {}) => c.callTool({ name: "get_report_status", arguments: args });
   // Step 16: approving needs the person's confirmation (test/helpers/confirm.ts).
   const approve = (c: Client, reportId: string) => callConfirmed(c, "approve_report", { report_id: reportId });
@@ -158,13 +159,13 @@ describe("the sales report tools", { timeout: 90_000 }, () => {
     await waitFor(adminClient, reportId, built);
   });
 
-  it("refuses a year that hasn't started, and a second report while one is being built", async () => {
-    const future = await start(memberClient, { year: new Date().getUTCFullYear() + 2 });
+  it("refuses a period that hasn't started, and a second report while one is being built", async () => {
+    const future = await start(memberClient, { from_month: `${new Date().getUTCFullYear() + 2}-01`, to_month: `${new Date().getUTCFullYear() + 2}-12` });
     expect(future.isError).toBe(true);
     expect(textOf(future)).toMatch(/hasn't started yet/);
 
     // A report this user started a moment ago is still being built (recorded
-    // here as start_sales_report records it), so a second one is refused.
+    // here as generate_sales_report records it), so a second one is refused.
     const user = await connectMemberOf(admin.orgId);
     const userClient = await connect(user);
     const first = crypto.randomUUID();

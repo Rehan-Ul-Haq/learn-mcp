@@ -1,6 +1,5 @@
-// Starting a sales report, shared by start_sales_report (step 13, a calendar
-// year) and generate_sales_report (step 14, a period, as an MCP task). Moved
-// here from start-sales-report.ts so both tools start reports the same way.
+// Starting a sales report, for generate_sales_report (step 14: a period of
+// months, as an MCP task or a plain report ID).
 //
 // In order, so nothing is changed for a refused call:
 //   1. at most one report being built per user (waiting for a size
@@ -9,7 +8,7 @@
 //      any step runs;
 //   3. start the Workflow run, whose ID is the report's ID (and the task's
 //      ID), with the tenant envelope from the verified token as its params.
-// The tools check the write limit and the period before they call this.
+// The tool checks the write limit and the period before it calls this.
 
 import { env } from "cloudflare:workers";
 import type { CallToolResult } from "@modelcontextprotocol/server";
@@ -19,9 +18,11 @@ import { databaseErrorResult } from "../sales/format";
 import type { TenantContext } from "../tenant/context";
 import { errorForLog } from "../security/log";
 import type { ReportParams } from "./params";
-import { type Period, periodDates } from "./period";
+import { calendarYear, type Period, periodDates } from "./period";
 import { runHasStopped } from "./run";
 import { END_REPORT_SQL, INSERT_REPORT_SQL, RUNNING_REPORT_SQL } from "./store";
+import { withSpan } from "../observability/spans";
+import { withErrorType } from "../security/outcome";
 
 // How long a report may stay 'running' before the engine is asked whether
 // its run has stopped. Far longer than a report takes to build. (A report
@@ -32,7 +33,7 @@ export type Started = { ok: true; reportId: string; requestId: string; createdAt
 
 export async function startReport(
   ctx: TenantContext,
-  report: { period: Period; year: number | null; confirmed: boolean },
+  report: { period: Period; confirmed: boolean },
 ): Promise<Started> {
   const reportId = crypto.randomUUID();
   const requestId = crypto.randomUUID();
@@ -75,7 +76,7 @@ export async function startReport(
             reportId,
             ctx.userId,
             requestId,
-            report.year,
+            calendarYear(report.period),
             dates.from,
             dates.to,
           ])
@@ -102,18 +103,19 @@ export async function startReport(
     confirmed: report.confirmed,
   };
   try {
-    await env.SALES_REPORT.create({ id: reportId, params });
+    await withSpan("workflow.create", { "stockroom.report_id": reportId, "stockroom.request_id": requestId }, () => env.SALES_REPORT.create({ id: reportId, params }));
   } catch (error) {
-    console.error("report.start_failed", { reportId, requestId, ...errorForLog(error) });
+    console.error({ event: "report.start_failed", reportId, requestId, ...errorForLog(error) });
     await forTenant(
       ctx,
       (db) => db.query(END_REPORT_SQL, [ctx.orgId, reportId, "failed", "The report couldn't be started. Try again in a minute.", ["running"]]),
       { write: true },
     ).catch(() => {});
-    return problem("The report couldn't be started. Try again in a minute.");
+    const failed = problem("The report couldn't be started. Try again in a minute.");
+    return { ...failed, result: withErrorType(failed.result, "workflow") };
   }
 
-  console.log("report.queued", { reportId, requestId, from: report.period.from, to: report.period.to });
+  console.log({ event: "report.queued", reportId, requestId, from: report.period.from, to: report.period.to });
   return { ok: true, reportId, requestId, createdAt };
 }
 

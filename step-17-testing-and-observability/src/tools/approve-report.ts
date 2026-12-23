@@ -14,6 +14,8 @@ import { needs } from "../auth/scopes";
 import { adminCount } from "../auth/members";
 import { CONFIRMATION_NOTE, confirmAction, confirmationArgument } from "../security/confirm";
 import { errorForLog } from "../security/log";
+import { withSpan } from "../observability/spans";
+import { withErrorType } from "../security/outcome";
 
 // Step 13: an admin approves a built sales report. The report's Workflow run
 // is waiting for exactly this (step.waitForEvent in src/reports/workflow.ts);
@@ -42,7 +44,7 @@ export function registerApproveReport(server: McpServer, ctx: TenantContext): vo
       scopeChallenge: needs.admin,
       title: "Approve a sales report",
       description:
-        "Approve one of the company's built sales reports (status awaiting_approval, from start_sales_report), so it " +
+        "Approve one of the company's built sales reports (status awaiting_approval, from generate_sales_report), so it " +
         `is published. Admins only. The report is published about ${COOLING_OFF} later, after the server checks that ` +
         "the approver is still an admin and the person who started it is still a member; check with get_report_status. " +
 "Approving tells the company the figures are final. The admin who started a report can't approve it while the " +
@@ -50,7 +52,7 @@ export function registerApproveReport(server: McpServer, ctx: TenantContext): vo
         `${CONFIRMATION_NOTE} ` +
         `Counts toward the user's limit of ${WRITE_LIMIT} changes a minute.`,
       inputSchema: z.strictObject({
-        report_id: z.uuid().describe("The ID of the report to approve, from start_sales_report or get_report_status."),
+        report_id: z.uuid().describe("The ID of the report to approve, from generate_sales_report or get_report_status."),
         confirmation: confirmationArgument,
       }),
       outputSchema: z.object({ report_id: z.uuid(), approval_sent: z.literal(true) }),
@@ -105,15 +107,17 @@ export function registerApproveReport(server: McpServer, ctx: TenantContext): vo
       const requestId = crypto.randomUUID();
       const payload: ApprovalEvent = { approverId: ctx.userId, requestId };
       try {
-        await (await env.SALES_REPORT.get(report_id)).sendEvent({ type: APPROVAL_EVENT, payload });
+        await withSpan("workflow.send_event", { "stockroom.report_id": report_id, "stockroom.request_id": requestId, "stockroom.event_type": APPROVAL_EVENT }, async () =>
+          (await env.SALES_REPORT.get(report_id)).sendEvent({ type: APPROVAL_EVENT, payload }),
+        );
       } catch (error) {
-        console.error("report.approve_failed", { reportId: report_id, requestId, ...errorForLog(error) });
-        return problem(`The approval couldn't be sent to report ${report_id}'s run. Check it with get_report_status, then try again.`);
+        console.error({ event: "report.approve_failed", reportId: report_id, requestId, ...errorForLog(error) });
+        return withErrorType(problem(`The approval couldn't be sent to report ${report_id}'s run. Check it with get_report_status, then try again.`), "workflow");
       }
       // Only a note for get_report_status; the run records the approver itself.
       await forTenant(ctx, (db) => db.query(NOTE_APPROVAL_SQL, [ctx.orgId, report_id]), { write: true }).catch(() => {});
 
-      console.log("report.approval_sent", { reportId: report_id, requestId });
+      console.log({ event: "report.approval_sent", reportId: report_id, requestId });
       return {
         content: [
           {

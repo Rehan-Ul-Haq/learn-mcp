@@ -104,7 +104,7 @@ describe("draft order tools", { timeout: 60_000 }, () => {
       idempotentHint: false,
       openWorldHint: false,
     });
-    expect(Object.keys(byName.add_to_draft?.inputSchema.properties ?? {}).sort()).toEqual(["customer", "items", "order_date"]);
+    expect(Object.keys(byName.add_to_draft?.inputSchema.properties ?? {}).sort()).toEqual(["customer", "items", "keep_products", "order_date"]);
     for (const name of ["view_draft", "submit_draft"]) {
       expect(Object.keys(byName[name]?.inputSchema.properties ?? {})).toEqual([]);
     }
@@ -174,6 +174,26 @@ describe("draft order tools", { timeout: 60_000 }, () => {
     const submitted = await call("submit_draft");
     expect(submitted.isError).toBeFalsy();
     expect(submitted.structuredContent).toMatchObject({ lines: [{ product: "Cooking Oil 1L", quantity: 2 }], draft_cleared: true });
+  });
+
+  // Step 17: a draft left over from one customer went out on the next one's order.
+  it("never mixes two customers' products, but lets the user correct a name", async () => {
+    const call = tool((await newMember()).client);
+    await call("add_to_draft", { customer: "Tset Mart", items: [{ product: "Cooking Oil 1L", quantity: 2 }] });
+
+    const mixed = await call("add_to_draft", { customer: "Another Shop", items: [{ product: "Basmati Rice 5kg", quantity: 1 }] });
+    expect(mixed.isError).toBe(true);
+    expect(textOf(mixed)).toContain('already has 1 product(s) for "Tset Mart"');
+    const kept = (await call("view_draft")).structuredContent as DraftView;
+    expect(kept).toMatchObject({ customer: "Tset Mart", items: [{ product: "Cooking Oil 1L", quantity: 2 }] });
+
+    // The same customer again, in other capitals, is no change.
+    expect((await call("add_to_draft", { customer: "tset mart", items: [{ product: "Cooking Oil 1L", quantity: 1 }] })).isError).toBeFalsy();
+    // The name was misspelled: the products stay, and the order goes through.
+    expect((await call("add_to_draft", { customer: "Test Mart", keep_products: true })).isError).toBeFalsy();
+    const submitted = await call("submit_draft");
+    expect(submitted.isError, textOf(submitted)).toBeFalsy();
+    expect(submitted.structuredContent).toMatchObject({ customer: { name: "Test Mart" }, lines: [{ product: "Cooking Oil 1L", quantity: 3 }] });
   });
 
   it("refuses to submit a draft with no customer or no products", async () => {

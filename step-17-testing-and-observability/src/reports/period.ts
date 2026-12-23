@@ -48,6 +48,13 @@ export function periodOfYear(year: number): Period {
   return { from: `${year}-01`, to: `${year}-12` };
 }
 
+// The year, when the period is exactly January to December of it; else null.
+export function calendarYear(period: Period): number | null {
+  const year = Number(period.from.slice(0, 4));
+  const whole = periodOfYear(year);
+  return period.from === whole.from && period.to === whole.to ? year : null;
+}
+
 export function isLarge(period: Period): boolean {
   return monthsIn(period) > LARGE_REPORT_MONTHS;
 }

@@ -29,12 +29,25 @@ export default defineConfig(({ mode }) => ({
   worker: {
     // Each step deploys as its own Worker, so earlier steps stay live while they are graded.
     name: "learn-mcp-step-17",
-    // Step 15: Workers Logs, so the console.log lines (events.listed,
-    // events.subscribe_attempt, events.delivered, ...) can be read with
-    // `npx cf observability tail --worker learn-mcp-step-17` and in the
-    // dashboard. Step 17 builds logs and traces properly. No secret is ever
-    // logged: the code logs IDs, names, hosts and counts.
-    observability: { enabled: true },
+    // Step 17: Workers Logs and traces (OBSERVABILITY.md says where to look).
+    observability: {
+      // URLs lose their query string before anything is stored: an invite
+      // link (/accept-invite?id=...) and the sign-in pages carry IDs, states
+      // and codes there.
+      redactQueryString: true,
+      logs: {
+        enabled: true,
+        // Every line. A busy server would sample (0.1 keeps one request in
+        // ten), but then a customer's failed call may be one that wasn't kept.
+        headSamplingRate: 1,
+        // Off: Cloudflare's own line per request holds the visitor's IP
+        // address and headers. The trace has the path, status and timing.
+        invocationLogs: false,
+      },
+      // Traces are off unless asked for. Both share the free plan's 0.5 GB a
+      // day and are kept for 7 days.
+      traces: { enabled: true, headSamplingRate: 1 },
+    },
     // The day this step was created, in UTC. Node.js compatibility is on by
     // default from 2026-08-04, so this step sets no compatibility flags.
     compatibilityDate: "2026-12-23",

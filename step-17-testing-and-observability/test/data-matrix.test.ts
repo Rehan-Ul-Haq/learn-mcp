@@ -24,7 +24,6 @@ import type { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { withDb } from "../src/db/client";
 import { forTenant } from "../src/db/tenant";
-import { COMPARISON_NAMES } from "../src/sales/comparisons";
 import { QUESTION_NAMES } from "../src/sales/questions";
 import { SCHEMA_TABLES } from "../src/sales/schema";
 import { TEST_EMBEDDER } from "../src/search/vectors";
@@ -277,7 +276,6 @@ describe("4. tools", { timeout: 180_000 }, () => {
   const MATRIX: Record<string, Record<string, unknown>[]> = {
     describe_schema: [{}],
     answer_business_question: QUESTION_NAMES.map((question) => ({ question, limit: 50 })),
-    compare_designs: COMPARISON_NAMES.map((comparison) => ({ comparison })),
     list_orders: [{ limit: 50 }], // and every later page, below
     get_sales_summary: [
       { group_by: "month" },
@@ -327,8 +325,7 @@ describe("4. tools", { timeout: 180_000 }, () => {
     get_import_status: "the user's own imports, not sales; test/bulk-import.test.ts",
     // Step 13: reports are built by the Workflow in the background, and each
     // user sees only their own (admins: their company's).
-    start_sales_report: "starts a background report; test/report-tools.test.ts and test/sales-report-workflow.test.ts",
-    generate_sales_report: "starts a background report, as an MCP task for clients with Tasks; test/report-tasks.test.ts and tests/tenancy/cross-tenant.test.ts",
+    generate_sales_report: "starts a background report, as an MCP task for clients with Tasks; test/report-tools.test.ts, test/report-tasks.test.ts and tests/tenancy/cross-tenant.test.ts",
     get_report_status: "a saved report, checked against an oracle in test/sales-report-workflow.test.ts",
     approve_report: "sends an approval to a run; test/report-tools.test.ts",
     // Step 15: events, read from the outbox.
@@ -408,10 +405,6 @@ describe("4. tools", { timeout: 180_000 }, () => {
         // It shows the sales tables only (SCHEMA_TABLES), not the policy ones.
         const shown = Object.fromEntries(SCHEMA_TABLES.map((name) => [name, truth.counts[mine][name]]));
         expect(Object.fromEntries(tables.map((t) => [t.name, t.rowsInYourCompany])), tool).toEqual(shown);
-      } else if (tool === "compare_designs") {
-        // It reports differences, which may name nothing unique to the
-        // company, so check it compared something: with no company, 0.
-        for (const call of calls) expect((call.structured as { summary: { compared: number } }).summary.compared, call.call).toBeGreaterThan(0);
       } else {
         const all = calls.map((r) => r.text).join("\n");
         expect(truth.markers[mine].some((m) => all.includes(m)), `${tool} shows ${mine}'s own data`).toBe(true);
