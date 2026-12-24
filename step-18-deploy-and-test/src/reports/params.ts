@@ -14,10 +14,6 @@ import { z } from "zod";
 import { tenantEnvelopeSchema } from "../tenant/names";
 import { MAX_MONTHS, monthsIn, periodSchema } from "./period";
 
-// The Workflow's name in the Cloudflare account. The step number keeps it
-// apart from later steps' Workflows, which deploy beside this one.
-export const SALES_REPORT_WORKFLOW = "learn-mcp-step-18-sales-report";
-
 // The event approve_report sends and the Workflow waits for. Letters, digits,
 // "-" and "_" only (the Workflows rule for event types).
 export const APPROVAL_EVENT = "report-approval";

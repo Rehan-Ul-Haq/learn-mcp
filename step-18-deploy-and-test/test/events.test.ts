@@ -18,10 +18,11 @@ import { createExecutionContext, createMessageBatch, getQueueResult } from "clou
 import { env } from "cloudflare:workers";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { forTenant } from "../src/db/tenant";
-import { deliverEvent, EVENT_QUEUE, handleEventBatch } from "../src/events/delivery";
+import { deliverEvent, handleEventBatch } from "../src/events/delivery";
 import { type RecordedEvent, recordEvent, recordOrderEvents, recordTargetCheck } from "../src/events/outbox";
 import { insertOrder, newOrderNo } from "../src/sales/create-order";
 import { NEXT_STEPS_META_KEY, type NextStep } from "../src/events/next-steps";
+import { namesFor } from "../src/names";
 import { userState } from "../src/state/user-state-client";
 import { ORDERS_TABLE_URI, SALES_CHART_URI, TASK_STATUS_URI } from "../src/widgets/uris";
 import { requireConnector, withOwnerDb } from "./helpers/db";
@@ -350,7 +351,7 @@ describe("webhook delivery", { timeout: 60_000 }, () => {
     const event = await anEvent(HOOKS);
     posts.length = 0;
     const copy = (id: string) => ({ id, timestamp: new Date(), attempts: 1, body: messageFor(event) });
-    const batch = createMessageBatch(EVENT_QUEUE, [copy("first"), copy("again")]);
+    const batch = createMessageBatch(namesFor(env.WORKER_NAME).eventQueue, [copy("first"), copy("again")]);
     const ctx = createExecutionContext();
     await handleEventBatch(batch, env, fakeFetch);
     const result = await getQueueResult(batch, ctx);

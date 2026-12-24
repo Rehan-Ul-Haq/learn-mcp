@@ -3,7 +3,8 @@
 //
 //   npm run db:status               show what has run and what is waiting (changes nothing)
 //   npm run db:migrate              run whatever is waiting, on step-18-dev
-//   npm run db:migrate:production   the same, on step-18 (production)
+//   npm run db:migrate:staging      the same, on step-18-staging
+//   npm run db:migrate:production   the same, on step-18 (production), after staging
 //   npm run db:migrate:all          run it on EVERY tenant database: the shared one and
 //                                   each dedicated one (also :all:production, and db:status:all)
 //

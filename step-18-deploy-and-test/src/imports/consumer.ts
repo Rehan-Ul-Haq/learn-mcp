@@ -1,9 +1,9 @@
 // The queue consumer: the Worker's queue() handler (src/index.ts) hands every
 // batch from the two import queues here.
 //
-//   learn-mcp-step-18-order-imports      handleImportBatch: save the orders
-//   learn-mcp-step-18-order-imports-dlq  handleDeadLetterBatch: give up on
-//                                        them, so the import still finishes
+//   <worker>-order-imports      handleImportBatch: save the orders
+//   <worker>-order-imports-dlq  handleDeadLetterBatch: give up on them, so
+//                               the import still finishes
 //
 // Queues deliver AT LEAST ONCE: a message can arrive twice, even at the same
 // time on two consumers. So for every order, one write transaction:
@@ -32,9 +32,8 @@ import { loadCompanyDatabase, loadMembership } from "../tenant/context";
 import { FIND_IMPORT_SQL, type ImportProblem, MARK_REFUSED_SQL, RECORDED_ROWS_SQL, recordRows } from "./store";
 import { type ImportOrder, type ImportRow, type OrderImportMessage, orderImportMessageSchema, rowsOf } from "./messages";
 import { type SpanAttributes, withSpan } from "../observability/spans";
+import { namesFor } from "../names";
 
-export const IMPORT_QUEUE = "learn-mcp-step-18-order-imports";
-export const DEAD_LETTER_QUEUE = "learn-mcp-step-18-order-imports-dlq";
 // The earliest order date an import accepts: years of history, but not a
 // typo such as 0225-03-02.
 export const EARLIEST_IMPORT_DATE = "2000-01-01";
@@ -50,8 +49,9 @@ type Tenant = { orgId: string; database: string };
 type Outcome = "saved" | "failed" | "already_done" | "refused";
 
 export async function handleQueueBatch(batch: MessageBatch<unknown>, env: Env): Promise<void> {
-  if (batch.queue === IMPORT_QUEUE) return handleImportBatch(batch, env);
-  if (batch.queue === DEAD_LETTER_QUEUE) return handleDeadLetterBatch(batch, env);
+  const { importQueue, importDeadLetters } = namesFor(env.WORKER_NAME);
+  if (batch.queue === importQueue) return handleImportBatch(batch, env);
+  if (batch.queue === importDeadLetters) return handleDeadLetterBatch(batch, env);
   // A queue this Worker doesn't consume: a configuration mistake. Retrying
   // can't help, so let the messages go to that queue's own dead-letter queue.
   console.error({ event: "queue.unknown", queue: batch.queue });

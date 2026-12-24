@@ -1,0 +1,269 @@
+# Step 18: every push is tested; main goes to staging; production waits for me.
+#
+#   checks         the architecture check, the secrets check, the typecheck, the
+#                  retrieval questions and the unit tests. Needs no secrets.
+#   integration    the tenant isolation suite, then every other integration
+#                  test, against the step-18-dev branches on Neon.
+#   build          staging and production, built once each and compared
+#                  (scripts/check-environments.ts). These builds are deployed
+#                  below with --prebuilt: nothing is ever built again.
+#   --- only on main, on every push to it ---
+#   staging        deploys the build, checks it is up, then asks a real model
+#                  the 30 eval prompts. Below the pass mark, it stops here.
+#   approval-is-on refuses to go on if production's approval has been removed.
+#   production     waits for my approval (the step-18-production environment),
+#                  then deploys the build that was on staging.
+#
+# To run it all again without a new push (after a failure, say): Actions,
+# "step-18 CI", Run workflow, on main.
+#
+# Database migrations are not here: no CI job holds an owner's string for
+# staging or production. I run them by hand before I push code that needs them.
+#
+# Secrets, set from my own terminal, never in a file:
+#   repository               STEP_18_DATABASE_URL, STEP_18_HYPERDRIVE and
+#                            STEP_18_HYPERDRIVE_RETAILER: the DEV branches only
+#   step-18-staging          CLOUDFLARE_API_TOKEN, ANTHROPIC_API_KEY,
+#                            EVALS_EMAIL, EVALS_PASSWORD
+#   step-18-production       CLOUDFLARE_API_TOKEN
+# The last two are GitHub environments that only main may use. The Worker's own
+# secrets are never in GitHub: a deploy keeps the ones already on the Worker.
+
+name: step-18 CI
+
+on:
+  push:
+    branches: ["**"] # every branch, but not tags: a tag would deploy again
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CF_SEND_TELEMETRY: "false"
+
+defaults:
+  run:
+    working-directory: step-18-deploy-and-test
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: step-18-deploy-and-test/package-lock.json
+      # First, and before anything is installed: they need only bash and Node.
+      - name: Architecture check
+        run: bash scripts/check-architecture.sh
+      - name: No secret is committed
+        run: npm run check:secrets
+      - run: npm ci
+      - run: npm run build:widgets
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Retrieval question set (test embedder)
+        run: npm run eval:retrieval
+      - name: Unit tests
+        run: npm run test:unit
+
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # One dev database, so one run at a time. A newer push waits: stopping a run
+    # halfway would leave its test companies behind.
+    concurrency:
+      group: step-18-dev-database
+      cancel-in-progress: false
+    env:
+      TEST_SUITE: integration
+      DATABASE_URL: ${{ secrets.STEP_18_DATABASE_URL }}
+      CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE: ${{ secrets.STEP_18_HYPERDRIVE }}
+      CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_RETAILER: ${{ secrets.STEP_18_HYPERDRIVE_RETAILER }}
+      # GitHub's computers are further from the database than mine, so each
+      # round trip takes longer. Longer limits, but no retries: a test that
+      # fails now and then can be a real bug (it was, on 2026-12-23).
+      SLOWER: --testTimeout=90000 --hookTimeout=120000
+    steps:
+      - name: The database secrets are set
+        working-directory: .
+        run: |
+          missing=0
+          for name in DATABASE_URL CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_RETAILER; do
+            if [ -z "${!name}" ]; then echo "::error::$name has no value. Set the repository secrets named at the top of step-18-ci.yml."; missing=1; fi
+          done
+          exit $missing
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: step-18-deploy-and-test/package-lock.json
+      - run: npm ci
+      - run: npm run build:widgets
+      - name: Tenant isolation suite
+        run: npx vitest run $SLOWER tests/tenancy test/data-matrix.test.ts test/isolation.test.ts test/two-users.test.ts
+      # Runs even if isolation failed, so one push shows everything that broke.
+      - name: Every other integration test
+        if: success() || failure()
+        run: npx vitest run $SLOWER --exclude 'tests/tenancy/**' --exclude test/data-matrix.test.ts --exclude test/isolation.test.ts --exclude test/two-users.test.ts
+
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: step-18-deploy-and-test/package-lock.json
+      - run: npm ci
+      - name: Build staging and production once, and check they are apart
+        run: npm run build:environments
+      # Cloudflare's own check of each finished build. It uploads nothing.
+      - name: Dry run of each build
+        run: |
+          for environment in staging production; do
+            rm -rf .cloudflare/output
+            cp -R ".cloudflare/builds/$environment" .cloudflare/output
+            npx cf deploy --prebuilt --mode "$environment" --no-provision --dry-run
+          done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: step-18-builds
+          path: step-18-deploy-and-test/.cloudflare/builds
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 30
+
+  staging:
+    # The deploy and its evals are one job, so another push can't replace the
+    # server halfway through the questions.
+    needs: [checks, integration, build]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: step-18-staging
+      url: https://learn-mcp-step-18-staging.stockroom-16.workers.dev/mcp
+    concurrency:
+      group: step-18-staging
+      cancel-in-progress: false
+    steps:
+      # Before the deploy: a missing key would otherwise show only after it.
+      - name: The staging secrets are set
+        working-directory: .
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          EVALS_EMAIL: ${{ secrets.EVALS_EMAIL }}
+          EVALS_PASSWORD: ${{ secrets.EVALS_PASSWORD }}
+        run: |
+          missing=0
+          for name in CLOUDFLARE_API_TOKEN ANTHROPIC_API_KEY EVALS_EMAIL EVALS_PASSWORD; do
+            if [ -z "${!name}" ]; then echo "::error::$name has no value. Set it in the step-18-staging environment."; missing=1; fi
+          done
+          exit $missing
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: step-18-deploy-and-test/package-lock.json
+      - run: npm ci
+      - uses: actions/download-artifact@v8
+        with:
+          name: step-18-builds
+          path: step-18-deploy-and-test/.cloudflare/builds
+      - name: Deploy the staging build
+        run: |
+          rm -rf .cloudflare/output
+          cp -R .cloudflare/builds/staging .cloudflare/output
+          npx cf deploy --prebuilt --mode staging --no-provision --message "$GITHUB_SHA"
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      - name: Staging is up
+        run: npm run smoke -- --env staging
+      # Exits with an error below the pass mark in evals/cases.json, if a prompt
+      # about another company fails, or if any live answer is wrong. That stops
+      # the release.
+      - name: Evals against staging
+        run: npm run evals:ci
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          EVALS_EMAIL: ${{ secrets.EVALS_EMAIL }}
+          EVALS_PASSWORD: ${{ secrets.EVALS_PASSWORD }}
+      # What I read before I approve, pass or fail.
+      - name: Show the eval results on the run's page
+        if: always()
+        run: if [ -f evals/results-api-staging-ci.md ]; then cat evals/results-api-staging-ci.md >> "$GITHUB_STEP_SUMMARY"; fi
+
+  approval-is-on:
+    # GitHub creates a missing environment by itself, with no approval on it.
+    # Without this job, a deleted or renamed environment would let every push
+    # to main go straight to production.
+    needs: staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    steps:
+      - name: Production needs a person's approval, and only main may use it
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          rules=$(gh api "repos/$GITHUB_REPOSITORY/environments/step-18-production" \
+            --jq '[(.protection_rules[] | select(.type == "required_reviewers") | .reviewers | length > 0), (.protection_rules[] | select(.type == "branch_policy") | true)] | map(select(.)) | length')
+          if [ "$rules" != "2" ]; then
+            echo "::error::The step-18-production environment has no required reviewer or no branch rule. Nothing goes to production until both are back."
+            exit 1
+          fi
+
+  production:
+    needs: [staging, approval-is-on]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: # waits here for my approval
+      name: step-18-production
+      url: https://learn-mcp-step-18.stockroom-16.workers.dev/mcp
+    concurrency:
+      group: step-18-production
+      cancel-in-progress: false
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: step-18-deploy-and-test/package-lock.json
+      - run: npm ci
+      # The very first release makes the Worker and uploads its secrets from my
+      # computer. Without them it would go live unable to sign anyone in.
+      - name: Production has its secrets
+        run: |
+          names=$(npx cf workers secrets list --worker learn-mcp-step-18 2>/dev/null || true)
+          for name in BETTER_AUTH_SECRET REQUEST_STATE_KEY; do
+            if ! grep -q "\"$name\"" <<< "$names"; then
+              echo "::error::Couldn't find $name on the production Worker. The first release is made by hand, with --secrets-file (NOTES.md)."
+              exit 1
+            fi
+          done
+      - uses: actions/download-artifact@v8
+        with:
+          name: step-18-builds
+          path: step-18-deploy-and-test/.cloudflare/builds
+      - name: Deploy the production build
+        run: |
+          rm -rf .cloudflare/output
+          cp -R .cloudflare/builds/production .cloudflare/output
+          npx cf deploy --prebuilt --mode production --no-provision --message "$GITHUB_SHA"
+      - name: Production is up
+        run: npm run smoke -- --env production

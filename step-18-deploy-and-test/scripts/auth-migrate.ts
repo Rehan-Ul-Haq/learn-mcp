@@ -1,32 +1,31 @@
-// Applies the D1 (auth) migrations in migrations/ to this step's sign-in
-// database:
-//   npm run auth:migrate:local    the local copy `cf dev` and the tests use
-//   npm run auth:migrate:remote   the deployed database
+// Applies the D1 (auth) migrations in migrations/ to one environment's
+// sign-in database:
+//   npm run auth:migrate:local        the local copy `cf dev` uses
+//   npm run auth:migrate:staging      staging's database
+//   npm run auth:migrate:production   production's, after staging worked
 //
 // `cf d1 migrations apply` takes the database's ID, not its name or binding.
-// Rather than repeat the ID in package.json, this script reads it from the one
-// place the Worker needs it: the AUTH_DB binding in cloudflare.config.ts. So
-// the ID is written once, and a new step changes it in one file only.
+// Rather than repeat the IDs in package.json, this script reads them from the
+// one place the Worker needs them: the switch in cloudflare.config.ts.
 
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { isDeployed, readEnvironment } from "./environment.ts";
 
 const where = process.argv[2];
-if (where !== "local" && where !== "remote") {
-  throw new Error('Say where to apply the migrations: "local" or "remote".');
-}
 
-// The AUTH_DB block in cloudflare.config.ts: bindings.d1({ name: "...", id: "..." }).
-// npm runs scripts from the step folder, so the path is relative to it.
-const config = readFileSync("cloudflare.config.ts", "utf8");
-const match = /AUTH_DB:\s*bindings\.d1\(\{[^}]*?\bid:\s*"([0-9a-f-]{36})"/s.exec(config);
-if (match === null) {
-  throw new Error("Couldn't find the AUTH_DB binding's id in cloudflare.config.ts.");
+function databaseId(): string {
+  if (isDeployed(where)) return readEnvironment(where).authDb;
+  if (where !== "local") throw new Error('Say where to apply the migrations: "local", "staging" or "production".');
+  // The local copy is stored under dev's made-up ID. npm runs scripts from the
+  // step folder, so the path is relative to it.
+  const match = /authDb: "(00000000-[0-9a-f-]{27})"/.exec(readFileSync("cloudflare.config.ts", "utf8"));
+  if (match === null) throw new Error("Couldn't find dev's authDb in cloudflare.config.ts.");
+  return match[1];
 }
-const databaseId = match[1];
 
 // The Cloudflare CLI installed in this step (the same one `npm run dev` uses).
-const args = ["node_modules/cf/bin/cf", "d1", "migrations", "apply", databaseId, "--dir", "migrations"];
+const args = ["node_modules/cf/bin/cf", "d1", "migrations", "apply", databaseId(), "--dir", "migrations"];
 if (where === "local") args.push("--local");
 
 const result = spawnSync(process.execPath, args, { stdio: "inherit" });

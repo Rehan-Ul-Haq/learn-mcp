@@ -1,4 +1,5 @@
 import { McpServer } from "@modelcontextprotocol/server";
+import { env } from "cloudflare:workers";
 import { version } from "../package.json";
 import type { TenantContext } from "./tenant/context";
 import { registerBulkImportOrders } from "./tools/bulk-import-orders";
@@ -48,7 +49,9 @@ export interface ServerOptions {
 // them run only fixed SQL, scoped to the caller's company.
 export function createServer({ ctx }: ServerOptions): McpServer {
   const server = new McpServer({
-    name: "learn-mcp-step-18",
+    // Step 18: staging and production give different names, so an AI app shows
+    // which one it is connected to.
+    name: env.WORKER_NAME,
     // Read from package.json, so it can't go stale: it said 0.14.0 until step 17.
     version,
   });

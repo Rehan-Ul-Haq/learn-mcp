@@ -8,10 +8,11 @@ import { getAuth } from "./auth/auth";
 import { missingMethodScope, STOCKROOM_SCOPES } from "./auth/scopes";
 import { acceptInvitePage, consentPage, selectAccountPage, selectCompanyPage, signedInPage, signInPage } from "./auth/pages";
 import { ssoSetupAction, ssoSetupPage } from "./auth/sso-setup";
-import { EVENT_DEAD_LETTER_QUEUE, EVENT_QUEUE, handleEventBatch, handleEventDeadLetters } from "./events/delivery";
+import { handleEventBatch, handleEventDeadLetters } from "./events/delivery";
 import { checkEventsNameHeader } from "./events/extension";
 import { relayUnpublished } from "./events/relay";
 import { handleQueueBatch } from "./imports/consumer";
+import { namesFor } from "./names";
 import { createServer } from "./server";
 import { resolveTenant, tenantFrom, toAuthInfo, tokenScopes } from "./tenant/context";
 
@@ -122,9 +123,11 @@ export default {
   // dead-letter queue), declared under `triggers` in cloudflare.config.ts.
   // Cloudflare calls it with a batch of messages; it acks or retries each one.
   // Step 15 adds the events queue and its dead-letter queue.
+  // Step 18: the names depend on the environment (src/names.ts).
   async queue(batch, env): Promise<void> {
-    if (batch.queue === EVENT_QUEUE) return handleEventBatch(batch, env);
-    if (batch.queue === EVENT_DEAD_LETTER_QUEUE) return handleEventDeadLetters(batch, env);
+    const { eventQueue, eventDeadLetters } = namesFor(env.WORKER_NAME);
+    if (batch.queue === eventQueue) return handleEventBatch(batch, env);
+    if (batch.queue === eventDeadLetters) return handleEventDeadLetters(batch, env);
     await handleQueueBatch(batch, env);
   },
 

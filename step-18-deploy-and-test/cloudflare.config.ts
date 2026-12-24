@@ -9,16 +9,100 @@ import * as entrypoint from "./src/index.ts" with { type: "cf-worker" };
 // `cf build`, `cf deploy`), by Cloudflare's Vite plugin (vite.config.ts) and
 // by the tests (vitest.config.ts). It replaces step 7's wrangler.jsonc.
 
-// The Worker's origin. Better Auth builds every URL it publishes from it, so
-// it must be where the Worker really runs: the local server during `cf dev`
-// (mode "development"), the live URL when built for `cf deploy`. Chosen here
-// because `cf dev` doesn't take these two values from .dev.vars, as Wrangler
-// did: without this, the local server sent sign-in to the live one.
-// (The tests set their own, in vitest.config.ts.)
-const LIVE_ORIGIN = "https://learn-mcp-step-18.stockroom-16.workers.dev";
-const LOCAL_ORIGIN = "http://localhost:5173";
+// Where a deployed Worker is reached: its custom domain once it has one,
+// otherwise its address under my account's workers.dev subdomain.
+const originOf = (worker: string, domain: string | null) =>
+  domain === null ? `https://${worker}.stockroom-16.workers.dev` : `https://${domain}`;
 
-export default defineConfig(({ mode }) => ({
+// One environment: what differs between dev, staging and production. Everything
+// below the switch is the same for all of them.
+interface Environment {
+  worker: string;
+  // Where the server runs. Better Auth builds every URL it publishes from it,
+  // and access tokens are issued for it.
+  origin: string;
+  // A custom domain, once one is active on this Cloudflare account. Filling it
+  // in moves the server there and closes the workers.dev address, so there is
+  // only ever one way in. Everyone then reconnects: the address is part of
+  // every access token.
+  domain: string | null;
+  authDb: string; // D1: sign-in data
+  settingsKv: string; // KV: company settings
+  hyperdrive: string; // Neon, the shared database
+  hyperdriveRetailer: string; // Neon, the enterprise company's own database
+}
+
+// The mode chooses the environment: `cf deploy --mode staging`, and so on (the
+// npm scripts pass it). Without --mode, `cf dev` uses "development", the tests
+// use "test", and `cf build` and `cf deploy` use "production".
+//
+// Staging and production share no resource, so a mistake in one can't reach the
+// other: scripts/check-environments.ts builds both and compares them. IDs are
+// not secrets, and they are written here only. The scripts read them from this
+// switch (scripts/environment.ts), so keep one `name: "value"` per line.
+function environmentFor(mode: string | undefined): Environment {
+  switch (mode) {
+    case "production": {
+      const worker = "learn-mcp-step-18";
+      const domain = null;
+      return {
+        worker,
+        domain,
+        origin: originOf(worker, domain),
+        authDb: "b6220fec-e193-447c-ac9a-5522eebf5aa6",
+        settingsKv: "ded3a9ce1a884ec2aae5af5b1dc0521b",
+        hyperdrive: "14ba7810a99145efb91d391be6ff6a29",
+        hyperdriveRetailer: "f28221f0b8ba4f83b6908761818174de",
+      };
+    }
+    case "staging": {
+      const worker = "learn-mcp-step-18-staging";
+      const domain = null;
+      return {
+        worker,
+        domain,
+        origin: originOf(worker, domain),
+        authDb: "48fec654-8e7a-437e-9fe3-3b7d8e3f95dc",
+        settingsKv: "5db7583faa534877a529ea65b72b0265",
+        hyperdrive: "349bf24f5eb2413a9d7db805de913014",
+        hyperdriveRetailer: "d23427e9b5a54ccc888d6d1d53b1e160",
+      };
+    }
+    // Dev runs on my computer and is never deployed. Its D1, KV, queues,
+    // Workflow and Durable Objects are local copies, and Neon comes from
+    // .dev.vars. The IDs only name the local copies: nothing in the account
+    // has them, so dev can't reach a deployed database by mistake.
+    case "development":
+    case "test":
+    case undefined: { // commands that evaluate this file without a mode
+      return {
+        worker: "learn-mcp-step-18-dev",
+        domain: null,
+        origin: "http://localhost:5173",
+        authDb: "00000000-0000-4000-8000-000000000018",
+        settingsKv: "00000000000000000000000000000018",
+        hyperdrive: "00000000000000000000000000000018",
+        hyperdriveRetailer: "00000000000000000000000000000118",
+      };
+    }
+    default:
+      throw new Error(`Unknown mode "${mode}". Use development, staging or production.`);
+  }
+}
+
+export default defineConfig(({ mode }) => {
+  const environment = environmentFor(mode);
+  // The code works out the same names in src/names.ts. This file can't import
+  // it: `cf dev` refuses to serve the Worker a file the config uses, so any
+  // value import from src/ here breaks `npm run dev` (types are fine).
+  const names = {
+    importQueue: `${environment.worker}-order-imports`,
+    importDeadLetters: `${environment.worker}-order-imports-dlq`,
+    eventQueue: `${environment.worker}-events`,
+    eventDeadLetters: `${environment.worker}-events-dlq`,
+    salesReportWorkflow: `${environment.worker}-sales-report`,
+  };
+  return {
   // Step 16 onward deploys to my third Cloudflare account: the first one
   // reached the free plan's limit of 10 Hyperdrive configs at step 11, and the
   // second one (steps 11 to 15, two configs each) at step 15. Naming it here
@@ -28,7 +112,13 @@ export default defineConfig(({ mode }) => ({
   accountId: "31ec4b7fa567c6def57f929d18868f84",
   worker: {
     // Each step deploys as its own Worker, so earlier steps stay live while they are graded.
-    name: "learn-mcp-step-18",
+    // Each environment is a Worker of its own too, because its name differs.
+    name: environment.worker,
+    // One way in: the custom domain if there is one, else workers.dev.
+    domains: environment.domain === null ? [] : [environment.domain],
+    workersDev: environment.domain === null,
+    // No public address for a version that hasn't been released.
+    previewUrls: false,
     // Step 17: Workers Logs and traces (OBSERVABILITY.md says where to look).
     observability: {
       // URLs lose their query string before anything is stored: an invite
@@ -56,47 +146,51 @@ export default defineConfig(({ mode }) => ({
     // Worker reaches Neon only through the Hyperdrive bindings below.
     env: {
       // The one secret: it signs sessions and encrypts the token-signing keys
-      // stored in D1. Only its name is here. You set the deployed value in
-      // your own terminal with `npx cf workers secrets update BETTER_AUTH_SECRET`;
-      // locally it comes from .dev.vars.
+      // stored in D1. Only its name is here, and every environment has its own
+      // value. The first deploy uploads it from a file outside the repo
+      // (--secrets-file); later deploys keep it. To change it, in your own
+      // terminal: npx cf workers secrets update BETTER_AUTH_SECRET --worker <name>
+      // Locally it comes from .dev.vars.
       BETTER_AUTH_SECRET: bindings.secret(),
       // Step 16: seals the confirmations that destructive tools ask for
       // (src/security/confirm.ts): an HMAC key of at least 32 random bytes.
-      // Set the deployed value yourself:
-      //   npx cf workers secrets update REQUEST_STATE_KEY
-      // locally it comes from .dev.vars. Rotating it voids any confirmation
+      // Set the same way as the secret above. Rotating it voids any confirmation
       // still in flight (they last 5 minutes), nothing else.
       REQUEST_STATE_KEY: bindings.secret(),
 
       // Public settings (not secrets: both URLs appear in the discovery
-      // metadata). Local or live, by mode (above).
-      // This Worker's origin. Better Auth builds every URL it publishes from it.
-      BETTER_AUTH_URL: bindings.text(mode === "development" ? LOCAL_ORIGIN : LIVE_ORIGIN),
+      // metadata), by environment (above). `cf dev` doesn't take these from
+      // .dev.vars; the tests set their own, in vitest.config.ts.
+      // This Worker's origin.
+      BETTER_AUTH_URL: bindings.text(environment.origin),
       // The MCP endpoint that access tokens are issued for (their audience).
-      MCP_RESOURCE_URL: bindings.text(`${mode === "development" ? LOCAL_ORIGIN : LIVE_ORIGIN}/mcp`),
+      MCP_RESOURCE_URL: bindings.text(`${environment.origin}/mcp`),
+      // Step 18: which environment this is. The Worker works out its queue
+      // names from it (src/names.ts), and gives it to clients as its name.
+      WORKER_NAME: bindings.text(environment.worker),
 
       // Better Auth's database: users, sessions, signing keys, OAuth clients
       // and tokens, companies and members. Auth data only; business data is in
-      // Neon. Created with: npx cf d1 create --name learn-mcp-step-18-auth
+      // Neon. Created with: npx cf d1 create --name <worker>-auth
       // Each step has its own auth database: Better Auth encrypts the
       // token-signing keys it stores here with BETTER_AUTH_SECRET, so a
       // database can only be shared by Workers with the same secret, and
       // nothing done in step 10 can then break step 9 while it is graded.
       // The schema comes from migrations/ (generated from src/auth/options.ts)
-      // and is applied with `npm run auth:migrate:local`, then
-      // `npm run auth:migrate:remote`. `cf d1 migrations apply` takes an ID,
-      // not a name or binding, so scripts/auth-migrate.ts reads the ID from
-      // this block: it is written here only, not again in package.json.
+      // and is applied with `npm run auth:migrate:local`, then :staging, then
+      // :production. `cf d1 migrations apply` takes an ID, not a name or
+      // binding, so scripts/auth-migrate.ts reads it from the switch above.
       // Don't confuse the two migration folders: migrations/ is D1 (auth), and
       // db/migrations/ is Neon (sales), applied with `npm run db:migrate`.
       // `cf dev` and the tests use a local copy of D1, not this database.
       AUTH_DB: bindings.d1({
-        name: "learn-mcp-step-18-auth",
-        id: "b6220fec-e193-447c-ac9a-5522eebf5aa6",
+        name: `${environment.worker}-auth`,
+        id: environment.authDb,
       }),
 
       // Neon, through Cloudflare Hyperdrive: a pool of connections to the
-      // step-18 branch (production), kept open near the database. Hyperdrive
+      // environment's own branch (step-18-staging or step-18), kept open near
+      // the database. Hyperdrive
       // connects as the connector role stockroom_app
       // (db/migrations/0006_connector_role.sql), which can read the business
       // tables and insert orders but can't change the schema and can't bypass
@@ -113,22 +207,21 @@ export default defineConfig(({ mode }) => ({
       // instead, from CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE
       // in .dev.vars.
       HYPERDRIVE: bindings.hyperdrive({
-        id: "REPLACE_WITH_HYPERDRIVE_ID", // learn-mcp-step-18 (third Cloudflare account)
+        id: environment.hyperdrive, // named like the Worker
       }),
       // A dedicated database, for the one enterprise company whose row in the
       // tenants table names this binding (src/db/router.ts). Same role, same
-      // migrations, caching off. Created the same way, named
-      // learn-mcp-step-18-retailer.
+      // migrations, caching off. Created the same way, named <worker>-retailer.
       HYPERDRIVE_RETAILER: bindings.hyperdrive({
-        id: "REPLACE_WITH_HYPERDRIVE_RETAILER_ID", // learn-mcp-step-18-retailer (third Cloudflare account)
+        id: environment.hyperdriveRetailer,
       }),
 
       // A cache of each company's settings (src/tenant/settings.ts). Every key
       // is built with tenantKey(), so it starts with the company. Neon has the
       // originals. Created with:
-      //   npx cf kv namespaces create --title learn-mcp-step-18-settings
+      //   npx cf kv namespaces create --title <worker>-settings
       SETTINGS: bindings.kv({
-        id: "ded3a9ce1a884ec2aae5af5b1dc0521b",
+        id: environment.settingsKv,
       }),
 
       // Workers AI, for embeddings: env.AI.run("@cf/baai/bge-m3", ...) in
@@ -148,16 +241,15 @@ export default defineConfig(({ mode }) => ({
       // this Worker's name. Code reaches it only through userState(ctx) in
       // src/state/user-state-client.ts, which names the object from the
       // verified company and user.
-      USER_STATE: bindings.durableObject({ worker: "learn-mcp-step-18", exportName: "UserState" }),
+      USER_STATE: bindings.durableObject({ worker: environment.worker, exportName: "UserState" }),
 
       // Step 12: the PRODUCER side of the import queue. bulk_import_orders
       // sends each batch of CSV rows here (env.ORDER_IMPORTS.sendBatch), typed
       // by the message schema in src/imports/messages.ts. Created with:
-      //   npx cf queues create --queue-name learn-mcp-step-18-order-imports
-      // The step number in the name matters: a queue has ONE consumer, so a
-      // later step that copied this config with the same name would take this
-      // step's messages.
-      ORDER_IMPORTS: bindings.queue<OrderImportMessage>({ name: "learn-mcp-step-18-order-imports" }),
+      //   npx cf queues create --queue-name <worker>-order-imports
+      // The Worker's name in it matters: a queue has ONE consumer, so staging
+      // or a later step with the same queue name would take these messages.
+      ORDER_IMPORTS: bindings.queue<OrderImportMessage>({ name: names.importQueue }),
 
       // Step 13: the sales report Workflow (src/reports/workflow.ts), declared
       // under `exports` below. The tools start a run with
@@ -170,12 +262,12 @@ export default defineConfig(({ mode }) => ({
       // import batch) commits, its events go here (src/events/outbox.ts,
       // publishEvents), and the relay re-sends any that never made it.
       // Created with:
-      //   npx cf queues create --queue-name learn-mcp-step-18-events
-      EVENT_QUEUE: bindings.queue<EventMessage>({ name: "learn-mcp-step-18-events" }),
+      //   npx cf queues create --queue-name <worker>-events
+      EVENT_QUEUE: bindings.queue<EventMessage>({ name: names.eventQueue }),
 
       SALES_REPORT: bindings.workflow({
-        name: "learn-mcp-step-18-sales-report",
-        worker: "learn-mcp-step-18",
+        name: names.salesReportWorkflow,
+        worker: environment.worker,
         exportName: "SalesReportWorkflow",
       }),
     },
@@ -183,7 +275,7 @@ export default defineConfig(({ mode }) => ({
     // (src/index.ts, then src/imports/consumer.ts) receives the messages.
     triggers: [
       triggers.queue({
-        name: "learn-mcp-step-18-order-imports",
+        name: names.importQueue,
         // Up to 10 messages (500 rows) per call, or whatever arrived within
         // 5 seconds: few enough that one call stays well inside a Worker's
         // time limits, enough to save trips. (The defaults, written out.)
@@ -201,14 +293,14 @@ export default defineConfig(({ mode }) => ({
         // big import from crowding out the people using the chat.
         maxConcurrency: 5,
         // Where a message goes after its last retry, instead of being deleted.
-        deadLetterQueue: "learn-mcp-step-18-order-imports-dlq",
+        deadLetterQueue: names.importDeadLetters,
       }),
       // The dead-letter queue has its own consumer, so an import whose
       // messages ran out of retries still finishes: their rows are recorded
       // as failed. With no consumer, Cloudflare would delete its messages
       // after 24 hours on the Free plan, and the import would wait forever.
       triggers.queue({
-        name: "learn-mcp-step-18-order-imports-dlq",
+        name: names.importDeadLetters,
         maxBatchSize: 10,
         maxBatchTimeout: 5,
         maxRetries: 3,
@@ -218,7 +310,7 @@ export default defineConfig(({ mode }) => ({
       // delivers each event to its company's webhook subscribers. Small
       // batches, because each event can mean several POSTs of up to 5 s.
       triggers.queue({
-        name: "learn-mcp-step-18-events",
+        name: names.eventQueue,
         maxBatchSize: 5,
         maxBatchTimeout: 2,
         // 4 retries (5 tries) at 30, 60, 120 and 240 s (msg.retry): about 7.5
@@ -226,12 +318,12 @@ export default defineConfig(({ mode }) => ({
         maxRetries: 4,
         retryDelay: 30,
         maxConcurrency: 5,
-        deadLetterQueue: "learn-mcp-step-18-events-dlq",
+        deadLetterQueue: names.eventDeadLetters,
       }),
       // An event that ran out of tries: marked published, so the relay
       // doesn't send it round again. It stays in the outbox for polling.
       triggers.queue({
-        name: "learn-mcp-step-18-events-dlq",
+        name: names.eventDeadLetters,
         maxBatchSize: 10,
         maxBatchTimeout: 5,
         maxRetries: 3,
@@ -251,7 +343,8 @@ export default defineConfig(({ mode }) => ({
       // Step 13: the class that builds year-end sales reports, a
       // WorkflowEntrypoint. Cloudflare creates the Workflow on deploy; its
       // runs keep their saved steps across crashes and redeploys.
-      SalesReportWorkflow: exports.workflow({ name: "learn-mcp-step-18-sales-report" }),
+      SalesReportWorkflow: exports.workflow({ name: names.salesReportWorkflow }),
     },
   },
-}));
+  };
+});

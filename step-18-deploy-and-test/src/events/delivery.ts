@@ -1,8 +1,8 @@
 // The events queue's consumer: delivers each event to the webhooks of the
 // company's members who subscribed to it.
 //
-//   learn-mcp-step-18-events      handleEventBatch: deliver, then mark published
-//   learn-mcp-step-18-events-dlq  handleEventDeadLetters: give up, mark published
+//   <worker>-events      handleEventBatch: deliver, then mark published
+//   <worker>-events-dlq  handleEventDeadLetters: give up, mark published
 //
 // For one message:
 //   1. Read the event from the outbox, as the envelope's company (forTenant,
@@ -39,8 +39,6 @@ import { postWebhook } from "./webhook";
 import { type SpanAttributes, withSpan } from "../observability/spans";
 import { errorForLog } from "../security/log";
 
-export const EVENT_QUEUE = "learn-mcp-step-18-events";
-export const EVENT_DEAD_LETTER_QUEUE = "learn-mcp-step-18-events-dlq";
 // Waits between tries when a webhook failed: 30 s, 60 s, 120 s, 240 s. With
 // maxRetries 4 (cloudflare.config.ts) that's 5 tries over about 7.5 minutes,
 // inside the 10 to 15 minutes the Events extension suggests.

@@ -43,9 +43,9 @@ describe("the widgets", { timeout: 30_000 }, () => {
     await Promise.all([ana, bilal].map((client) => client?.close()));
   });
 
-  it("come from a server that gives this step's own name and version", () => {
+  it("come from a server that gives its environment's name and this step's version", () => {
     const { name, version } = JSON.parse(packageSource) as { name: string; version: string };
-    expect(ana.getServerVersion()).toMatchObject({ name, version });
+    expect(ana.getServerVersion()).toMatchObject({ name: `${name}-dev`, version });
   });
 
   it("are linked from exactly four tools, by the standard key and the older one", async () => {

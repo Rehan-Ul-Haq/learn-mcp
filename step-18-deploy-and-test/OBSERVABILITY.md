@@ -1,6 +1,6 @@
 # Observability: where to look when something breaks
 
-For whoever is looking after `learn-mcp-step-18`. Start with the symptom, then use the log line to find the trace.
+For whoever is looking after `learn-mcp-step-18` (production) and `learn-mcp-step-18-staging`. Start with the symptom, then use the log line to find the trace.
 
 ## Start here
 
@@ -79,12 +79,14 @@ Cloudflare adds its own spans for D1, KV, Durable Objects and `fetch`. Two thing
 The agent runs these. Paste the helper once per terminal, from this folder (it is signed in to the right Cloudflare account):
 
 ```bash
+WORKER=learn-mcp-step-18   # production; learn-mcp-step-18-staging for staging
+
 # logs <hours back> '<more filters, as JSON>'
 logs() {
   local now=$(($(date +%s) * 1000))
   npx cf o11y telemetry query --query-id adhoc --view events --limit 50 \
     --timeframe-from $((now - $1 * 3600000)) --timeframe-to $now \
-    --parameters-filters "[{\"key\":\"\$metadata.service\",\"operation\":\"eq\",\"type\":\"string\",\"value\":\"learn-mcp-step-18\"},$2]"
+    --parameters-filters "[{\"key\":\"\$metadata.service\",\"operation\":\"eq\",\"type\":\"string\",\"value\":\"$WORKER\"},$2]"
 }
 
 # Our own failures in the last 24 hours
@@ -100,7 +102,7 @@ logs 24 '{"key":"event","operation":"eq","type":"string","value":"tool.call"},{"
 logs 24 '{"key":"requestId","operation":"eq","type":"string","value":"PASTE-THE-REQUEST-ID"}'
 
 # Live, while you reproduce the problem
-npx cf observability tail --worker learn-mcp-step-18
+npx cf observability tail --worker "$WORKER"
 ```
 
 One whole trace: take `$metadata.traceId` from any line above, and it returns every span and log line in that request.
@@ -117,7 +119,7 @@ metrics() {
   local now=$(($(date +%s) * 1000))
   npx cf o11y telemetry query --query-id adhoc --view calculations --chart-type aggregate --ignore-series --limit 50 \
     --timeframe-from $((now - $1 * 3600000)) --timeframe-to $now \
-    --parameters-filters "[{\"key\":\"\$metadata.service\",\"operation\":\"eq\",\"type\":\"string\",\"value\":\"learn-mcp-step-18\"},$2]" \
+    --parameters-filters "[{\"key\":\"\$metadata.service\",\"operation\":\"eq\",\"type\":\"string\",\"value\":\"$WORKER\"},$2]" \
     --parameters-calculations "$3" --parameters-group-bys "$4"
 }
 

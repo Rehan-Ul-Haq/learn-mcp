@@ -77,5 +77,5 @@ In the Neon console, open the **SQL Editor**, choose the project and the **`step
 | `categories` | `org_id`, `category_id`, `name` |
 
 - **Always filter by `org_id`, in every table you join.** The SQL Editor connects as the owner, so it sees every company's rows.
-- Sara's company is `REPLACE_WITH_SARAS_COMPANY_ID`, in the shared project. Omar's is `REPLACE_WITH_OMARS_COMPANY_ID`, in the retailer project.
+- Sara's company is in the shared project and Omar's in the retailer project. Staging and production have their own companies: the IDs are in `scripts/evals-token.ts`.
 - Sales are what was charged: `quantity` times `unit_price`, not `list_price`.

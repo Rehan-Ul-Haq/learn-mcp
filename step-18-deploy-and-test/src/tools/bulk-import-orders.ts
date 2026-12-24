@@ -20,7 +20,7 @@ import { withErrorType } from "../security/outcome";
 
 // Step 12: imports a CSV of past orders in the background. The tool checks
 // the CSV's shape, records the import, puts the orders on the
-// learn-mcp-step-18-order-imports queue and answers at once with an import
+// <worker>-order-imports queue and answers at once with an import
 // ID. The queue consumer (src/imports/consumer.ts) saves the orders a batch
 // at a time; get_import_status reports how far it got and which rows failed.
 //

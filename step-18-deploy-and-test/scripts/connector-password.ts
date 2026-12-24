@@ -4,6 +4,7 @@
 // rotate the password.
 //
 //   npm run db:connector-password               dev branch (from .dev.vars)
+//   npm run db:connector-password:staging       staging branch (from .dev.vars.staging)
 //   npm run db:connector-password:production    production branch (from .dev.vars.production)
 //
 // For a dedicated database, name it:  npm run db:connector-password -- HYPERDRIVE_RETAILER
@@ -14,7 +15,7 @@
 //               CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE, the
 //               name the local Workers runtime reads for the HYPERDRIVE
 //               binding (`npm run dev` and the tests).
-//   production  writes hyperdrive.json, the request for one
+//   staging and production  write hyperdrive.json, the request for one
 //                 npx cf hyperdrive create --body "$(cat hyperdrive.json)"
 //               which you run in your own terminal. It names the config,
 //               points it at this branch as the connector, and turns query
@@ -37,29 +38,29 @@ import { join } from "node:path";
 import { Client } from "pg";
 import type { DatabaseBinding } from "../src/db/databases.ts";
 import { describeDatabaseUrl } from "../src/db/url.ts";
+import { isDeployed, readEnvironment } from "./environment.ts";
 import { databaseArgument, ownerUrl, ownerUrlName } from "./owner-url.ts";
 
 const ROLE = "stockroom_app";
 const STEP_DIR = join(import.meta.dirname, "..");
 const DEV_VARS = join(STEP_DIR, ".dev.vars");
-const PRODUCTION_VARS = join(STEP_DIR, ".dev.vars.production");
+// Where each environment's owner strings are.
+const VARS = { dev: DEV_VARS, staging: join(STEP_DIR, ".dev.vars.staging"), production: join(STEP_DIR, ".dev.vars.production") };
+type Target = keyof typeof VARS;
 const HYPERDRIVE_FILE = join(STEP_DIR, "hyperdrive.json");
-// The name each database's Hyperdrive config has in your Cloudflare account.
-const HYPERDRIVE_NAMES: Record<DatabaseBinding, string> = {
-  HYPERDRIVE: "learn-mcp-step-18",
-  HYPERDRIVE_RETAILER: "learn-mcp-step-18-retailer",
-};
+// What each database's Hyperdrive config adds to the Worker's name.
+const HYPERDRIVE_SUFFIX: Record<DatabaseBinding, string> = { HYPERDRIVE: "", HYPERDRIVE_RETAILER: "-retailer" };
 const LOCAL_HYPERDRIVE_PREFIX = "CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_";
 
 async function main(): Promise<void> {
   const target = process.argv[2];
-  if (target !== "dev" && target !== "production") {
-    throw new Error('Say which branch: "dev" or "production" (use the npm scripts).');
+  if (target !== "dev" && !isDeployed(target)) {
+    throw new Error('Say which branch: "dev", "staging" or "production" (use the npm scripts).');
   }
 
   const database = databaseArgument(process.argv[3]);
   const owner = ownerUrl(database);
-  if (target === "dev") await refuseProductionBranch(owner, database);
+  await refuseSharedBranch(target, owner, database);
   console.log(`Branch: ${describeDatabaseUrl(owner)}`);
 
   // 32 random bytes as base64url: 43 characters of A-Z, a-z, 0-9, - and _.
@@ -87,18 +88,21 @@ async function main(): Promise<void> {
     await setVar(DEV_VARS, localVar, connectorUrl);
     console.log(`✓ ${ROLE} has a new password. Its connection string is in .dev.vars as ${localVar}.`);
   } else {
-    await writeFile(HYPERDRIVE_FILE, `${hyperdriveRequest(HYPERDRIVE_NAMES[database], connectorUrl)}\n`, { mode: 0o600 });
+    const name = `${readEnvironment(target).worker}${HYPERDRIVE_SUFFIX[database]}`;
+    await writeFile(HYPERDRIVE_FILE, `${hyperdriveRequest(name, connectorUrl)}\n`, { mode: 0o600 });
     await chmod(HYPERDRIVE_FILE, 0o600);
-    console.log(`✓ ${ROLE} has a new password. The request for ${HYPERDRIVE_NAMES[database]} is in hyperdrive.json.`);
+    console.log(`✓ ${ROLE} has a new password. The request for ${name} is in hyperdrive.json.`);
     console.log('  In your own terminal, in this folder: npx cf hyperdrive create --body "$(cat hyperdrive.json)"');
-    console.log(`  Put the ID it prints in cloudflare.config.ts (${database}), then delete hyperdrive.json.`);
+    console.log(`  Put the ID it prints in cloudflare.config.ts (${target}, ${database}), then delete hyperdrive.json.`);
   }
 }
 
 // The owner's string, with the connector's name and password. Same host (the
-// direct one, without -pooler: Hyperdrive does the pooling), same database.
+// direct one, even if the pooled string was pasted: Hyperdrive does the
+// pooling), same database.
 function connectorUrlFrom(ownerUrl: string, password: string): string {
   const url = new URL(ownerUrl);
+  url.hostname = url.hostname.replace("-pooler.", ".");
   url.username = ROLE;
   url.password = password;
   // Back to Neon's own spelling. checkDatabaseUrl turned it into verify-full
@@ -132,18 +136,17 @@ function hyperdriveRequest(name: string, connectorUrl: string): string {
   );
 }
 
-// A guard against setting up local development on the production branch:
-// if .dev.vars.production exists and names the same database host, stop.
-async function refuseProductionBranch(ownerUrl: string, database: DatabaseBinding): Promise<void> {
-  const production = await readFile(PRODUCTION_VARS, "utf8").catch(() => "");
-  const match = new RegExp(`^${ownerUrlName(database)}=(.+)$`, "m").exec(production);
-  if (!match) return;
-  const productionHost = new URL(match[1].trim()).hostname;
-  if (productionHost === new URL(ownerUrl).hostname) {
-    throw new Error(
-      ".dev.vars points at the same branch as .dev.vars.production. Local work belongs on the dev branch " +
-        "(step-18-dev, or the dedicated project's dev branch): put its owner string in .dev.vars.",
-    );
+// A guard against giving one environment's password to another's branch: if
+// another environment's file names the same database host, stop.
+async function refuseSharedBranch(target: Target, ownerUrl: string, database: DatabaseBinding): Promise<void> {
+  const host = (url: string) => new URL(url).hostname.replace("-pooler.", ".");
+  for (const [other, path] of Object.entries(VARS)) {
+    if (other === target) continue;
+    const text = await readFile(path, "utf8").catch(() => "");
+    const match = new RegExp(`^${ownerUrlName(database)}=(.+)$`, "m").exec(text);
+    if (match && host(match[1].trim()) === host(ownerUrl)) {
+      throw new Error(`${target} and ${other} point at the same branch for ${database}. Each environment needs its own: check their .dev.vars files.`);
+    }
   }
 }
 

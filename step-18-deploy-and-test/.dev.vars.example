@@ -1,18 +1,19 @@
 # Copy this file to .dev.vars (git-ignored) for `npm run dev`, the tests and
 # the database scripts. Values here override the production `vars` in
 # cloudflare.config.ts. Everything here points at your DEV branch, step-18-dev,
-# never at step-18, the production branch that gets graded.
+# never at step-18-staging or step-18 (production). Those two have files of
+# their own (below).
 
 # Signs sessions and encrypts the token-signing keys stored in D1.
 # Make one with: openssl rand -base64 32
-# In production, set it in your own terminal with:
-#   npx cf workers secrets update BETTER_AUTH_SECRET
+# Staging and production each have their own value, never this one. To change
+# one, in your own terminal (--worker says which environment):
+#   npx cf workers secrets update BETTER_AUTH_SECRET --worker learn-mcp-step-18-staging
 BETTER_AUTH_SECRET=replace-with-a-random-32-byte-value
 
 # Step 16: seals the confirmations destructive tools ask for (an HMAC key,
 # at least 32 random bytes). Make one with: openssl rand -base64 32
-# In production, set it in your own terminal with:
-#   npx cf workers secrets update REQUEST_STATE_KEY
+# The same goes for this one: a different value in each environment.
 REQUEST_STATE_KEY=replace-with-a-random-32-byte-value
 
 # Your local Worker's origin and its MCP endpoint are set in
@@ -59,15 +60,17 @@ CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE=postgresql://stockroom_
 DATABASE_URL_RETAILER=postgresql://neondb_owner:OWNER_PASSWORD@ep-zzzz-zzzz.REGION.aws.neon.tech/neondb?sslmode=require
 CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_RETAILER=postgresql://stockroom_app:WRITTEN_BY_THE_SCRIPT@ep-zzzz-zzzz.REGION.aws.neon.tech/neondb?sslmode=require
 
-# Production (branch step-18) is set up from your computer with a separate,
-# git-ignored file, .dev.vars.production, holding only the owners'
-# strings:
+# Staging (branch step-18-staging) and production (branch step-18) are set up
+# from your computer with two more git-ignored files, .dev.vars.staging and
+# .dev.vars.production, each holding only its own branch's owner strings:
 #   DATABASE_URL=postgresql://neondb_owner:...@ep-yyyy-yyyy.REGION.aws.neon.tech/neondb?sslmode=require
 #   DATABASE_URL_RETAILER=postgresql://neondb_owner:...@ep-wwww-wwww.REGION.aws.neon.tech/neondb?sslmode=require
-# used by `npm run db:migrate:production` and `db:connector-password:production`.
+# used by the scripts ending in :staging and :production, such as
+# `npm run db:migrate:all:staging` and `db:connector-password:production`.
 
 # Step 17: `npm run evals` sends the eval prompts to the Claude API with this
 # key, and costs a little per run. Only the script on your computer reads it:
 # never make it a Worker secret. The evals' sign-in to your server is kept
-# apart, in .dev.vars.evals (git-ignored), written by `npm run evals:sign-in`.
+# apart, in .dev.vars.evals-staging-sara and the like (git-ignored), written by
+# `npm run evals:sign-in`.
 ANTHROPIC_API_KEY=

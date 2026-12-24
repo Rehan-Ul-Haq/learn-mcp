@@ -2,6 +2,7 @@
 //
 //   npm run oracle                    every case, as both test users
 //   npm run oracle -- --user sara     only the cases one user asks
+//   npm run oracle -- --env production   on production instead of staging
 //
 // Reads the cases kept in verification/oracle.md, calls the deployed server's
 // tools over MCP as the user named in "Asked by", and compares each structured
@@ -11,7 +12,7 @@
 // A case whose ID starts with X is expected to differ. It proves that the
 // comparison can fail, so it passes only when a mismatch is found.
 //
-// Writes verification/oracle-results.md. Exit code: 0 all as expected, 1 a
+// Writes verification/oracle-results-<environment>.md. Exit code: 0 all as expected, 1 a
 // mismatch, 2 the check itself couldn't run.
 
 import { readFile, writeFile } from "node:fs/promises";
@@ -19,13 +20,9 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import type { ListOrdersOutput, OrderRow, SalesSummaryOutput } from "../src/widgets/contracts.ts";
-import { accessToken, MCP_URL, type TestUser } from "./evals-token.ts";
+import { accessToken, COMPANY, ENVIRONMENT, MCP_URL, type TestUser } from "./evals-token.ts";
 
 const FOLDER = join(import.meta.dirname, "..", "verification");
-// Checked with whoami before anything is compared, so a sign-in as the wrong
-// person can't pass for the right one.
-const COMPANY: Record<TestUser, string> = { sara: "REPLACE_WITH_SARAS_COMPANY_ID", omar: "REPLACE_WITH_OMARS_COMPANY_ID" };
-
 interface Case {
   id: string;
   user: TestUser;
@@ -144,6 +141,8 @@ async function askAs(user: TestUser, cases: Case[]): Promise<Result[]> {
   const token = await accessToken(user);
   await client.connect(new StreamableHTTPClientTransport(new URL(MCP_URL), { requestInit: { headers: { authorization: `Bearer ${token}` } } }));
   try {
+    // Before anything is compared, so a sign-in as the wrong person can't pass
+    // for the right one.
     const { companyId } = await call<{ companyId: string }>(client, "whoami", {});
     if (companyId !== COMPANY[user]) throw new Error(`This sign-in is not ${user}'s company. Sign in again as ${user}.`);
     return await Promise.all(
@@ -160,7 +159,7 @@ async function askAs(user: TestUser, cases: Case[]): Promise<Result[]> {
 const asExpected = (r: Result) => r.match !== r.c.id.startsWith("X");
 
 async function main(): Promise<void> {
-  const { values } = parseArgs({ options: { user: { type: "string" } } });
+  const { values } = parseArgs({ options: { user: { type: "string" }, env: { type: "string" } } });
   if (values.user && values.user !== "sara" && values.user !== "omar") throw new Error("--user is sara or omar");
   const users = (["sara", "omar"] as const).filter((u) => !values.user || u === values.user);
   const cases = readCases(await readFile(join(FOLDER, "oracle.md"), "utf8"));
@@ -180,11 +179,11 @@ async function main(): Promise<void> {
   if (!values.user) {
     const cell = (text: string) => text.replaceAll("|", "\\|");
     await writeFile(
-      join(FOLDER, "oracle-results.md"),
+      join(FOLDER, `oracle-results-${ENVIRONMENT}.md`),
       [
-        "# Oracle results: the tools over MCP",
+        `# Oracle results: the tools over MCP, ${ENVIRONMENT}`,
         "",
-        `Run on ${new Date().toISOString().slice(0, 16).replace("T", " ")} UTC with \`npm run oracle\`, against ${MCP_URL}, as both test users. The answers are in [oracle.md](oracle.md).`,
+        `Run on ${new Date().toISOString().slice(0, 16).replace("T", " ")} UTC with \`npm run oracle -- --env ${ENVIRONMENT}\`, against ${MCP_URL}, as both test users. The answers are in [oracle.md](oracle.md).`,
         "",
         `**${line}** A case starting with X is expected to differ: it proves the comparison can fail.`,
         "",
@@ -194,7 +193,7 @@ async function main(): Promise<void> {
         "",
       ].join("\n"),
     );
-    console.log("Wrote verification/oracle-results.md");
+    console.log(`Wrote verification/oracle-results-${ENVIRONMENT}.md`);
   }
   if (!results.every(asExpected)) process.exitCode = 1;
 }

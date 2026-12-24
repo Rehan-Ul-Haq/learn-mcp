@@ -2,6 +2,7 @@
 // account you sign in with sees data when the tools ask Neon for it.
 //
 //   npm run db:seed -- <your company's ID>              (step-18-dev branch)
+//   npm run db:seed:staging -- <your company's ID>      (step-18-staging)
 //   npm run db:seed:production -- <your company's ID>   (step-18, the deployed server's branch)
 //
 // Your company's ID is its Better Auth organization ID: the `whoami` tool

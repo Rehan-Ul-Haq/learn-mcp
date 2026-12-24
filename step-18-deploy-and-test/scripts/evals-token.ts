@@ -1,4 +1,5 @@
-// The evals' sign-in to the deployed server.
+// The evals' and the oracle's sign-in to a deployed server: staging, or
+// production with `-- --env production`.
 //
 //   npm run evals:sign-in     once: opens the server's own sign-in page in your
 //                             browser. Sign in as your test user and approve.
@@ -8,8 +9,8 @@
 //
 // It connects the way any AI app does (register, PKCE, consent) and asks for
 // sales:read only, so whatever the model tries, the server refuses a change.
-// The refresh token goes in .dev.vars.evals (git-ignored, only you can read
-// it); npm run evals swaps it for a 15-minute access token on each run. You
+// The refresh token goes in .dev.vars.evals-<environment> (git-ignored, only
+// you can read it); npm run evals swaps it for a 15-minute access token on each run. You
 // type your password into the server's page, never into this script.
 
 import { execFile } from "node:child_process";
@@ -18,16 +19,28 @@ import { chmod, readFile, rename, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
+import { SCOPE, signInForCi } from "./ci-sign-in.ts";
+import { chosenEnvironment, type Deployed, readEnvironment } from "./environment.ts";
 
-export const SERVER = "https://learn-mcp-step-18.stockroom-16.workers.dev";
+export const ENVIRONMENT = chosenEnvironment();
+const SERVER = readEnvironment(ENVIRONMENT).origin;
 export const MCP_URL = `${SERVER}/mcp`;
 const OAUTH = `${SERVER}/api/auth/oauth2`;
-const SCOPE = "offline_access sales:read";
-// One git-ignored file for each test user.
-const FILES = { sara: ".dev.vars.evals", omar: ".dev.vars.evals-omar" };
-export type TestUser = keyof typeof FILES;
-const COMMAND: Record<TestUser, string> = { sara: "npm run evals:sign-in", omar: "npm run oracle:sign-in" };
-const fileOf = (user: TestUser) => join(import.meta.dirname, "..", FILES[user]);
+// One git-ignored file for each test user in each environment: a sign-in to
+// one server means nothing to the other.
+export type TestUser = "sara" | "omar";
+// Sara and Omar sign up separately in each environment, so their companies
+// have different IDs in each. (IDs aren't secrets: they open nothing.)
+const COMPANIES: Record<Deployed, Record<TestUser, string>> = {
+  staging: { sara: "Pcdi7kvOK6Gv63uVc4tjku23XLsoXTAJ", omar: "tcHIebjxUX7KPJBCOA2eamDxETw6NGne" },
+  production: { sara: "REPLACE_AFTER_SIGN_UP", omar: "REPLACE_AFTER_SIGN_UP" },
+};
+export const COMPANY = COMPANIES[ENVIRONMENT];
+const COMMAND: Record<TestUser, string> = {
+  sara: `npm run evals:sign-in -- --env ${ENVIRONMENT}`,
+  omar: `npm run oracle:sign-in -- --env ${ENVIRONMENT}`,
+};
+const fileOf = (user: TestUser) => join(import.meta.dirname, "..", `.dev.vars.evals-${ENVIRONMENT}-${user}`);
 const WAIT_MINUTES = 15;
 
 interface Saved {
@@ -36,6 +49,13 @@ interface Saved {
 }
 
 export async function accessToken(user: TestUser = "sara"): Promise<string> {
+  // In CI there is no saved sign-in: the evals' own user signs in with the
+  // password in the step-18-staging environment's secrets.
+  const { EVALS_EMAIL, EVALS_PASSWORD } = process.env;
+  if (EVALS_EMAIL && EVALS_PASSWORD) {
+    if (ENVIRONMENT !== "staging" || user !== "sara") throw new Error("The CI sign-in is for staging, in Sara's company, only.");
+    return signInForCi(SERVER, { email: EVALS_EMAIL, password: EVALS_PASSWORD, company: COMPANY.sara });
+  }
   let saved: Saved;
   try {
     saved = JSON.parse(await readFile(fileOf(user), "utf8")) as Saved;
@@ -88,12 +108,12 @@ async function signIn(user: TestUser): Promise<void> {
       resource: MCP_URL,
     }).toString();
     const where = user === "omar" ? "in a private window" : "in the browser";
-    console.log(`Sign in as ${user} ${where}. If no page opened, open this yourself ${where}:\n${page}\n`);
+    console.log(`Sign in to ${ENVIRONMENT} as ${user} ${where}. If no page opened, open this yourself ${where}:\n${page}\n`);
     const privately = user === "omar" ? ["-na", "Google Chrome", "--args", "--incognito"] : [];
     if (process.platform === "darwin") execFile("open", [...privately, page.toString()], () => {});
 
     await exchange(user, client_id, { grant_type: "authorization_code", code: await code, redirect_uri: redirect, code_verifier: verifier });
-    console.log(`✓ Signed in as ${user}, read-only. Now run: npm run ${user === "omar" ? "oracle" : "evals"}`);
+    console.log(`✓ Signed in as ${user}, read-only. Now run: npm run ${user === "omar" ? "oracle" : "evals"} -- --env ${ENVIRONMENT}`);
   } finally {
     clearTimeout(timer);
     listener.close();

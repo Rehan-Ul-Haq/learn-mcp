@@ -1,56 +1,110 @@
-// The names in cloudflare.config.ts and in the code agree (step 17, gap D).
+// The environments in cloudflare.config.ts are apart, and the running Worker
+// recognises its own queues in each of them.
 //
-// Every step copy renames them all. TypeScript can't see a mismatch, and
-// neither can Cloudflare: the Worker deploys, and then messages arrive from a
-// queue the code doesn't recognise, or an earlier step's Worker is named by
-// mistake while it is being graded. So the files are read as text and compared.
+// TypeScript can't see a mistake here, and neither can Cloudflare: the Worker
+// deploys, and then staging writes to production's database, or messages
+// arrive from a queue the code doesn't know. scripts/check-environments.ts
+// makes the same comparison on the real builds.
 
+import { createExecutionContext, createMessageBatch, getQueueResult } from "cloudflare:test";
+import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import configSource from "../cloudflare.config.ts?raw";
 import packageSource from "../package.json?raw";
-import serverSource from "../src/server.ts?raw";
-import { EVENT_DEAD_LETTER_QUEUE, EVENT_QUEUE } from "../src/events/delivery";
-import { DEAD_LETTER_QUEUE, IMPORT_QUEUE } from "../src/imports/consumer";
-import { SALES_REPORT_WORKFLOW } from "../src/reports/params";
+import { DEPLOYED, originOf, parseEnvironment } from "../scripts/environment";
+import worker from "../src/index";
+import { namesFor } from "../src/names";
 
-// The config without its comments, which may name earlier steps.
+const { name: STEP, scripts } = JSON.parse(packageSource) as { name: string; scripts: Record<string, string> };
+const [staging, production] = DEPLOYED.map((name) => parseEnvironment(configSource, name));
+// The config without its comments.
 const config = configSource.replace(/^\s*\/\/.*$/gm, "");
-const all = (pattern: RegExp) => [...config.matchAll(pattern)].map((match) => match[1]);
-const WORKER = (JSON.parse(packageSource) as { name: string }).name;
 
-describe("the Worker's name", () => {
-  it("is the package's name, and the one the server gives to clients", () => {
-    expect(WORKER).toMatch(/^learn-mcp-step-\d\d$/);
-    expect(all(/worker: \{\s*name: "([^"]+)"/g)).toEqual([WORKER]);
-    expect(/name: "(learn-mcp-[^"]+)"/.exec(serverSource)?.[1]).toBe(WORKER);
-    expect(all(/LIVE_ORIGIN = "https:\/\/([^."]+)\./g)).toEqual([WORKER]);
+describe("the environments", () => {
+  it("are three Workers, named after this step", () => {
+    expect(STEP).toMatch(/^learn-mcp-step-\d\d$/);
+    expect(production.worker).toBe(STEP);
+    expect(staging.worker).toBe(`${STEP}-staging`);
+    // The tests run with dev's settings.
+    expect(env.WORKER_NAME).toBe(`${STEP}-dev`);
   });
 
-  it("is the Worker the Durable Object and Workflow bindings point at", () => {
-    expect(all(/\bworker: "([^"]+)"/g)).toEqual([WORKER, WORKER]);
+  it("share no name, address or ID", () => {
+    const values = [staging, production].flatMap((e) => [e.worker, e.origin, e.authDb, e.settingsKv, e.hyperdrive, e.hyperdriveRetailer, ...Object.values(namesFor(e.worker))]);
+    expect(values).toHaveLength(22);
+    expect(new Set(values).size).toBe(values.length);
   });
 
-  it("is in the name of everything the config names, so nothing is shared with another step", () => {
-    const names = all(/"(learn-mcp-step-[^"]+)"/g);
-    expect(names.length).toBeGreaterThan(10);
-    expect(names.filter((name) => name !== WORKER && !name.startsWith(`${WORKER}-`))).toEqual([]);
+  it("are named only in the switch, so nothing below it can belong to one of them by mistake", () => {
+    // The account is the one ID both share.
+    const below = config.slice(config.indexOf("export default defineConfig(")).replace(/accountId: "[0-9a-f]{32}"/, "");
+    expect(below.length).toBeGreaterThan(1000);
+    expect(below).not.toMatch(/learn-mcp-|workers\.dev|"[0-9a-f]{32}"|"[0-9a-f]{8}-/);
+  });
+
+  it("move to their custom domain, once they have one", () => {
+    expect(originOf("w", null)).toBe("https://w.stockroom-16.workers.dev");
+    expect(originOf("w", "mcp.example.com")).toBe("https://mcp.example.com");
+    const withDomain = configSource.replace("const domain = null;", 'const domain = "mcp.example.com";'); // production's, the first
+    expect(parseEnvironment(withDomain, "production").origin).toBe("https://mcp.example.com");
+    expect(parseEnvironment(withDomain, "staging").origin).toBe(staging.origin);
+  });
+
+  it("give their queues and Workflow the names the code works out", () => {
+    // `importQueue: \`${environment.worker}-order-imports\`,` and so on.
+    const written = [...config.matchAll(/^\s*(\w+): `\$\{environment\.worker\}(-[a-z-]+)`,$/gm)].map(([, key, end]) => [key, `w${end}`]);
+    expect(Object.fromEntries(written.filter(([key]) => key !== "name"))).toEqual(namesFor("w")); // "name" is the D1 database's
+  });
+
+  it("import only types from src/, or `cf dev` won't start", () => {
+    const imports = config.match(/^import .*"\.\/.*$/gm) ?? [];
+    expect(imports.length).toBeGreaterThan(2);
+    // The entry point is only a reference (type: "cf-worker"), not a real import.
+    for (const line of imports) expect(line).toMatch(/^import type |with \{ type: "cf-worker" \}/);
+  });
+
+  it("stop at a mode nobody planned", () => {
+    expect(config).toMatch(/default:\s*throw new Error\(/);
   });
 });
 
-describe("queues and the Workflow", () => {
-  it("consumes exactly the four queues the code knows", () => {
-    expect(all(/triggers\.queue\(\{\s*name: "([^"]+)"/g).sort()).toEqual(
-      [IMPORT_QUEUE, DEAD_LETTER_QUEUE, EVENT_QUEUE, EVENT_DEAD_LETTER_QUEUE].sort(),
-    );
+describe("deploying", () => {
+  it("always names its environment, never creates resources, and means staging by default", () => {
+    expect(scripts.deploy).toBe("npm run deploy:staging");
+    for (const name of DEPLOYED) expect(scripts[`deploy:${name}`]).toMatch(new RegExp(`cf deploy --mode ${name} --no-provision$`));
   });
 
-  it("sends to the two main queues, and gives each its own dead-letter queue", () => {
-    expect(all(/bindings\.queue<\w+>\(\{ name: "([^"]+)"/g).sort()).toEqual([IMPORT_QUEUE, EVENT_QUEUE].sort());
-    expect(all(/deadLetterQueue: "([^"]+)"/g).sort()).toEqual([DEAD_LETTER_QUEUE, EVENT_DEAD_LETTER_QUEUE].sort());
+  it("keeps the environments' files apart", () => {
+    for (const [name, command] of Object.entries(scripts)) {
+      const files = [...command.matchAll(/\.dev\.vars\.(staging|production)/g)].map((match) => match[1]);
+      const wanted = DEPLOYED.filter((e) => name.endsWith(`:${e}`) && files.length > 0);
+      expect(files, name).toEqual(wanted);
+    }
+  });
+});
+
+// A message the handler can't read is dropped with a log line by the handler
+// that owns the queue, and sent back by the one for unknown queues. So what
+// happens to it shows whether the queue was recognised. No database is used.
+describe.each([["dev", `${STEP}-dev`], ["staging", staging.worker], ["production", production.worker]])("queues in %s", (_name, workerName) => {
+  const testEnv = { ...env, WORKER_NAME: workerName } as Env;
+  const deliver = async (queue: string) => {
+    const batch = createMessageBatch(queue, [{ id: "m", timestamp: new Date(), attempts: 1, body: "not a message" }]);
+    const ctx = createExecutionContext();
+    await worker.queue(batch, testEnv);
+    return getQueueResult(batch, ctx);
+  };
+
+  it("recognises its own four", async () => {
+    const { importQueue, importDeadLetters, eventQueue, eventDeadLetters } = namesFor(workerName);
+    for (const queue of [importQueue, importDeadLetters, eventQueue, eventDeadLetters]) {
+      expect(await deliver(queue), queue).toMatchObject({ explicitAcks: ["m"], retryBatch: { retry: false } });
+    }
   });
 
-  it("names the Workflow the same in its binding, its export and the code", () => {
-    expect(all(/bindings\.workflow\(\{\s*name: "([^"]+)"/g)).toEqual([SALES_REPORT_WORKFLOW]);
-    expect(all(/exports\.workflow\(\{ name: "([^"]+)"/g)).toEqual([SALES_REPORT_WORKFLOW]);
+  it("doesn't take another environment's messages", async () => {
+    for (const other of [`${STEP}-dev`, staging.worker, production.worker].filter((name) => name !== workerName)) {
+      expect(await deliver(namesFor(other).importQueue)).toMatchObject({ explicitAcks: [], retryBatch: { retry: true } });
+    }
   });
 });

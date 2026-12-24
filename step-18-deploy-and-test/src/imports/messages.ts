@@ -1,4 +1,4 @@
-// What bulk_import_orders puts on the learn-mcp-step-18-order-imports queue,
+// What bulk_import_orders puts on the <worker>-order-imports queue,
 // and what the queue consumer accepts. One Zod schema gives the TypeScript
 // type (for the producer binding in cloudflare.config.ts) and the check the
 // consumer runs on every message it receives.

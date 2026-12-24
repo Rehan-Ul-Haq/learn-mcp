@@ -15,10 +15,12 @@ import { createExecutionContext, createMessageBatch, createScheduledController, 
 import { env } from "cloudflare:workers";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { forTenant } from "../src/db/tenant";
-import { EVENT_DEAD_LETTER_QUEUE, EVENT_QUEUE } from "../src/events/delivery";
 import { type EventMessage, type RecordedEvent, recordEvent } from "../src/events/outbox";
 import worker from "../src/index";
+import { namesFor } from "../src/names";
 import { requireConnector, withOwnerDb } from "./helpers/db";
+
+const { eventQueue: EVENT_QUEUE, eventDeadLetters: EVENT_DEAD_LETTER_QUEUE } = namesFor(env.WORKER_NAME);
 
 const suffix = () => crypto.randomUUID().replaceAll("-", "").slice(0, 12);
 const SHOP = `test_relay_shop_${suffix()}`;

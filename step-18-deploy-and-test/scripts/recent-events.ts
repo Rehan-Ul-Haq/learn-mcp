@@ -3,6 +3,7 @@
 // (delivered it to every webhook, or found none to deliver to).
 //
 //   npm run events:recent                         dev branch, every company
+//   npm run events:recent:staging                 staging branch
 //   npm run events:recent:production              production branch
 //   npm run events:recent:production -- HYPERDRIVE_RETAILER   the dedicated database
 //

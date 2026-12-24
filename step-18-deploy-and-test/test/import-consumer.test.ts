@@ -15,12 +15,15 @@ import { createExecutionContext, createMessageBatch, getQueueResult } from "clou
 import { env } from "cloudflare:workers";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { forTenant } from "../src/db/tenant";
-import { DEAD_LETTER_QUEUE, IMPORT_QUEUE, importMessage } from "../src/imports/consumer";
+import { importMessage } from "../src/imports/consumer";
 import type { ImportOrder, ImportRow, OrderImportMessage } from "../src/imports/messages";
 import { INSERT_IMPORT_SQL } from "../src/imports/store";
 import worker from "../src/index";
+import { namesFor } from "../src/names";
 import { requireConnector, withOwnerDb } from "./helpers/db";
 import { addMember, Browser, signUp } from "./helpers/oauth";
+
+const { importQueue: IMPORT_QUEUE, importDeadLetters: DEAD_LETTER_QUEUE } = namesFor(env.WORKER_NAME);
 
 const suffix = () => crypto.randomUUID().replaceAll("-", "").slice(0, 12);
 const COMPANY_A = `test_import_a_${suffix()}`;

@@ -2,6 +2,7 @@
 // the server can search them by meaning.
 //
 //   npm run embed -- <companyId> [database] [policies]
+//   npm run embed:staging -- <companyId> [database] [policies]
 //   npm run embed:production -- <companyId> [database] [policies]
 //   npm run embed:test-fixtures            the companies the tests search (below)
 //

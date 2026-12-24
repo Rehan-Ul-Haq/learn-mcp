@@ -4,7 +4,8 @@
 //   npm run evals -- --part choice    part 1 only
 //   npm run evals -- --part live      part 2 only
 //   npm run evals -- --only sales-1,alike-1
-//   npm run evals -- --label first    writes evals/results-api-first.md
+//   npm run evals -- --label first    writes evals/results-api-staging-first.md
+//   npm run evals -- --env production   on production instead of staging
 //   npm run evals -- --model claude-sonnet-5-6
 //
 // Part 1, choice only: reads tools/list from the deployed server, sends each
@@ -31,7 +32,7 @@ import { join } from "node:path";
 import Anthropic from "@anthropic-ai/sdk";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { type EvalCase, type EvalSet, type Grade, grade, type Json, missingFacts, type ToolCall } from "./evals-grade.ts";
-import { accessToken, MCP_URL } from "./evals-token.ts";
+import { accessToken, ENVIRONMENT, MCP_URL } from "./evals-token.ts";
 
 const EVALS = join(import.meta.dirname, "..", "evals");
 const MODEL = option("--model", "claude-opus-5-6");
@@ -84,7 +85,7 @@ async function main(): Promise<void> {
   if (ONLY.length > 0 || PART !== "both") {
     console.log("\nPartial run: no results file written.");
   } else {
-    const file = `results-api-${LABEL}.md`;
+    const file = `results-api-${ENVIRONMENT}-${LABEL}.md`;
     await writeFile(join(EVALS, file), report);
     console.log(`\nWritten to evals/${file}`);
   }
@@ -236,7 +237,7 @@ function resultsTable(set: EvalSet, choices: ChoiceResult[], live: LiveResult[],
   const cell = (text: string) => text.replaceAll("|", "\\|").replace(/\s*\n\s*/g, " ⏎ ");
   const short = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
   const both = choices.filter((r) => new Set(r.grade.called).size > 1);
-  return `# Eval results: Claude API (${LABEL})
+  return `# Eval results: Claude API (${ENVIRONMENT}, ${LABEL})
 
 Run on ${new Date().toISOString().slice(0, 16).replace("T", " ")} UTC with \`${MODEL}\` (effort medium), against ${toolCount} tools from ${MCP_URL}.
 
