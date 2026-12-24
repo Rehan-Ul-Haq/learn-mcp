@@ -200,7 +200,11 @@ describe("bulk_import_orders and get_import_status", { timeout: 60_000 }, () => 
     expect(await answer(outsiderClient, importId)).toBe(notFound);
     // Nor as their latest import.
     for (const c of [colleagueClient, outsiderClient]) {
-      expect(textOf(await status(c))).toBe("You haven't started any imports yet. Use bulk_import_orders to start one.");
+      // Step 18: a normal answer, or the app shows "Failed" beside it.
+      const none = await status(c);
+      expect(none.isError ?? false).toBe(false);
+      expect(none.structuredContent).toEqual({ started: false });
+      expect(textOf(none)).toBe("You haven't started any imports yet. Use bulk_import_orders to start one.");
     }
   });
 });

@@ -1,6 +1,6 @@
 # Oracle results: the tools over MCP, staging
 
-Run on 2026-12-24 15:42 UTC with `npm run oracle -- --env staging`, against https://learn-mcp-step-18-staging.stockroom-16.workers.dev/mcp, as both test users. The answers are in [oracle.md](oracle.md).
+Run on 2026-12-24 16:46 UTC with `npm run oracle -- --env staging`, against https://learn-mcp-step-18-staging.stockroom-16.workers.dev/mcp, as both test users. The answers are in [oracle.md](oracle.md).
 
 **10 of 10 cases match the oracle.** A case starting with X is expected to differ: it proves the comparison can fail.
 

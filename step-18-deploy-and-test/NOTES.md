@@ -48,6 +48,17 @@ I approved the plan in [plan.md](plan.md) on 2026-12-24, before any code changed
 - **I kept one Neon owner password for all three branches of each project.** Neon copies it to a new branch, and I chose not to reset it, because the databases hold only demo data. The servers never use it. It's in `SECURITY.md` as an accepted risk, to change before real customers.
 - **Every push to `main` costs one eval run**, about $0.50, even if only my notes changed.
 
+### How I test the apps
+
+[TEST-PLAN.md](TEST-PLAN.md) has 16 tests for staging and 6 for production.
+
+- **I cut the plan from 28 tests to 16.** The automated tests and the evals already check all 29 tools on each release, so I only run what they can't see: the widgets, the confirmation and another company's data. The plan has a table showing where each tool is checked.
+- **I test in claude.ai and ChatGPT, not in Claude Desktop.** It uses the same account and connector as claude.ai.
+- **I test on staging first**, so a problem is found before production exists. ChatGPT gets its run on production.
+- **The test order is dated 30 September 2026.** The evals and the oracle check real 2026 figures, so an order dated today would make CI block the next release.
+- **Omar had no policies or product search on staging**, because step 17 never loaded them for him, so I loaded both.
+- **Fixed: "you haven't started any" is no longer an error.** It was one of the known issues I left in step 17. The import and report status tools now give it as a normal answer. A wrong ID is still an error.
+
 ## Setup and resources
 
 - **Cloudflare:** the same third account as steps 16 and 17.
@@ -77,7 +88,11 @@ I approved the plan in [plan.md](plan.md) on 2026-12-24, before any code changed
 | Staging's data | the oracle's rows moved to staging's Sara (864) and Omar (844), 1,751 old rows deleted, one checked transaction for each database | every other company's rows unchanged | 2026-12-24 |
 | Oracle on staging, the tools over MCP | `npm run oracle`, as both test users ([results](verification/oracle-results-staging.md)) | 10 of 10 match, and the case that is wrong on purpose was caught | 2026-12-24 |
 | CI on GitHub | first run, commit `d4c4193` ([run](https://github.com/Rehan-Ul-Haq/learn-mcp/actions/runs/51614170606)) | tests and builds passed and staging was deployed. The evals stopped at their sign-in: the script expected a redirect, but the server answers a script with JSON. Production was skipped, as it should be. Fixed | 2026-12-24 |
-| CI on GitHub | second run, with the fix | **NOT RUN** yet | |
+| CI on GitHub | second run, commit `41b864a` ([run](https://github.com/Rehan-Ul-Haq/learn-mcp/actions/runs/51617961719), [ci.png](ci.png)) | every job passed, and production waits for my approval | 2026-12-24 |
+| Evals against staging, in CI | the same run, `claude-opus-5-6` | tool choice 30 of 30, live answers 9 of 9, about $0.45 | 2026-12-24 |
+| Test plan on staging, in claude.ai as Sara | by hand, Sonnet 5.6 ([TEST-PLAN.md](TEST-PLAN.md)) | 14 of 16 passed, and all four widgets appeared. Tests 4 and 5 showed the "nothing started" error, now fixed, to repeat after the next deploy | 2026-12-24 |
+| Test plan on production, in Claude and ChatGPT | by hand | **NOT RUN** yet: after the first release | |
+| Tests after the status fix | the test files that use those two tools, and the unit tests | first run: 5 failed. Four were dropped connections and passed again. One still expected the old error, so I updated it. All pass now | 2026-12-24 |
 
 ## Practice
 

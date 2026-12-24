@@ -36,6 +36,11 @@ const statusOutput = z.object({
   failure_summary: z.array(z.object({ problem: z.enum(PROBLEMS), label: z.string(), rows: z.number().int() })),
 });
 
+// Step 18: "you haven't started any" is a normal answer, not a failure. It was
+// sent as an error, so Claude marked the call "Failed" beside a correct reply.
+// `started` says which it is; when it is false, no other field is there.
+const maybeStatus = statusOutput.partial().extend({ started: z.boolean() });
+
 export function registerGetImportStatus(server: McpServer, ctx: TenantContext): void {
   server.registerTool(
     "get_import_status",
@@ -53,7 +58,7 @@ export function registerGetImportStatus(server: McpServer, ctx: TenantContext): 
       inputSchema: z.strictObject({
         import_id: z.uuid().optional().describe("The import ID bulk_import_orders returned. Omit for the latest import."),
       }),
-      outputSchema: statusOutput,
+      outputSchema: maybeStatus,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     async ({ import_id }) => {
@@ -82,9 +87,11 @@ export function registerGetImportStatus(server: McpServer, ctx: TenantContext): 
         });
 
         if (!found) {
-          const text = import_id
-            ? `You have no import with ID ${import_id}. Check the ID bulk_import_orders gave you.`
-            : "You haven't started any imports yet. Use bulk_import_orders to start one.";
+          if (!import_id) {
+            const text = "You haven't started any imports yet. Use bulk_import_orders to start one.";
+            return { content: [{ type: "text", text }], structuredContent: { started: false } };
+          }
+          const text = `You have no import with ID ${import_id}. Check the ID bulk_import_orders gave you.`;
           return { isError: true, content: [{ type: "text", text }] };
         }
 
@@ -94,6 +101,7 @@ export function registerGetImportStatus(server: McpServer, ctx: TenantContext): 
         const pending = Math.max(0, row.total_rows - recorded);
         const finished = row.status === "queue_failed" || pending === 0;
         const result = {
+          started: true,
           import_id: row.import_id,
           status: row.status,
           status_reason: row.status_reason,

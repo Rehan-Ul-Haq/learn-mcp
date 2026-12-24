@@ -154,7 +154,11 @@ describe("the sales report tools", { timeout: 90_000 }, () => {
     const approveText = async (c: Client, id: string) => textOf(await approve(c, id)).replaceAll(id, "<id>");
     expect(await approveText(outsider, reportId)).toBe(await approveText(adminClient, unknownId));
     // Without an ID, each sees only their own latest report.
-    expect(textOf(await status(colleague))).toMatch(/haven't started any sales reports/);
+    // Step 18: a normal answer, or the app shows "Failed" beside it.
+    const none = await status(colleague);
+    expect(none.isError ?? false).toBe(false);
+    expect(none.structuredContent).toEqual({ started: false });
+    expect(textOf(none)).toMatch(/haven't started any sales reports/);
     expect(((await status(adminClient)).structuredContent as Status).report_id).toBe(reportId);
     await waitFor(adminClient, reportId, built);
   });

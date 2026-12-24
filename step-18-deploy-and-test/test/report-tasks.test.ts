@@ -152,7 +152,8 @@ describe("sales reports as MCP tasks", { timeout: 120_000 }, () => {
     const args = { from_month: "2023-07", to_month: "2024-12" };
     const first = await call(member, "generate_sales_report", args, { tasks: false });
     expect(first.result?.structuredContent).toEqual({ needs_confirmation: true, months: 18, orders: 5 });
-    expect((await call(member, "get_report_status", {}, { tasks: false })).result?.isError).toBe(true); // nothing started
+    // Nothing started: the question alone made no report (step 18: a normal answer, not an error).
+    expect((await call(member, "get_report_status", {}, { tasks: false })).result?.structuredContent).toEqual({ started: false });
 
     const second = await call(member, "generate_sales_report", { ...args, confirm_large_report: true }, { tasks: false });
     const reportId = (second.result?.structuredContent as { report_id: string }).report_id;

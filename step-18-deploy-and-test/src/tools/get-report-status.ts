@@ -67,6 +67,10 @@ const statusOutput = z.object({
     .nullable(),
 });
 
+// Step 18: "you haven't started any" is a normal answer, not a failure (see
+// get-import-status.ts). When `started` is false, no other field is there.
+const maybeStatus = statusOutput.partial().extend({ started: z.boolean() });
+
 export function registerGetReportStatus(server: McpServer, ctx: TenantContext): void {
   server.registerTool(
     "get_report_status",
@@ -84,7 +88,7 @@ export function registerGetReportStatus(server: McpServer, ctx: TenantContext): 
       inputSchema: z.strictObject({
         report_id: z.uuid().optional().describe("The report ID generate_sales_report returned. Omit for the latest report."),
       }),
-      outputSchema: statusOutput,
+      outputSchema: maybeStatus,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     async ({ report_id }) => {
@@ -97,9 +101,11 @@ export function registerGetReportStatus(server: McpServer, ctx: TenantContext): 
         return databaseErrorResult(error);
       }
       if (!row) {
-        const text = report_id
-          ? `You have no report with ID ${report_id}. Check the ID generate_sales_report gave you.`
-          : "You haven't started any sales reports yet. Use generate_sales_report to start one.";
+        if (!report_id) {
+          const text = "You haven't started any sales reports yet. Use generate_sales_report to start one.";
+          return { content: [{ type: "text", text }], structuredContent: { started: false } };
+        }
+        const text = `You have no report with ID ${report_id}. Check the ID generate_sales_report gave you.`;
         return { isError: true, content: [{ type: "text", text }] };
       }
 
@@ -131,7 +137,7 @@ export function registerGetReportStatus(server: McpServer, ctx: TenantContext): 
         published_at: row.published_at,
         summary,
       };
-      return markUntrusted({ content: [{ type: "text", text: describe(result) }], structuredContent: result }, outsiderFields(result));
+      return markUntrusted({ content: [{ type: "text", text: describe(result) }], structuredContent: { started: true, ...result } }, outsiderFields(result));
     },
   );
 }
