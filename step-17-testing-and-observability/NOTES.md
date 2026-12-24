@@ -1,10 +1,12 @@
 Live server: https://learn-mcp-step-17.stockroom-16.workers.dev/mcp
 Route: FDE Hackathon
-Hours: total ___
+Hours: total 6
 
 # Step 17 notes: Testing, Evals and Observability
 
 ## What I built and how to run it
+
+I built tests to ensure that our code works, and that no one in one company can see another company's data. I built the evals, logs, traces and metrics. I built CI to ensure every test passes on every push. I also built the oracle and the browser check.
 
 To run it:
 
@@ -115,6 +117,13 @@ Every number on the screen was right, and Omar never saw Sara's data. But the br
 - **I tried the new wording before deploying it**, on two models. The first version fixed the charts but moved "What was our average order worth in October?" to the chart tool. I changed the wording again and left the eval case alone. After that, all 80 tries were right.
 - **What I learned about my evals:** they passed 30 of 30 on one model, but claude.ai was running a smaller one, and it chose differently. Passing on one model doesn't mean it works on another.
 
+### Where I stopped with the manual pass
+
+- **I ran all 30 prompts by hand in claude.ai only.** It takes a long time, so I decided not to repeat it in the other two clients. In ChatGPT I ran 2 by hand and had 21 more driven through Claude in Chrome. Claude Desktop is **NOT RUN**.
+- **26 of 30 were right the first time, and 30 after a second try.** Prompts 5, 6 and 7 failed when I asked them in the same chat as the ones before, and passed in new chats. "What's new?" also needed a second try in a new chat.
+- **I made two mistakes on the way.** I pressed Save on the order form and didn't decline the write prompts, so two orders and an invitation were really created. I deleted the orders and canceled the invitation, and the oracle matched 10 of 10 again.
+- **Known issues I left for step 18:** when nothing has been started yet, two status tools answer with an error, so Claude shows "Failed" beside a normal answer. And in one run Claude refused to show another company's revenue but showed our own chart beside it. Nothing leaked.
+
 - **A deploy isn't enough to change a tool description.** Claude and ChatGPT keep their own copy. After my deploy both still quoted the old wording, so I have to refresh the connector in each app before I test a description change.
 
 ### What the first trace showed me
@@ -169,7 +178,7 @@ One integration test failed once and then passed on its own, so it looked like a
 | Evals after the tool changes | `npm run evals -- --label after-changes` ([results](evals/results-api-after-changes.md)) | tool choice 30 of 30, live answers 9 of 9, about $0.46 | 2026-12-23 |
 | Logs and traces on the live server | the commands in `OBSERVABILITY.md`, on the evals' calls | logs, one full trace and the metrics all came back; in 486 stored events there was no email, IP address, token, customer name or query string | 2026-12-23 |
 | CI rehearsal | the first job's commands in a clean copy, with no secrets and no sign-in | all passed | 2026-12-23 |
-| CI on GitHub | commit `2bea635` ([ci.png](ci.png)) | first try: 2 isolation tests failed, because my computer was running the same tests on the same database at the same time. Second try, on its own: all 914 passed | 2026-12-23 |
+| CI on GitHub | commit `2bea635` ([run](https://github.com/Rehan-Ul-Haq/learn-mcp/actions/runs/51283670404)) | first try: 2 isolation tests failed, because my computer was running the same tests on the same database at the same time. Second try, on its own: all 914 passed | 2026-12-23 |
 | Claude, as Sara | "How did we do last month?", "Show me the latest orders from Lahore Tikka House.", "What's our monthly sales target?" ([claude.png](claude.png)) | sales chart, orders table, "no target set" | 2026-12-24 |
 | ChatGPT, as Omar | the same three questions ([chatgpt.png](chatgpt.png), [chatgpt-2.png](chatgpt-2.png)) | sales chart, orders table, "no target set" | 2026-12-24 |
 | Oracle, the tools over MCP | `npm run oracle`, as both test users ([results](verification/oracle-results.md)) | 10 of 10 match, and the case that is wrong on purpose was caught | 2026-12-24 |
@@ -178,10 +187,15 @@ One integration test failed once and then passed on its own, so it looked like a
 | Integration tests on the two fixes | first run | 23 failed and 96 were skipped: my Mac went to sleep on battery and the database connections dropped | 2026-12-24 |
 | Integration tests again, Mac kept awake | second run | 41 files, 606 passed; the unit tests had 310 passed | 2026-12-24 |
 | Third deploy, with the two fixes | version `ce7f6745` | 401 without a token, step 16 still answers | 2026-12-24 |
-| Evals after the browser check | `npm run evals -- --label after-browser-check` ([results](evals/results-api-after-browser-check.md)) | tool choice 30 of 30, live answers 9 of 9, about $0.47 | 2026-12-24 |
+| Evals after the browser check | `npm run evals -- --label after-browser-check` ([results](evals/results-api-after-browser-check.md), [evals.png](evals.png)) | tool choice 30 of 30, live answers 9 of 9, about $0.47 | 2026-12-24 |
 | Oracle again on the new version | `npm run oracle` | 10 of 10 | 2026-12-24 |
 | Browser check after the fixes | O1, O2, O3 and O10 | all four fixed. The charts showed only after I refreshed the connector in both apps | 2026-12-24 |
-| Logs, traces and metrics for those calls | the commands in `OBSERVABILITY.md` | 8 calls, all ok. `list_orders` took 1,176 ms from Claude and 956 ms from ChatGPT. The traces show Sara's call going to the shared database and Omar's to the retailer database | 2026-12-24 |
+| CI on GitHub, with the two fixes | commit `d1347fa` ([run](https://github.com/Rehan-Ul-Haq/learn-mcp/actions/runs/51525475275), [ci.png](ci.png)) | both jobs passed the first time | 2026-12-24 |
+| Practice round before my manual pass | 21 prompts in claude.ai and ChatGPT, driven by Claude in Chrome, not by hand ([results](evals/results-browser-practice.md)) | 20 of 21 and 21 of 21. For company-2, Claude refused correctly but also showed Sara's own chart | 2026-12-24 |
+| Manual pass in claude.ai | all 30 prompts by hand ([results](evals/results-manual.md)) | 26 the first time, 30 after a second try | 2026-12-24 |
+| Manual pass in ChatGPT | by hand | 2 of 2 passed, the other 28 **NOT RUN** by hand | 2026-12-24 |
+| Manual pass in Claude Desktop | by hand | **NOT RUN** | |
+| Logs, traces and metrics for those calls | the commands in `OBSERVABILITY.md` | 8 calls, all ok ([trace.png](trace.png)). `list_orders` took 1,176 ms from Claude and 956 ms from ChatGPT. The traces show Sara's call going to the shared database and Omar's to the retailer database | 2026-12-24 |
 
 ## Practice
 
@@ -189,6 +203,6 @@ Practice: not done yet
 
 ## Reflection
 
-- What I learned:
-- What was hard, and how I got past it:
-- What I will learn next on my own:
+- What I learned: tests and evals can pass, but lighter models like Haiku can still call the wrong tool, which can be fixed by changing the description. A failed test can be a real bug.
+- What was hard, and how I got past it: sometimes telling a real bug from a false alarm is hard. My Mac went to sleep during testing and I thought the tests had failed, but the Mac had timed out because it wasn't connected to the charger. I kept it awake and ran them again, and they passed. The second hard thing was keeping companies separate in every place: the database, cache, queues and logs.
+- What I will learn next on my own: basic SQL, reading a failed test, and safe releases.

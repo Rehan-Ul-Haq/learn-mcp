@@ -1,6 +1,6 @@
 # Oracle results: the tools over MCP
 
-Run on 2026-12-24 04:53 UTC with `npm run oracle`, against https://learn-mcp-step-17.stockroom-16.workers.dev/mcp, as both test users. The answers are in [oracle.md](oracle.md).
+Run on 2026-12-24 09:44 UTC with `npm run oracle`, against https://learn-mcp-step-17.stockroom-16.workers.dev/mcp, as both test users. The answers are in [oracle.md](oracle.md).
 
 **10 of 10 cases match the oracle.** A case starting with X is expected to differ: it proves the comparison can fail.
 
