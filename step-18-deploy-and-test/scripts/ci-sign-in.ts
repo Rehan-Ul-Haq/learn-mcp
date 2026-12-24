@@ -32,7 +32,7 @@ export async function signInForCi(origin: string, account: Account): Promise<str
       redirect: "manual",
       headers: {
         origin,
-        accept: body === undefined ? "text/html" : "application/json",
+        accept: "application/json",
         ...(body === undefined ? {} : { "content-type": "application/json" }),
         ...(cookies.size > 0 ? { cookie: [...cookies].map(([name, value]) => `${name}=${value}`).join("; ") } : {}),
       },
@@ -73,11 +73,14 @@ export async function signInForCi(origin: string, account: Account): Promise<str
     resource,
   });
   const started = await send(`/api/auth/oauth2/authorize?${query}`);
-  const location = started.headers.get("location");
-  if (started.status !== 302 || !location) throw new Error(`CI sign-in: starting the authorization failed (HTTP ${started.status}).`);
+  // A browser gets a redirect here. A script gets the next address as JSON,
+  // like every answer below: Better Auth tells them apart by the headers.
+  if (!started.ok) throw new Error(`CI sign-in: starting the authorization failed (HTTP ${started.status}).`);
+  const first = (await started.json()) as { url?: string };
+  if (!first.url) throw new Error("CI sign-in: the server didn't say which page comes first.");
 
   // Each page says what it needs next, until the answer is the callback.
-  let page = new URL(location, origin);
+  let page = new URL(first.url, origin);
   for (let i = 0; page.origin === origin && i < 5; i++) {
     const oauth_query = signedPart(page);
     let next: { url: string };

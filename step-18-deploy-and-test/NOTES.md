@@ -76,7 +76,8 @@ I approved the plan in [plan.md](plan.md) on 2026-12-24, before any code changed
 | Staging live, not signed in | `curl` without a token | 401, naming staging's own address | 2026-12-24 |
 | Staging's data | the oracle's rows moved to staging's Sara (864) and Omar (844), 1,751 old rows deleted, one checked transaction for each database | every other company's rows unchanged | 2026-12-24 |
 | Oracle on staging, the tools over MCP | `npm run oracle`, as both test users ([results](verification/oracle-results-staging.md)) | 10 of 10 match, and the case that is wrong on purpose was caught | 2026-12-24 |
-| CI on GitHub | first run | **NOT RUN** yet | |
+| CI on GitHub | first run, commit `d4c4193` ([run](https://github.com/Rehan-Ul-Haq/learn-mcp/actions/runs/51614170606)) | tests and builds passed and staging was deployed. The evals stopped at their sign-in: the script expected a redirect, but the server answers a script with JSON. Production was skipped, as it should be. Fixed | 2026-12-24 |
+| CI on GitHub | second run, with the fix | **NOT RUN** yet | |
 
 ## Practice
 
