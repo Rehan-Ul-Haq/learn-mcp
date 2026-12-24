@@ -1,0 +1,73 @@
+# Copy this file to .dev.vars (git-ignored) for `npm run dev`, the tests and
+# the database scripts. Values here override the production `vars` in
+# cloudflare.config.ts. Everything here points at your DEV branch, step-18-dev,
+# never at step-18, the production branch that gets graded.
+
+# Signs sessions and encrypts the token-signing keys stored in D1.
+# Make one with: openssl rand -base64 32
+# In production, set it in your own terminal with:
+#   npx cf workers secrets update BETTER_AUTH_SECRET
+BETTER_AUTH_SECRET=replace-with-a-random-32-byte-value
+
+# Step 16: seals the confirmations destructive tools ask for (an HMAC key,
+# at least 32 random bytes). Make one with: openssl rand -base64 32
+# In production, set it in your own terminal with:
+#   npx cf workers secrets update REQUEST_STATE_KEY
+REQUEST_STATE_KEY=replace-with-a-random-32-byte-value
+
+# Your local Worker's origin and its MCP endpoint are set in
+# cloudflare.config.ts (http://localhost:5173 during `npm run dev`), because
+# `cf dev` doesn't take them from this file.
+
+# Which embedder the local Worker uses for search by meaning:
+#   workers-ai  bge-m3, the real model. `npm run dev` then calls Cloudflare:
+#               be signed in to cf; it counts against the daily free allowance.
+#   test        the word-list stand-in (src/search/vectors.ts): no network, but
+#               it only finds passages loaded with EMBEDDINGS=test too.
+EMBEDDINGS=workers-ai
+
+# `npm run embed` (scripts/embed.ts) calls Workers AI from your computer with
+# an API token. Keep it OUT of this file, in a second git-ignored file,
+# .dev.vars.ai, with these two lines:
+#   WORKERS_AI_ACCOUNT_ID=<your Cloudflare account ID>
+#   WORKERS_AI_API_TOKEN=<an API token with Workers AI permission>
+# Neither name starts with CLOUDFLARE_, so cf never uses them for deploys,
+# and the Worker never sees the token.
+
+# Neon uses two roles (db/migrations/0006_connector_role.sql):
+#
+# 1. The OWNER (neondb_owner): runs `npm run db:migrate`, `db:seed` and
+#    `db:connector-password`, and the tests that check the schema itself.
+#    In the Neon console: Connect > branch step-18-dev > role neondb_owner >
+#    Connection pooling off (the direct string).
+#    The Worker's code never reads it, and in production the Worker doesn't
+#    have it at all (it only has the HYPERDRIVE binding).
+DATABASE_URL=postgresql://neondb_owner:OWNER_PASSWORD@ep-xxxx-xxxx.REGION.aws.neon.tech/neondb?sslmode=require
+#
+# 2. The CONNECTOR (stockroom_app): what the Worker connects as. Don't type
+#    this one: `npm run db:connector-password` sets the role's password on
+#    the dev branch and writes this line for you. `npm run dev` and the tests point the HYPERDRIVE
+#    binding at it, so locally the Worker connects straight to step-18-dev,
+#    without the pool. (`cf dev` reads this one variable only from the shell's
+#    environment, not from .dev.vars, so `npm run dev` loads this file into the
+#    environment first. Start the server with `npm run dev`, not `npx cf dev`.)
+CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE=postgresql://stockroom_app:WRITTEN_BY_THE_SCRIPT@ep-xxxx-xxxx.REGION.aws.neon.tech/neondb?sslmode=require
+
+# The enterprise company's own database, in its own Neon project. The same two
+# roles: you paste the owner's string, and
+# `npm run db:connector-password -- HYPERDRIVE_RETAILER` writes the connector's.
+DATABASE_URL_RETAILER=postgresql://neondb_owner:OWNER_PASSWORD@ep-zzzz-zzzz.REGION.aws.neon.tech/neondb?sslmode=require
+CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_RETAILER=postgresql://stockroom_app:WRITTEN_BY_THE_SCRIPT@ep-zzzz-zzzz.REGION.aws.neon.tech/neondb?sslmode=require
+
+# Production (branch step-18) is set up from your computer with a separate,
+# git-ignored file, .dev.vars.production, holding only the owners'
+# strings:
+#   DATABASE_URL=postgresql://neondb_owner:...@ep-yyyy-yyyy.REGION.aws.neon.tech/neondb?sslmode=require
+#   DATABASE_URL_RETAILER=postgresql://neondb_owner:...@ep-wwww-wwww.REGION.aws.neon.tech/neondb?sslmode=require
+# used by `npm run db:migrate:production` and `db:connector-password:production`.
+
+# Step 17: `npm run evals` sends the eval prompts to the Claude API with this
+# key, and costs a little per run. Only the script on your computer reads it:
+# never make it a Worker secret. The evals' sign-in to your server is kept
+# apart, in .dev.vars.evals (git-ignored), written by `npm run evals:sign-in`.
+ANTHROPIC_API_KEY=
