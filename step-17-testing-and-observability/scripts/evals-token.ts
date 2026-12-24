@@ -2,6 +2,9 @@
 //
 //   npm run evals:sign-in     once: opens the server's own sign-in page in your
 //                             browser. Sign in as your test user and approve.
+//   npm run oracle:sign-in    the same for the second test user (Omar), for
+//                             npm run oracle. Opens a private Chrome window,
+//                             so the first user's sign-in isn't reused.
 //
 // It connects the way any AI app does (register, PKCE, consent) and asks for
 // sales:read only, so whatever the model tries, the server refuses a change.
@@ -20,7 +23,11 @@ export const SERVER = "https://learn-mcp-step-17.stockroom-16.workers.dev";
 export const MCP_URL = `${SERVER}/mcp`;
 const OAUTH = `${SERVER}/api/auth/oauth2`;
 const SCOPE = "offline_access sales:read";
-const FILE = join(import.meta.dirname, "..", ".dev.vars.evals");
+// One git-ignored file for each test user.
+const FILES = { sara: ".dev.vars.evals", omar: ".dev.vars.evals-omar" };
+export type TestUser = keyof typeof FILES;
+const COMMAND: Record<TestUser, string> = { sara: "npm run evals:sign-in", omar: "npm run oracle:sign-in" };
+const fileOf = (user: TestUser) => join(import.meta.dirname, "..", FILES[user]);
 const WAIT_MINUTES = 15;
 
 interface Saved {
@@ -28,17 +35,17 @@ interface Saved {
   refresh_token: string;
 }
 
-export async function accessToken(): Promise<string> {
+export async function accessToken(user: TestUser = "sara"): Promise<string> {
   let saved: Saved;
   try {
-    saved = JSON.parse(await readFile(FILE, "utf8")) as Saved;
+    saved = JSON.parse(await readFile(fileOf(user), "utf8")) as Saved;
   } catch {
-    throw new Error("The evals aren't signed in yet. Run: npm run evals:sign-in");
+    throw new Error(`Not signed in yet as ${user}. Run: ${COMMAND[user]}`);
   }
-  return exchange(saved.client_id, { grant_type: "refresh_token", refresh_token: saved.refresh_token });
+  return exchange(user, saved.client_id, { grant_type: "refresh_token", refresh_token: saved.refresh_token });
 }
 
-async function signIn(): Promise<void> {
+async function signIn(user: TestUser): Promise<void> {
   const verifier = randomBytes(32).toString("base64url");
   const state = randomBytes(16).toString("base64url");
   let finish!: (code: string) => void;
@@ -51,7 +58,7 @@ async function signIn(): Promise<void> {
     if (url.pathname !== "/callback") return void response.writeHead(404).end();
     const ok = url.searchParams.get("state") === state && url.searchParams.has("code");
     response.writeHead(ok ? 200 : 400, { "content-type": "text/plain; charset=utf-8" });
-    response.end(ok ? "The evals are signed in. You can close this tab." : "The sign-in didn't complete. Go back to the terminal.");
+    response.end(ok ? "Signed in. You can close this tab." : "The sign-in didn't complete. Go back to the terminal.");
     if (ok) finish(url.searchParams.get("code")!);
     // A stray request with the wrong state must not end the wait.
     else if (url.searchParams.get("state") === state) fail(new Error(`The server said: ${url.searchParams.get("error") ?? "no code"}`));
@@ -80,11 +87,13 @@ async function signIn(): Promise<void> {
       code_challenge_method: "S256",
       resource: MCP_URL,
     }).toString();
-    console.log(`Sign in as your test user in the browser. If no page opened, open this yourself:\n${page}\n`);
-    if (process.platform === "darwin") execFile("open", [page.toString()]);
+    const where = user === "omar" ? "in a private window" : "in the browser";
+    console.log(`Sign in as ${user} ${where}. If no page opened, open this yourself ${where}:\n${page}\n`);
+    const privately = user === "omar" ? ["-na", "Google Chrome", "--args", "--incognito"] : [];
+    if (process.platform === "darwin") execFile("open", [...privately, page.toString()], () => {});
 
-    await exchange(client_id, { grant_type: "authorization_code", code: await code, redirect_uri: redirect, code_verifier: verifier });
-    console.log("✓ Signed in, read-only. Now run: npm run evals");
+    await exchange(user, client_id, { grant_type: "authorization_code", code: await code, redirect_uri: redirect, code_verifier: verifier });
+    console.log(`✓ Signed in as ${user}, read-only. Now run: npm run ${user === "omar" ? "oracle" : "evals"}`);
   } finally {
     clearTimeout(timer);
     listener.close();
@@ -94,20 +103,21 @@ async function signIn(): Promise<void> {
 
 // Gets an access token and saves the new refresh token: the server replaces it
 // each time, and the old one stops working.
-async function exchange(clientId: string, grant: Record<string, string>): Promise<string> {
+async function exchange(user: TestUser, clientId: string, grant: Record<string, string>): Promise<string> {
   const response = await fetch(`${OAUTH}/token`, { method: "POST", body: new URLSearchParams({ ...grant, client_id: clientId, resource: MCP_URL }) });
-  if (!response.ok) throw new Error(`The server refused the sign-in (HTTP ${response.status}). Run: npm run evals:sign-in`);
+  if (!response.ok) throw new Error(`The server refused the sign-in (HTTP ${response.status}). Run: ${COMMAND[user]}`);
   const token = (await response.json()) as { access_token: string; refresh_token?: string };
   if (!token.refresh_token) throw new Error("The server gave no refresh token.");
   // Write beside the file, then swap, so a crash never leaves half a token.
-  await writeFile(`${FILE}.new`, JSON.stringify({ client_id: clientId, refresh_token: token.refresh_token } satisfies Saved), { mode: 0o600 });
-  await chmod(`${FILE}.new`, 0o600);
-  await rename(`${FILE}.new`, FILE);
+  const file = fileOf(user);
+  await writeFile(`${file}.new`, JSON.stringify({ client_id: clientId, refresh_token: token.refresh_token } satisfies Saved), { mode: 0o600 });
+  await chmod(`${file}.new`, 0o600);
+  await rename(`${file}.new`, file);
   return token.access_token;
 }
 
 if (import.meta.main) {
-  signIn().catch((error: unknown) => {
+  signIn(process.argv[2] === "omar" ? "omar" : "sara").catch((error: unknown) => {
     console.error(`✗ ${error instanceof Error ? error.message : String(error)}`);
     process.exitCode = 1;
   });

@@ -8,6 +8,7 @@ import { MAX_DAYS_BACK } from "../src/sales/place-order";
 import { listOrdersOutput } from "../src/widgets/contracts";
 import { formatMonth, formatMonthShort, formatPeriod, formatRs } from "../widgets/shared/format";
 import { parseResult, resultText, type ToolResult } from "../widgets/shared/result";
+import { pageState } from "../widgets/orders-table/pages";
 import orderFormSource from "../widgets/order-form/main.tsx?raw";
 
 const order = { order_no: "IT-1", order_date: "2026-08-29", customer: "Test Mart", city: "Lahore", lines: 1, units: 2, total: 600 };
@@ -37,6 +38,26 @@ describe("parseResult: what a widget accepts before drawing", () => {
 
   it("reads only the text blocks of a result", () => {
     expect(resultText({ content: [text("a"), { type: "image", data: "", mimeType: "image/png" }, text("b")] })).toBe("a\nb");
+  });
+});
+
+describe("which page the orders table says it is on", () => {
+  it("counts from page 1 when the model asked for the first page", () => {
+    expect(pageState([undefined], null)).toMatchObject({ label: "Page 1", status: "That's all of them.", first: true, back: { to: null }, next: null });
+    const two = pageState(pageState([undefined], "c2").next!, "c3");
+    expect(two).toMatchObject({ label: "Page 2", status: "More orders match.", first: false, back: { label: "Previous page", to: [undefined] } });
+    expect(pageState(two.next!, null)).toMatchObject({ label: "Page 3", status: "That's the last page.", next: null });
+  });
+
+  // Found in the browser check (O10): ChatGPT paged to the third page itself,
+  // and the table called it "Page 1", "That's all of them."
+  it("doesn't call a later page page 1, and offers the way to the first", () => {
+    const later = pageState(["c3"], null);
+    expect(later).toMatchObject({ label: "A later page", status: "That's the last page.", first: false, back: { label: "First page", to: [undefined] } });
+    expect(pageState(later.back.to!, "c2")).toMatchObject({ label: "Page 1", first: true });
+    // Next from there, then back: still not a page number it can't know.
+    const onward = pageState(pageState(["c2"], "c3").next!, null);
+    expect(onward).toMatchObject({ label: "A later page", back: { label: "Previous page", to: ["c2"] } });
   });
 });
 

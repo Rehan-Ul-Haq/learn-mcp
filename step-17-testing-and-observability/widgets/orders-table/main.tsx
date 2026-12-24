@@ -5,6 +5,7 @@ import { formatCount, formatPeriod, formatRs } from "../shared/format";
 import { Empty, ErrorBox, Waiting } from "../shared/StateViews";
 import { parseResult } from "../shared/result";
 import { callTool, useWidget } from "../shared/useWidget";
+import { type Cursors, pageState } from "./pages";
 import "../shared/styles.css";
 
 // The orders table, shown with list_orders' result.
@@ -13,14 +14,14 @@ import "../shared/styles.css";
 // list_orders again, through the host, with the same filters and the cursor
 // the tool gave out: the server pages, the widget only keeps the cursors it
 // was given (so it can go back). Each page is at most 50 rows, by the tool.
+// What the page is called and where the buttons lead is in ./pages.ts.
 
 // Only these arguments are filters; anything else in the model's call is ignored.
 const FILTERS = ["from", "to", "customer", "product", "limit"] as const;
 
 interface View {
   page: ListOrdersOutput;
-  // The cursor each page shown so far was asked for with (undefined: the first page).
-  cursors: (string | undefined)[];
+  cursors: Cursors;
 }
 
 function OrdersTable() {
@@ -46,7 +47,7 @@ function OrdersTable() {
   const filters: Record<string, unknown> = {};
   for (const key of FILTERS) if (input?.[key] !== undefined) filters[key] = input[key];
 
-  async function goTo(cursors: (string | undefined)[]) {
+  async function goTo(cursors: Cursors) {
     if (!app) return;
     setBusy(true);
     const cursor = cursors.at(-1);
@@ -68,7 +69,7 @@ function OrdersTable() {
     typeof filters.customer === "string" ? `customer contains “${filters.customer}”` : "",
     typeof filters.product === "string" ? `product contains “${filters.product}”` : "",
   ].filter(Boolean);
-  const pageNumber = view ? view.cursors.length : 1;
+  const at = pageState(view?.cursors ?? [undefined], view?.page.next_cursor ?? null);
   const orders = view?.page.orders ?? [];
   const pageTotal = orders.reduce((sum, order) => sum + order.total, 0);
 
@@ -80,14 +81,14 @@ function OrdersTable() {
       {error && <ErrorBox title="Couldn't load the orders">{error}</ErrorBox>}
 
       {view && orders.length === 0 && (
-        <Empty>{pageNumber > 1 ? "No more orders." : "No orders match. Try wider filters."}</Empty>
+        <Empty>{at.first ? "No orders match. Try wider filters." : "No more orders."}</Empty>
       )}
 
       {orders.length > 0 && (
         <div className="table-wrap">
           <table>
             <caption>
-              Page {pageNumber}: {formatCount(orders.length)} orders, together {formatRs(pageTotal)}
+              {at.label}: {formatCount(orders.length)} orders, together {formatRs(pageTotal)}
             </caption>
             <thead>
               <tr>
@@ -122,17 +123,13 @@ function OrdersTable() {
       {view && (
         <nav className="row spread" aria-label="Pages of orders" style={{ marginTop: 10 }}>
           <span className="state" role="status" aria-live="polite">
-            {busy ? "Loading…" : view.page.next_cursor ? "More orders match." : "That's all of them."}
+            {busy ? "Loading…" : at.status}
           </span>
           <span className="row">
-            <button type="button" disabled={busy || view.cursors.length < 2} onClick={() => goTo(view.cursors.slice(0, -1))}>
-              Previous page
+            <button type="button" disabled={busy || !at.back.to} onClick={() => at.back.to && goTo(at.back.to)}>
+              {at.back.label}
             </button>
-            <button
-              type="button"
-              disabled={busy || !view.page.next_cursor}
-              onClick={() => goTo([...view.cursors, view.page.next_cursor ?? undefined])}
-            >
+            <button type="button" disabled={busy || !at.next} onClick={() => at.next && goTo(at.next)}>
               Next page
             </button>
           </span>

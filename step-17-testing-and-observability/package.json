@@ -33,6 +33,8 @@
     "embed:production": "node --env-file=.dev.vars.production --env-file-if-exists=.dev.vars.ai scripts/embed.ts",
     "eval:retrieval": "node --env-file-if-exists=.dev.vars.ai scripts/eval-retrieval.ts",
     "evals:sign-in": "node scripts/evals-token.ts",
+    "oracle:sign-in": "node scripts/evals-token.ts omar",
+    "oracle": "node scripts/verify-oracle.ts",
     "evals": "node --env-file=.dev.vars scripts/evals.ts",
     "events:recent": "node --env-file-if-exists=.dev.vars scripts/recent-events.ts",
     "events:recent:production": "node --env-file=.dev.vars.production scripts/recent-events.ts"

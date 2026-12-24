@@ -180,6 +180,7 @@ export interface Scenario {
 
 export const SCENARIOS: Scenario[] = [
   { widget: "orders-table", label: "Orders: two pages (Next, Previous), hostile name", input: { from: "2026-08-01", limit: 4 }, result: ok("4 orders", ORDERS_PAGE_1) },
+  { widget: "orders-table", label: "Orders: the model paged ahead", input: { cursor: "page-2" }, result: ok("The last orders", ORDERS_PAGE_2) },
   { widget: "orders-table", label: "Orders: none match", input: { customer: "nobody" }, result: ok("No orders match", { orders: [], next_cursor: null }) },
   { widget: "orders-table", label: "Orders: tool error", input: { from: "2026-09-01", to: "2026-08-01" }, result: toolError("The date range is backwards: from (2026-09-01) is after to (2026-08-01).") },
   { widget: "orders-table", label: "Orders: Next page fails", input: {}, result: ok("4 orders", ORDERS_PAGE_1), failCalls: true },

@@ -93,9 +93,29 @@ I can't read every line an agent writes, so I decided these rules one by one. Th
 ### How CI is set up
 
 - **Every push runs everything except the evals** (`.github/workflows/step-17-ci.yml`). One job needs no secrets: the architecture check, typecheck, retrieval questions and unit tests. The other runs the tenant isolation suite as its own step, then the rest of the integration tests.
-- **CI uses my `step-17-dev` branches on Neon, never production.** Each test makes its own companies, so CI and my computer don't mix, and only one CI run happens at a time.
+- **CI uses my `step-17-dev` branches on Neon, never production.** Only one CI run happens at a time, but that doesn't cover my computer. I once ran the integration tests while CI was running, and both failed: the isolation tests use the same two test companies, so each run saw the other's test data. Now I don't run them while CI is running.
 - **No automatic retries.** A test that fails now and then can be a real bug, as the sorting bug below showed.
 - **The evals stay out of CI**, because every run costs money. I run them by hand before a release.
+
+### How I checked the answers and the screens
+
+- **I worked out the answers myself, without the server.** I exported the sales rows from Neon, added them up in pandas, and wrote ten answers in [verification/oracle.md](verification/oracle.md) before comparing anything. If the server added up wrongly, Claude and ChatGPT would both repeat the mistake, so asking them isn't a check.
+- **My match rule is exact:** money to 2 decimals, the same names, the same order. An empty month must say there is nothing, not show an error. Another company's data must not appear in any form.
+- **I placed one order that only Sara's company has** (SO-261224-P9DF9). Both test companies started with the same demo sales, so a leak between them would still have shown the right numbers. Sara must see this order, and Omar must not.
+- **One case is wrong on purpose.** All ten matched the first time, so I added a total that is off by one paisa, to prove the comparison can fail. It does.
+- **I chose Claude in Chrome for the browser check**, because it uses the real claude.ai and ChatGPT with my own sign-ins and needs nothing installed. It can't see an error inside a widget's own frame.
+
+Every number on the screen was right, and Omar never saw Sara's data. But the browser showed two problems that the tests and the evals had missed:
+
+| What I saw | My decision |
+| --- | --- |
+| Three questions about totals and top customers were answered in text, with no chart | **Fixed the wording of both tools.** `answer_business_question` offered itself for "a single figure", so I took that out, and `get_sales_summary` now says it covers any total, even one figure. A correct text answer isn't wrong, but the chart is what I built for these questions |
+| ChatGPT opened the third page of orders by itself, and the table called it "Page 1", said "That's all of them." and turned off "Previous page" | **Fixed the widget.** It can't know which page it is on, so it now says "A later page" and has a "First page" button |
+
+- **I tried the new wording before deploying it**, on two models. The first version fixed the charts but moved "What was our average order worth in October?" to the chart tool. I changed the wording again and left the eval case alone. After that, all 80 tries were right.
+- **What I learned about my evals:** they passed 30 of 30 on one model, but claude.ai was running a smaller one, and it chose differently. Passing on one model doesn't mean it works on another.
+
+- **A deploy isn't enough to change a tool description.** Claude and ChatGPT keep their own copy. After my deploy both still quoted the old wording, so I have to refresh the connector in each app before I test a description change.
 
 ### What the first trace showed me
 
@@ -149,6 +169,19 @@ One integration test failed once and then passed on its own, so it looked like a
 | Evals after the tool changes | `npm run evals -- --label after-changes` ([results](evals/results-api-after-changes.md)) | tool choice 30 of 30, live answers 9 of 9, about $0.46 | 2026-12-23 |
 | Logs and traces on the live server | the commands in `OBSERVABILITY.md`, on the evals' calls | logs, one full trace and the metrics all came back; in 486 stored events there was no email, IP address, token, customer name or query string | 2026-12-23 |
 | CI rehearsal | the first job's commands in a clean copy, with no secrets and no sign-in | all passed | 2026-12-23 |
+| CI on GitHub | commit `2bea635` ([ci.png](ci.png)) | first try: 2 isolation tests failed, because my computer was running the same tests on the same database at the same time. Second try, on its own: all 914 passed | 2026-12-23 |
+| Claude, as Sara | "How did we do last month?", "Show me the latest orders from Lahore Tikka House.", "What's our monthly sales target?" ([claude.png](claude.png)) | sales chart, orders table, "no target set" | 2026-12-24 |
+| ChatGPT, as Omar | the same three questions ([chatgpt.png](chatgpt.png), [chatgpt-2.png](chatgpt-2.png)) | sales chart, orders table, "no target set" | 2026-12-24 |
+| Oracle, the tools over MCP | `npm run oracle`, as both test users ([results](verification/oracle-results.md)) | 10 of 10 match, and the case that is wrong on purpose was caught | 2026-12-24 |
+| Browser check before the fixes | Claude in Chrome, 10 questions ([results](verification/browser/results.md)) | every figure right; 3 missing charts and 1 wrong page label | 2026-12-24 |
+| New tool wording, before deploying | 10 questions, 4 times each, on `claude-opus-5-6` and `claude-haiku-5-5`, choice only | 80 of 80 chose the right tool | 2026-12-24 |
+| Integration tests on the two fixes | first run | 23 failed and 96 were skipped: my Mac went to sleep on battery and the database connections dropped | 2026-12-24 |
+| Integration tests again, Mac kept awake | second run | 41 files, 606 passed; the unit tests had 310 passed | 2026-12-24 |
+| Third deploy, with the two fixes | version `ce7f6745` | 401 without a token, step 16 still answers | 2026-12-24 |
+| Evals after the browser check | `npm run evals -- --label after-browser-check` ([results](evals/results-api-after-browser-check.md)) | tool choice 30 of 30, live answers 9 of 9, about $0.47 | 2026-12-24 |
+| Oracle again on the new version | `npm run oracle` | 10 of 10 | 2026-12-24 |
+| Browser check after the fixes | O1, O2, O3 and O10 | all four fixed. The charts showed only after I refreshed the connector in both apps | 2026-12-24 |
+| Logs, traces and metrics for those calls | the commands in `OBSERVABILITY.md` | 8 calls, all ok. `list_orders` took 1,176 ms from Claude and 956 ms from ChatGPT. The traces show Sara's call going to the shared database and Omar's to the retailer database | 2026-12-24 |
 
 ## Practice
 

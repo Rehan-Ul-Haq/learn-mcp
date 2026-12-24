@@ -46,11 +46,13 @@ export function registerGetSalesSummary(server: McpServer, ctx: TenantContext): 
         "Summarize the user's company's sales for a period: the overall totals (orders, revenue, average and " +
         "largest order) and the revenue grouped by month (oldest first), by product (best-selling first) or by " +
         "customer (biggest first), with each group's share of the revenue. Amounts are in Pakistani rupees (Rs). " +
-        "Use this when the user asks how sales are going or wants to see them: totals for a period, revenue month " +
-        "by month, a trend, best-selling products or biggest customers. The answer appears as a sales chart with " +
+        "Use this whenever the user asks about sales for a period, even for one figure: total sales or number of " +
+        "orders on a day, in a month or over any dates, revenue month by month, a trend, best-selling products or " +
+        "top customers. The answer appears as a sales chart with " +
         "the period's totals, which the user can regroup. Choose month for questions about time (\"how did we do " +
         "this year\", \"is revenue growing\"), product for what sells best, customer for who buys most. Use " +
-        "list_orders instead to see individual orders, and open_order_form to enter one.",
+        "list_orders instead to see individual orders, answer_business_question when the question is only about the " +
+        "average order value, and open_order_form to enter one.",
       inputSchema: z.strictObject({
         group_by: z.enum(SUMMARY_GROUPS).describe("How to group the revenue: month, product or customer."),
         from: isoDate.optional().describe("First day to include, as YYYY-MM-DD. Omit to start from the first order."),

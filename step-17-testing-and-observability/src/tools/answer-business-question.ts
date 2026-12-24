@@ -26,13 +26,14 @@ export function registerAnswerBusinessQuestion(server: McpServer, ctx: TenantCon
       scopeChallenge: needs.read,
       title: "Answer a sales question",
       description:
-        "Answer a business question about the user's company's sales, from its own orders, customers and products. " +
+        "Answer one of the less common questions about the user's company's sales, from its own orders, customers and products. " +
         `Pick the closest of these ten questions: ${questionList}. ` +
         "Optionally limit it to a date range (from and to, inclusive) and, for ranked questions, how many rows to return. " +
         "Use this for slow-selling products, customers who stopped ordering, one-time and repeat customers, revenue " +
-        "by category or city, average order value and price changes, or for a single figure the user wants in a " +
-        "sentence. It answers in text, with no chart. When the user wants to see revenue over time, best-selling " +
-        "products or biggest customers, use get_sales_summary instead: it answers the same questions with a chart. " +
+        "by category or city, average order value and price changes. It answers in text, with no chart. Don't use it " +
+        "for total sales or the number of orders in a period, revenue over time, best-selling products or top " +
+        "customers: use get_sales_summary for those, even when the user wants a single figure or a short list, " +
+        "because it shows the answer as a chart. " +
         "Amounts are in Pakistani rupees (Rs). If no question fits, say so instead of guessing; this tool can't run " +
         "other queries. For how the data is structured use describe_schema.",
       inputSchema: z.strictObject({
