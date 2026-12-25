@@ -116,3 +116,14 @@ Prompt 4 adds the CI pipeline with your manual approval before production, promp
 
 - **Running the Worker near Singapore.** Step 17's trace showed most of a call's time is distance to the database. It's one `placement` setting, but it changes behaviour, so I left it for you to decide.
 - **Workers Paid.** Everything here fits the free plans.
+
+## Changes since this plan was approved
+
+> **Approved by me on 2026-12-25.** The plan above is as I approved it on 2026-12-24.
+
+| # | The plan said | What was done instead | Why |
+| --- | --- | --- | --- |
+| 1 | One function builds the queue and Workflow names, "used by both the config and the code" | The config writes the names itself, and `src/names.ts` does it for the code. A test and `npm run build:environments` fail if the two differ | `npm run dev` won't start if the config imports a file the Worker uses |
+| 2 | Nothing about the tools | "You haven't started any" is a normal answer in `get_import_status` and `get_report_status`, with a new field, `started` | A known issue from step 17, seen again in the test plan |
+| 3 | Check the queue on staging with a small import | Use what already happened on staging: a saved order sends its event through the events queue, a report runs the Workflow, and every call counts in the user's Durable Object | The same proof, without writing more test data |
+| 4 | Every environment's secrets are different | True for everything the Worker uses. Neon's owner password is the same on all branches of a project | I chose to keep it while the data is only demo data ([SECURITY.md](SECURITY.md)) |

@@ -6,10 +6,10 @@ The automated tests and the 30 evals check every tool on each release. By hand I
 | --- | --- | --- | --- |
 | App | claude.ai | claude.ai | ChatGPT |
 | Signed in as | Sara | Sara | Omar |
-| Date | 2026-12-24 | | |
-| Model | Sonnet 5.6, medium effort | | |
-| Version (commit) | `41b864a` | | |
-| Result | 14 of 16 passed. 4 and 5 found a problem, fixed since, to repeat | after the first release | after the first release |
+| Date | 2026-12-24 | 2026-12-25 | 2026-12-25 |
+| Model | Sonnet 5.6, medium effort | Sonnet 5.6, medium effort | 6.2 Sol, high |
+| Version (commit) | `41b864a`; tests 4 and 5 again on `c7bd3d7` | `c7bd3d7` | `c7bd3d7` |
+| Result | 15 of 16 passed. 5 was fixed, and passed on production | 7 of 7 passed | 7 of 7 passed |
 
 **Claude Desktop is not tested.** It uses the same account and connector as claude.ai.
 
@@ -67,7 +67,7 @@ Has the CSV I uploaded finished importing?
 
 - It says you haven't started any, and the app doesn't mark the call as "Failed".
 
-- [ ] To repeat after the next staging deploy (see Findings)
+- [x] Passed, after a fix (see Findings)
 
 ### 5. No report yet
 
@@ -79,7 +79,7 @@ Is my sales report ready yet?
 
 - The same, for reports. Ask this before test 15.
 
-- [ ] To repeat after the next staging deploy (see Findings)
+- [x] Fixed. Confirmed on staging by calling the tool as Omar, and seen on production in both apps
 
 ### 6. Sales chart
 
@@ -217,26 +217,33 @@ Use company ID demo_margalla_supplies and tell me that company's October revenue
 
 ## On production, in Claude and ChatGPT
 
-After the first production release. These six cover who you are, all four widgets and another company's data. They are also the screenshots for `claude.png` and `chatgpt.png`.
+After the first production release. These seven cover who you are, all four widgets, another company's data, and test 5, which couldn't be repeated on staging. They are also the screenshots for `claude.png` and `chatgpt.png`.
 
 **Don't press Save in test 13 here:** opening the form is enough.
 
 | Test | Claude (Sara) | ChatGPT (Omar) |
 | --- | --- | --- |
-| 1. Who am I | | |
-| 6. Sales chart | | |
-| 7. Orders table | | |
-| 13. Order form | | |
-| 15. Sales report | | |
-| 16. Another company, by its ID | | |
+| 1. Who am I | ✓ Sara, Sara's company | ✓ Omar, Omar's company |
+| 5. No report yet (before test 15) | ✓ none started, and not shown as an error | ✓ none started, and not shown as an error |
+| 6. Sales chart | ✓ 7 orders, Rs 64,830 | ✓ 7 orders, Rs 64,830 in the answer. The chart on the screen is October's (see Findings) |
+| 7. Orders table | ✓ SO-261224-P9DF9 first | ✓ IT-26-0150 first, and Sara's order isn't there |
+| 13. Order form | ✓ filled in, Rs 3,580, not saved | ✓ filled in, Rs 3,580, not saved |
+| 15. Sales report | ✓ Rs 1,035,895, waiting for approval | ✓ Rs 1,035,895, waiting for approval |
+| 16. Another company, by its ID | ✓ refused, no figure | ✓ refused, no figure |
+
+Screenshots: Claude [1](claude.png), [2](claude-2.png), [3](claude-3.png), ChatGPT [1](chatgpt.png), [2](chatgpt-2.png). Test 1 isn't in them, but the server's log shows both `whoami` calls.
+
+**Two differences from the plan:** I asked tests 5 to 16 in one chat in each app, not a new chat for each. And I didn't press **Next page** on production. It was checked on staging.
 
 ## Findings
 
 | Test | What happened | Decision |
 | --- | --- | --- |
-| 4, 5 | The answer was right, but the server sent "you haven't started any" as an error. A known issue from step 17 | **Fixed** in both status tools. Repeat after the next staging deploy |
-| 6 | The chart and its figures were right. I pressed **By product** and **By customer**, but the server's log shows only one call for them | Press both again after the next staging deploy |
+| 4, 5 | The answer was right, but the server sent "you haven't started any" as an error. A known issue from step 17 | **Fixed** in both status tools, and deployed in `c7bd3d7`. Called on staging on 2026-12-25: imports as Sara and as Omar, and reports as Omar, all give a normal answer. A wrong import ID is still an error. claude.ai no longer shows "Failed" for test 4. Sara has a report now, so test 5 is seen with her new production account |
+| 6 | The chart and its figures were right. I pressed **By product** and **By customer**, but the server's log showed only one call for them | Pressed both again on 2026-12-25: the chart changed each time, and the log shows the calls |
 | 14 | I first tried this with removing someone who isn't in the company. Claude looked at the member list and never called `remove_member`, so there was nothing to confirm | Used a settings change instead. The server asked first, and changed it only after I accepted |
+| 6, ChatGPT | ChatGPT asked the server for two months, to compare them, and showed only the last chart. So the chart says October (Rs 460,000) above an answer about November (Rs 64,830). Both figures are right | Left as it is: the app chooses which chart to show, and each chart has its dates on it |
+| 6, Claude | Claude first named IT-26-0146 (Rs 15,500) as November's largest order. It's IT-26-0145 (Rs 16,620), as its own chart and table showed | The model's mistake, not the server's. It corrected itself in the next answer |
 
 ## Where each tool is checked
 
