@@ -34,6 +34,11 @@ name: step-18 CI
 on:
   push:
     branches: ["**"] # every branch, but not tags: a tag would deploy again
+    # Only when step 18 itself changes: work on a later step must not redeploy
+    # this staging server or pay for its evals. Run workflow still works.
+    paths:
+      - "step-18-deploy-and-test/**"
+      - ".github/workflows/step-18-ci.yml"
   workflow_dispatch:
 
 permissions:

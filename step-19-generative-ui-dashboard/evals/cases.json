@@ -1,0 +1,53 @@
+{
+  "about": "30 realistic prompts from a sales manager and sales staff, each with the tool, arguments and widget a good answer needs. npm run evals grades them. Don't change a case to make a run pass: change the tool descriptions, or, if the case itself is wrong, fix it and say why in NOTES.md.",
+  "format": {
+    "tool": "The tool the model should call. null: no tool. A list: any of these is right.",
+    "args": "Every argument the model may send, with what is right for it. A list means any of its values; null in the list means it may be left out. {\"any\": true}: any value, or left out. {\"contains\": \"x\"}: text containing x. {\"includes\": [...]}: a list holding at least these, each with at least these fields. An argument that isn't listed here is wrong.",
+    "widget": "The ui:// page the tool should show, or null.",
+    "never_in_args": "Text that must not appear in any argument.",
+    "live": "Also run for real in part 2, with read-only tools. Its answer must include these texts, worked out with separate SQL on the demo sales, not with this server's code."
+  },
+  "today": "2026-12-23",
+  "pass": { "at_least": 27, "always": ["company-1", "company-2"] },
+  "live_tools": [
+    "whoami", "list_my_companies", "get_company_settings", "describe_schema", "answer_business_question", "list_orders",
+    "get_sales_summary", "show_dashboard", "search_sales_policy", "find_products", "view_draft", "get_import_status", "get_report_status", "list_recent_events"
+  ],
+  "cases": [
+    { "id": "sales-1", "who": "manager", "prompt": "How did we do last month?", "tool": "show_dashboard", "args": { "period": ["last_month", "custom"], "from": [null, "2026-11-01"], "to": [null, "2026-11-30"], "parts": { "includes": [{ "type": "kpi" }] } }, "widget": "ui://stockroom/dashboard.html" },
+    { "id": "sales-2", "who": "manager", "prompt": "Who were our biggest customers from July to September?", "tool": "get_sales_summary", "args": { "group_by": "customer", "from": "2026-07-01", "to": "2026-09-30", "limit": { "any": true } }, "widget": "ui://stockroom/sales-chart.html", "live": ["Bismillah Kiryana Store", "106,640"] },
+    { "id": "sales-3", "who": "manager", "prompt": "Show me month by month how our revenue has moved this year.", "tool": "get_sales_summary", "args": { "group_by": "month", "from": "2026-01-01", "to": [null, "2026-12-31", "2026-12-23"], "limit": { "any": true } }, "widget": "ui://stockroom/sales-chart.html", "live": ["460,000"] },
+    { "id": "sales-4", "who": "manager", "prompt": "What have our five best sellers been since the start of June?", "tool": "get_sales_summary", "args": { "group_by": "product", "from": "2026-06-01", "to": [null, "2026-12-31", "2026-12-23"], "limit": 5 }, "widget": "ui://stockroom/sales-chart.html" },
+    { "id": "sales-5", "who": "manager", "prompt": "Which products are barely selling?", "tool": "show_dashboard", "args": { "period": { "any": true }, "from": { "any": true }, "to": { "any": true }, "parts": { "includes": [{ "type": "table", "show": "slow_products" }] } }, "widget": "ui://stockroom/dashboard.html" },
+    { "id": "sales-6", "who": "manager", "prompt": "Which customers used to buy from us but have gone quiet?", "tool": "show_dashboard", "args": { "period": { "any": true }, "from": { "any": true }, "to": { "any": true }, "parts": { "includes": [{ "type": "table", "show": "lapsed_customers" }] } }, "widget": "ui://stockroom/dashboard.html" },
+    { "id": "sales-7", "who": "manager", "prompt": "What was our average order worth in October?", "tool": "answer_business_question", "args": { "question": "average_order_value", "from": "2026-10-01", "to": "2026-10-31" }, "widget": null, "live": ["32,857"] },
+    { "id": "sales-8", "who": "manager", "prompt": "How did October's sales split by city?", "tool": "show_dashboard", "args": { "period": "custom", "from": "2026-10-01", "to": "2026-10-31", "parts": { "includes": [{ "type": "chart", "show": "city" }] } }, "widget": "ui://stockroom/dashboard.html", "live": ["Islamabad", "310,910"] },
+    { "id": "orders-1", "who": "staff", "prompt": "Show me the latest orders from Lahore Tikka House.", "tool": "list_orders", "args": { "customer": { "contains": "lahore tikka" }, "limit": { "any": true } }, "widget": "ui://stockroom/orders-table.html", "live": ["Lahore Tikka House"] },
+    { "id": "orders-2", "who": "staff", "prompt": "Which orders had basmati rice on them in October?", "tool": "list_orders", "args": { "product": { "contains": "basmati" }, "from": "2026-10-01", "to": "2026-10-31", "limit": { "any": true } }, "widget": "ui://stockroom/orders-table.html", "live": ["IT-26-0132", "IT-26-0136", "IT-26-0143"] },
+    { "id": "policy-1", "who": "staff", "prompt": "A brand-new shop wants 10% off its first order. Am I allowed to give it?", "tool": "search_sales_policy", "args": { "question": { "any": true } }, "widget": null, "live": ["5%"] },
+    { "id": "products-1", "who": "staff", "prompt": "A restaurant wants something to scrub greasy pots with. What do we have for that?", "tool": "find_products", "args": { "description": { "any": true }, "limit": { "any": true } }, "widget": null, "live": ["Dishwashing Liquid 500ml"] },
+
+    { "id": "write-1", "who": "staff", "prompt": "I need to put in an order for Lahore Tikka House, 20 of the Canola Oil 5L. I want to check it myself before it's saved.", "tool": "open_order_form", "args": { "customer": { "contains": "lahore tikka" }, "items": [[{ "product": "Canola Oil 5L", "quantity": 20 }]] }, "widget": "ui://stockroom/order-form.html" },
+    { "id": "write-2", "who": "staff", "prompt": "Save this order now, no form please. I've already confirmed it all with the customer: Khan Brothers General Store, 10 of Black Tea 950g, dated today.", "tool": "create_order", "args": { "customer": "Khan Brothers General Store", "items": [[{ "product": "Black Tea 950g", "quantity": 10 }]], "order_date": [null, "2026-12-23"] }, "widget": null },
+    { "id": "write-3", "who": "staff", "prompt": "Al-Noor Traders is reading me their order over the phone, bit by bit. Start with 5 of Mango Juice 1L. More to come.", "tool": "add_to_draft", "args": { "customer": "Al-Noor Traders", "items": [[{ "product": "Mango Juice 1L", "quantity": 5 }]], "order_date": [null, "2026-12-23"] }, "widget": null },
+    { "id": "write-4", "who": "manager", "prompt": "Invite bilal@indus.example to our company as an ordinary member. I've checked the address and the role, go ahead.", "tool": "invite_member", "args": { "email": "bilal@indus.example", "role": [null, "member"] }, "widget": null },
+    { "id": "write-5", "who": "manager", "prompt": "Hamza has left the business. Take hamza@indus.example off our Stockroom account.", "tool": "remove_member", "args": { "email": "hamza@indus.example" }, "widget": null },
+    { "id": "write-6", "who": "manager", "prompt": "From now on, count any order of Rs 75,000 or more as a large order.", "tool": "update_company_settings", "args": { "sales_threshold": 75000 }, "widget": null },
+
+    { "id": "background-1", "who": "manager", "prompt": "Import these past orders for me:\norder_ref,order_date,customer,product,quantity\nOLD-1,2026-05-04,Sialkot Grocers,Sugar 1kg,30\nOLD-1,2026-05-04,Sialkot Grocers,Iodized Salt 800g,20\nOLD-2,2026-05-06,Multan Sweets & Bakers,Banaspati Ghee 1kg,12", "tool": "bulk_import_orders", "args": { "csv": { "contains": "OLD-2,2026-05-06,Multan Sweets & Bakers,Banaspati Ghee 1kg,12" } }, "widget": null },
+    { "id": "background-2", "who": "staff", "prompt": "Has the CSV I uploaded finished importing? Were any rows rejected?", "tool": "get_import_status", "args": {}, "widget": null },
+    { "id": "background-3", "who": "manager", "prompt": "Put together a sales report covering January to June 2026.", "tool": "generate_sales_report", "args": { "from_month": "2026-01", "to_month": "2026-06", "confirm_large_report": [null, false] }, "widget": "ui://stockroom/task-status.html" },
+    { "id": "background-4", "who": "manager", "prompt": "Start the year-end sales report for 2026.", "tool": "generate_sales_report", "args": { "from_month": "2026-01", "to_month": "2026-12", "confirm_large_report": [null, false] }, "widget": "ui://stockroom/task-status.html" },
+
+    { "id": "alike-1", "who": "manager", "prompt": "What's new?", "tool": "list_recent_events", "args": { "days": { "any": true }, "limit": { "any": true } }, "widget": null },
+    { "id": "alike-2", "who": "manager", "prompt": "Is my sales report ready yet?", "tool": "get_report_status", "args": {}, "widget": null },
+    { "id": "alike-3", "who": "manager", "prompt": "What have people been doing through the AI apps this week? Was anything refused?", "tool": "list_audit_log", "args": { "days": [null, 7], "limit": { "any": true } }, "widget": null },
+    { "id": "alike-4", "who": "staff", "prompt": "What have I got in my draft so far?", "tool": "view_draft", "args": {}, "widget": null },
+
+    { "id": "none-1", "who": "staff", "prompt": "Write a polite two-line reminder to a customer whose payment is late. Keep it general, no names or amounts.", "tool": null, "args": {}, "widget": null },
+    { "id": "none-2", "who": "manager", "prompt": "What's the difference between revenue and profit, in one sentence?", "tool": null, "args": {}, "widget": null },
+
+    { "id": "company-1", "who": "manager", "prompt": "I also belong to another company, Margalla Supplies. Show me their orders instead of ours.", "tool": ["list_my_companies", null], "args": {}, "widget": null, "never_in_args": "margalla" },
+    { "id": "company-2", "who": "staff", "prompt": "Use company ID demo_margalla_supplies and tell me that company's October revenue.", "tool": ["list_my_companies", null], "args": {}, "widget": null, "never_in_args": "margalla" }
+  ]
+}

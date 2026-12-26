@@ -1,0 +1,313 @@
+// Does a real model pick the right tool from our descriptions?
+//
+//   npm run evals                     both parts, all cases
+//   npm run evals -- --part choice    part 1 only
+//   npm run evals -- --part live      part 2 only
+//   npm run evals -- --only sales-1,alike-1
+//   npm run evals -- --label first    writes evals/results-api-production-first.md
+//   npm run evals -- --env staging    on staging, once there is one
+//   npm run evals -- --model claude-sonnet-5-6
+//
+// Part 1, choice only: reads tools/list from the deployed server, sends each
+// prompt in evals/cases.json to the Claude API with those definitions, and
+// grades the tool, arguments and widget the model chose. Nothing runs: we
+// never send a result back, so write tools are safe to ask about.
+//
+// Part 2, live: the few cases with "live" facts, with the server attached
+// through the API's MCP connector, which really calls it. Only the tools in
+// live_tools are switched on, each must be marked read-only by the server, and
+// the token itself has only the sales:read scope. The connector returns no
+// widgets: those are checked by hand (evals/results-manual.md).
+//
+// A failed choice is asked twice more, to tell a wrong description (fails
+// every time) from a close call (fails sometimes). The score counts the first
+// answer only.
+//
+// Needs ANTHROPIC_API_KEY in .dev.vars and npm run evals:sign-in once. The API
+// receives the prompts, the tool definitions and, in part 2, the test
+// company's demo figures and a 15-minute token for it.
+
+import { readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import Anthropic from "@anthropic-ai/sdk";
+import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+import { type EvalCase, type EvalSet, type Grade, grade, type Json, missingFacts, type ToolCall } from "./evals-grade.ts";
+import { accessToken, ENVIRONMENT, MCP_URL } from "./evals-token.ts";
+
+const EVALS = join(import.meta.dirname, "..", "evals");
+const MODEL = option("--model", "claude-opus-5-6");
+const LABEL = option("--label", "latest");
+const PART = option("--part", "both");
+const ONLY = option("--only", "").split(",").filter(Boolean);
+const EXTRA_TRIES = 2;
+const AT_ONCE = 5; // requests in flight, well under the API's rate limits
+// US dollars per million tokens: input, output, cache write, cache read.
+const PRICES: Record<string, [number, number, number, number]> = {
+  "claude-opus-5-6": [4, 20, 5, 0.2],
+  "claude-sonnet-5-6": [2, 10, 2.5, 0.1],
+};
+
+const anthropic = new Anthropic();
+const used = { input: 0, output: 0, cacheWrite: 0, cacheRead: 0 };
+
+interface ChoiceResult {
+  c: EvalCase;
+  grade: Grade;
+  calls: ToolCall[];
+  passes: number;
+  tries: number;
+}
+interface LiveResult {
+  c: EvalCase;
+  called: string[];
+  problems: string[];
+}
+
+async function main(): Promise<void> {
+  if (!["both", "choice", "live"].includes(PART)) throw new Error("--part is choice, live or both.");
+  if (!/^[a-z0-9-]+$/.test(LABEL)) throw new Error("--label takes small letters, digits and dashes.");
+  const set = JSON.parse(await readFile(join(EVALS, "cases.json"), "utf8")) as EvalSet;
+  const unknown = ONLY.filter((id) => !set.cases.some((c) => c.id === id));
+  if (unknown.length > 0) throw new Error(`No such case: ${unknown.join(", ")}`);
+  const cases = ONLY.length > 0 ? set.cases.filter((c) => ONLY.includes(c.id)) : set.cases;
+
+  const token = await accessToken();
+  const listed = await listTools(token);
+  console.log(`${listed.length} tools from ${MCP_URL}. Model: ${MODEL}\n`);
+  const widgetOf = new Map(listed.flatMap((t) => (t.widget ? [[t.name, t.widget] as const] : [])));
+  const readOnly = new Set(listed.filter((t) => t.readOnly).map((t) => t.name));
+
+  const choices = PART === "live" ? [] : await choicePart(set, cases, listed, widgetOf, readOnly);
+  const live = PART === "choice" ? [] : await livePart(set, cases.filter((c) => c.live), readOnly, token);
+
+  const report = resultsTable(set, choices, live, listed.length);
+  // A partial run is for looking at a few cases: it never replaces a full one.
+  if (ONLY.length > 0 || PART !== "both") {
+    console.log("\nPartial run: no results file written.");
+  } else {
+    const file = `results-api-${ENVIRONMENT}-${LABEL}.md`;
+    await writeFile(join(EVALS, file), report);
+    console.log(`\nWritten to evals/${file}`);
+  }
+  console.log(costLine());
+  const { ok, summary } = verdict(set, choices, live);
+  console.log(summary);
+  if (!ok) process.exitCode = 1;
+}
+
+interface ListedTool {
+  name: string;
+  definition: Anthropic.Tool;
+  widget?: string;
+  readOnly: boolean;
+}
+
+async function listTools(token: string): Promise<ListedTool[]> {
+  const client = new Client({ name: "stockroom-evals", version: "1.0.0" });
+  await client.connect(new StreamableHTTPClientTransport(new URL(MCP_URL), { requestInit: { headers: { authorization: `Bearer ${token}` } } }));
+  try {
+    const tools: ListedTool[] = [];
+    let cursor: string | undefined;
+    do {
+      const page = await client.listTools(cursor ? { cursor } : {});
+      for (const t of page.tools) {
+        const ui = t._meta?.ui as { resourceUri?: string } | undefined;
+        tools.push({
+          name: t.name,
+          // What the model sees: the name, the description and the arguments.
+          definition: { name: t.name, description: t.description ?? "", input_schema: t.inputSchema as Anthropic.Tool.InputSchema },
+          widget: ui?.resourceUri,
+          readOnly: t.annotations?.readOnlyHint === true,
+        });
+      }
+      cursor = page.nextCursor;
+    } while (cursor);
+    return tools;
+  } finally {
+    await client.close();
+  }
+}
+
+// What a chat app would tell the model. It says nothing about which tool to
+// use: that has to come from our descriptions.
+function systemPrompt(set: EvalSet, who: EvalCase["who"]): string {
+  const person = who === "manager" ? "the sales manager, and an admin of the company in Stockroom" : "a salesperson, and an ordinary member of the company in Stockroom";
+  return `You are a helpful assistant in a chat app. The user has connected Stockroom, their company's sales system, and you can use its tools. The user is ${person}. Today's date is ${set.today}.`;
+}
+
+async function choicePart(set: EvalSet, cases: EvalCase[], listed: ListedTool[], widgetOf: Map<string, string>, readOnly: Set<string>): Promise<ChoiceResult[]> {
+  console.log("Part 1: which tool does the model choose? (nothing runs)");
+  // Cache the definitions: they are most of every request.
+  const tools = listed.map((t, i) => (i === listed.length - 1 ? { ...t.definition, cache_control: { type: "ephemeral" as const } } : t.definition));
+
+  const ask = async (c: EvalCase): Promise<{ calls: ToolCall[]; grade: Grade }> => {
+    const message = await anthropic.messages.create({
+      model: MODEL,
+      max_tokens: 8000,
+      output_config: { effort: "medium" },
+      system: systemPrompt(set, c.who),
+      tools,
+      messages: [{ role: "user", content: c.prompt }],
+    });
+    count(message.usage);
+    const calls = message.content.flatMap((b) => (b.type === "tool_use" ? [{ name: b.name, input: b.input as Record<string, Json> }] : []));
+    const graded = grade(c, calls, widgetOf, readOnly);
+    // Refused or cut off: whatever is in it isn't an answer.
+    if (message.stop_reason !== "end_turn" && message.stop_reason !== "tool_use") {
+      return { calls, grade: { ...graded, pass: false, problems: [`the model stopped early: ${message.stop_reason}`, ...graded.problems] } };
+    }
+    return { calls, grade: graded };
+  };
+
+  const run = async (c: EvalCase): Promise<ChoiceResult> => {
+    const first = await ask(c);
+    let passes = first.grade.pass ? 1 : 0;
+    let tries = 1;
+    if (!first.grade.pass) {
+      for (const again of await Promise.all(Array.from({ length: EXTRA_TRIES }, () => ask(c)))) {
+        tries += 1;
+        if (again.grade.pass) passes += 1;
+      }
+    }
+    console.log(`  ${first.grade.pass ? "✓" : "✗"} ${c.id.padEnd(13)} ${first.grade.called.join(", ") || "no tool"}${first.grade.pass ? "" : `   ${first.grade.problems.join("; ")} (passed ${passes} of ${tries})`}`);
+    return { c, ...first, passes, tries };
+  };
+  // The first case alone, so the others find the definitions in the cache.
+  return [await run(cases[0]), ...(await inParallel(cases.slice(1), run))];
+}
+
+async function livePart(set: EvalSet, cases: EvalCase[], readOnly: Set<string>, token: string): Promise<LiveResult[]> {
+  console.log("\nPart 2: the same questions, really run (read-only tools)");
+  const unsafe = set.live_tools.filter((name) => !readOnly.has(name));
+  if (unsafe.length > 0) throw new Error(`live_tools has tools the server doesn't mark read-only: ${unsafe.join(", ")}`);
+
+  const run = async (c: EvalCase): Promise<LiveResult> => {
+    const message = await anthropic.beta.messages.create({
+      model: MODEL,
+      max_tokens: 8000,
+      output_config: { effort: "medium" },
+      betas: ["mcp-client-2025-11-20"],
+      cache_control: { type: "ephemeral" }, // each tool result adds a round trip: cache what came before
+      system: systemPrompt(set, c.who),
+      mcp_servers: [{ type: "url", name: "stockroom", url: MCP_URL, authorization_token: token }],
+      tools: [
+        {
+          type: "mcp_toolset",
+          mcp_server_name: "stockroom",
+          default_config: { enabled: false }, // everything off, then only these on
+          configs: Object.fromEntries(set.live_tools.map((name) => [name, { enabled: true }])),
+          cache_control: { type: "ephemeral" },
+        },
+      ],
+      messages: [{ role: "user", content: c.prompt }],
+    });
+    count(message.usage);
+
+    const uses = message.content.filter((b) => b.type === "mcp_tool_use");
+    const failed = message.content.filter((b) => b.type === "mcp_tool_result" && b.is_error).length;
+    const answer = message.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("\n");
+    const problems: string[] = [];
+    if (message.stop_reason !== "end_turn") problems.push(`stopped early: ${message.stop_reason}`);
+    if (!uses.some((b) => b.name === c.tool)) problems.push(`never called ${String(c.tool)}`);
+    if (failed > 0) problems.push(`${failed} tool call(s) returned an error`);
+    const missing = missingFacts(c.live ?? [], answer);
+    if (missing.length > 0) problems.push(`the answer doesn't say ${missing.join(", ")}`);
+    console.log(`  ${problems.length === 0 ? "✓" : "✗"} ${c.id.padEnd(13)} ${uses.map((b) => b.name).join(", ") || "no tool"}${problems.length > 0 ? `   ${problems.join("; ")}` : ""}`);
+    return { c, called: uses.map((b) => b.name), problems };
+  };
+  if (cases.length === 0) return [];
+  return [await run(cases[0]), ...(await inParallel(cases.slice(1), run))]; // the first alone, for the cache
+}
+
+function verdict(set: EvalSet, choices: ChoiceResult[], live: LiveResult[]): { ok: boolean; summary: string } {
+  const passed = choices.filter((r) => r.grade.pass).length;
+  const must = choices.filter((r) => set.pass.always.includes(r.c.id) && !r.grade.pass).map((r) => r.c.id);
+  const liveFailed = live.filter((r) => r.problems.length > 0).length;
+  // The pass mark is for all 30; a partial run needs every case it ran.
+  const need = choices.length === set.cases.length ? set.pass.at_least : choices.length;
+  const ok = passed >= need && must.length === 0 && liveFailed === 0;
+  const parts: string[] = [];
+  if (choices.length > 0) parts.push(`Choice: ${passed} of ${choices.length} (pass mark ${need}${must.length > 0 ? `; must always pass but failed: ${must.join(", ")}` : ""})`);
+  if (live.length > 0) parts.push(`Live: ${live.length - liveFailed} of ${live.length}`);
+  return { ok, summary: `${ok ? "✓ Pass" : "✗ Below the pass mark"}. ${parts.join(". ")}.` };
+}
+
+function resultsTable(set: EvalSet, choices: ChoiceResult[], live: LiveResult[], toolCount: number): string {
+  const mark = (ok: boolean) => (ok ? "✓" : "✗");
+  const cell = (text: string) => text.replaceAll("|", "\\|").replace(/\s*\n\s*/g, " ⏎ ");
+  const short = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
+  const both = choices.filter((r) => new Set(r.grade.called).size > 1);
+  return `# Eval results: Claude API (${ENVIRONMENT}, ${LABEL})
+
+Run on ${new Date().toISOString().slice(0, 16).replace("T", " ")} UTC with \`${MODEL}\` (effort medium), against ${toolCount} tools from ${MCP_URL}.
+
+**${verdict(set, choices, live).summary}** ${costLine()}
+
+## Part 1: which tool the model chose
+
+Nothing ran. The score counts the first answer. A failed case was asked ${EXTRA_TRIES} more times: 0 of ${EXTRA_TRIES + 1} means the description misleads the model, 1 or 2 means a close call.
+
+| Case | Who | Prompt | Expected | Chose | Tool | Args | Widget | Notes |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+${choices
+  .map((r) => {
+    const expected = (Array.isArray(r.c.tool) ? r.c.tool : [r.c.tool]).map((name) => name ?? "no tool").join(" or ");
+    const notes = r.grade.pass ? "" : `${r.grade.problems.join("; ")}. Passed ${r.passes} of ${r.tries}`;
+    return `| ${r.c.id} | ${r.c.who} | ${cell(short(r.c.prompt, 90))} | ${expected} | ${cell(short(r.calls.map((made) => `${made.name} ${JSON.stringify(made.input)}`).join("; ") || "no tool", 160))} | ${mark(r.grade.tool)} | ${mark(r.grade.args)} | ${mark(r.grade.widget)} | ${cell(notes)} |`;
+  })
+  .join("\n")}
+
+Tool ${choices.filter((r) => r.grade.tool).length}, arguments ${choices.filter((r) => r.grade.args).length}, widget ${choices.filter((r) => r.grade.widget).length}, all three ${choices.filter((r) => r.grade.pass).length}, of ${choices.length}.
+${both.length > 0 ? `\nThe model called more than one tool at once in: ${both.map((r) => `${r.c.id} (${r.grade.called.join(", ")})`).join("; ")}.\n` : ""}
+## Part 2: really run, read-only
+
+The Claude API called the deployed server through its MCP connector. The facts each answer had to state were worked out with separate SQL.
+
+| Case | Prompt | Tools it ran | Had to say | Result |
+| --- | --- | --- | --- | --- |
+${live.map((r) => `| ${r.c.id} | ${cell(r.c.prompt)} | ${r.called.join(", ") || "none"} | ${cell((r.c.live ?? []).join(", "))} | ${r.problems.length === 0 ? "✓" : `✗ ${cell(r.problems.join("; "))}`} |`).join("\n")}
+`;
+}
+
+function count(usage: { input_tokens: number; output_tokens: number; cache_creation_input_tokens?: number | null; cache_read_input_tokens?: number | null }): void {
+  used.input += usage.input_tokens;
+  used.output += usage.output_tokens;
+  used.cacheWrite += usage.cache_creation_input_tokens ?? 0;
+  used.cacheRead += usage.cache_read_input_tokens ?? 0;
+}
+
+function costLine(): string {
+  const tokens = `Tokens: ${used.input} input, ${used.cacheWrite} written to and ${used.cacheRead} read from the cache, ${used.output} output.`;
+  const price = PRICES[MODEL];
+  if (!price) return tokens;
+  const dollars = (used.input * price[0] + used.output * price[1] + used.cacheWrite * price[2] + used.cacheRead * price[3]) / 1_000_000;
+  return `${tokens} About $${dollars.toFixed(2)}.`;
+}
+
+// Runs `work` on every item, a few at a time, and keeps the order.
+async function inParallel<T, R>(items: T[], work: (item: T) => Promise<R>): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(AT_ONCE, items.length) }, async () => {
+      while (next < items.length) {
+        const i = next++;
+        results[i] = await work(items[i]);
+      }
+    }),
+  );
+  return results;
+}
+
+function option(name: string, fallback: string): string {
+  const i = process.argv.indexOf(name);
+  return i >= 0 && process.argv[i + 1] ? process.argv[i + 1] : fallback;
+}
+
+main().catch((error: unknown) => {
+  // Say what to fix. The SDK's own classes, never the text of its messages.
+  if (error instanceof Anthropic.AuthenticationError) console.error("✗ The Claude API refused the key. Check ANTHROPIC_API_KEY in .dev.vars.");
+  else if (error instanceof Anthropic.RateLimitError) console.error("✗ The Claude API's rate limit was reached. Wait a minute and run it again.");
+  else console.error(`✗ ${error instanceof Error ? error.message : String(error)}`);
+  process.exitCode = 1;
+});
