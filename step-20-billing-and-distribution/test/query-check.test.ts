@@ -46,6 +46,10 @@ const TENANT_TABLES = [
   "sales_reports",
   "policy_documents",
   "policy_passages",
+  // Step 20: billing.
+  "company_plans",
+  "checkout_sessions",
+  "stripe_events",
   "staging.flat_sales",
   "staging.sales_1nf",
   "staging.orders_2nf",

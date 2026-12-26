@@ -69,6 +69,9 @@ export default defineConfig(async () => {
             BETTER_AUTH_SECRET: "test-only-secret-at-least-32-characters-long",
             // Step 16: the confirmation seal's key (src/security/confirm.ts).
             REQUEST_STATE_KEY: "test-only-request-state-key-of-at-least-32-bytes",
+            // Step 20: made up. No test calls Stripe: test/helpers/stripe.ts answers instead.
+            STRIPE_SECRET_KEY: "sk_test_fake",
+            STRIPE_WEBHOOK_SECRET: "whsec_test_only",
             BETTER_AUTH_URL: "http://localhost:8787",
             MCP_RESOURCE_URL: "http://localhost:8787/mcp",
             EMBEDDINGS: "test",

@@ -58,7 +58,7 @@ export async function signInPage(): Promise<Response> {
      // Outside an AI app's connect flow, the only pages we return to after
      // signing in. A fixed list, so a link can't send people anywhere else.
      const wanted = params.get("return_to") || "";
-     const returnTo = wanted === "/sso-setup" || /^\\/accept-invite\\?id=[A-Za-z0-9_-]{1,64}$/.test(wanted) ? wanted : null;
+     const returnTo = wanted === "/sso-setup" || wanted === "/plans" || /^\\/accept-invite\\?id=[A-Za-z0-9_-]{1,64}$/.test(wanted) ? wanted : null;
      // The SSO plugin sends people back here with ?error=... if it fails.
      const ssoErrors = {
        "account not linked": "An account with this email already exists. Sign in with your email and password instead.",

@@ -13,7 +13,7 @@ export type Deployed = (typeof DEPLOYED)[number];
 // The same rule as in cloudflare.config.ts. scripts/check-environments.ts
 // compares it with the address in each build.
 export function originOf(worker: string, domain: string | null): string {
-  return domain === null ? `https://${worker}.replace-with-subdomain.workers.dev` : `https://${domain}`;
+  return domain === null ? `https://${worker}.mmrhaq.workers.dev` : `https://${domain}`;
 }
 
 export interface DeployedEnvironment {

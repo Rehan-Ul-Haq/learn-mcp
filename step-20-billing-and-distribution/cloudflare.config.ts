@@ -12,7 +12,7 @@ import * as entrypoint from "./src/index.ts" with { type: "cf-worker" };
 // Where a deployed Worker is reached: its custom domain once it has one,
 // otherwise its address under my account's workers.dev subdomain.
 const originOf = (worker: string, domain: string | null) =>
-  domain === null ? `https://${worker}.replace-with-subdomain.workers.dev` : `https://${domain}`;
+  domain === null ? `https://${worker}.mmrhaq.workers.dev` : `https://${domain}`;
 
 // One environment: what differs between dev, staging and production. Everything
 // below the switch is the same for all of them.
@@ -160,6 +160,11 @@ export default defineConfig(({ mode }) => {
       // Set the same way as the secret above. Rotating it voids any confirmation
       // still in flight (they last 5 minutes), nothing else.
       REQUEST_STATE_KEY: bindings.secret(),
+      // Step 20: Stripe, in test mode only. Read only by src/billing/stripe.ts,
+      // which refuses a live key. The first calls Stripe's API; the second
+      // proves that a webhook came from Stripe. Set the same way as the others.
+      STRIPE_SECRET_KEY: bindings.secret(),
+      STRIPE_WEBHOOK_SECRET: bindings.secret(),
 
       // Public settings (not secrets: both URLs appear in the discovery
       // metadata), by environment (above). `cf dev` doesn't take these from

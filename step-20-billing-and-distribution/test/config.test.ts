@@ -43,7 +43,7 @@ describe("the environments", () => {
   });
 
   it("move to their custom domain, once they have one", () => {
-    expect(originOf("w", null)).toBe("https://w.replace-with-subdomain.workers.dev");
+    expect(originOf("w", null)).toBe("https://w.mmrhaq.workers.dev");
     expect(originOf("w", "mcp.example.com")).toBe("https://mcp.example.com");
     const withDomain = configSource.replace("const domain = null;", 'const domain = "mcp.example.com";'); // production's, the first
     expect(parseEnvironment(withDomain, "production").origin).toBe("https://mcp.example.com");

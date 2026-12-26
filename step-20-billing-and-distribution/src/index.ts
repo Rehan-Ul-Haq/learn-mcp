@@ -8,6 +8,8 @@ import { getAuth } from "./auth/auth";
 import { missingMethodScope, STOCKROOM_SCOPES } from "./auth/scopes";
 import { acceptInvitePage, consentPage, selectAccountPage, selectCompanyPage, signedInPage, signInPage } from "./auth/pages";
 import { ssoSetupAction, ssoSetupPage } from "./auth/sso-setup";
+import { billingAction, plansPage } from "./billing/pages";
+import { stripeWebhook } from "./billing/webhook";
 import { handleEventBatch, handleEventDeadLetters } from "./events/delivery";
 import { checkEventsNameHeader } from "./events/extension";
 import { relayUnpublished } from "./events/relay";
@@ -62,6 +64,7 @@ const PAGES: Record<string, (request: Request) => Promise<Response>> = {
   "/signed-in": signedInPage,
   "/sso-setup": ssoSetupPage,
   "/accept-invite": acceptInvitePage, // the link invite_member gives an admin to send
+  "/plans": plansPage, // step 20: the price list, and where an admin pays
 };
 
 // The SSO plugin's HTTP endpoints we use: the OIDC callback the company's
@@ -104,6 +107,16 @@ export default {
     if (page && request.method === "GET") return page(request);
     const setupAction = /^\/sso-setup\/(register|dns|verify)$/.exec(pathname);
     if (setupAction && request.method === "POST") return ssoSetupAction(request, setupAction[1]);
+
+    // Step 20: payment happens on the web, never in the chat. The first two
+    // are for a signed-in admin's browser; the third is for Stripe, which has
+    // no sign-in and proves itself with a signature (src/billing/webhook.ts).
+    const billing = /^\/billing\/(checkout|portal)$/.exec(pathname);
+    if (billing && request.method === "POST") return billingAction(request, billing[1]);
+    if (pathname === "/stripe/webhook" && request.method === "POST") {
+      const capped = await capBody(request, MAX_WEBHOOK_BODY_BYTES);
+      return capped.ok ? stripeWebhook(capped.request) : new Response("Too large", { status: 413 });
+    }
 
     // The MCP endpoint needs a valid token. A browser's CORS preflight
     // (OPTIONS) never carries one, so it goes straight to the handler, which
@@ -232,6 +245,9 @@ function invalidToken(env: Env, reason: string): Response {
 // once, here, at most this far; the checks after it (scopes, the Events
 // header, the SDK) read the copy in memory instead of the network again.
 export const MAX_MCP_BODY_BYTES = 1024 * 1024;
+// Step 20: Stripe's events are a few kilobytes. Anyone can call this address,
+// so an oversized body is refused before its signature is worked out.
+export const MAX_WEBHOOK_BODY_BYTES = 256 * 1024;
 
 type Capped = { ok: true; request: Request } | { ok: false };
 

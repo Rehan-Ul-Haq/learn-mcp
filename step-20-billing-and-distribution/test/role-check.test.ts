@@ -74,10 +74,12 @@ describe("every table with an org_id is protected", () => {
         ORDER BY 1`,
     );
 
-  it("finds the nineteen tables the migrations created", async () => {
+  it("finds the twenty-two tables the migrations created", async () => {
     expect((await tenantTables()).map((r) => r.t)).toEqual([
       "public.audit_log", // step 16
       "public.categories",
+      "public.checkout_sessions", // step 20
+      "public.company_plans", // step 20
       "public.company_playbook",
       "public.company_settings",
       "public.customers",
@@ -90,6 +92,7 @@ describe("every table with an org_id is protected", () => {
       "public.policy_passages",
       "public.products",
       "public.sales_reports",
+      "public.stripe_events", // step 20
       "staging.flat_sales",
       "staging.order_lines_2nf",
       "staging.orders_2nf",
@@ -127,7 +130,7 @@ describe("every table with an org_id is protected", () => {
     }
   });
 
-  it("gives the connector nothing on a table without an org_id", async () => {
+  it("gives the connector nothing on a table without an org_id, except reading the price list", async () => {
     const reachable = await query<{ t: string }>(
       `SELECT format('%I.%I', n.nspname, c.relname) AS t
          FROM pg_class AS c JOIN pg_namespace AS n ON n.oid = c.relnamespace
@@ -138,7 +141,15 @@ describe("every table with an org_id is protected", () => {
                OR has_table_privilege($1, c.oid, 'UPDATE') OR has_table_privilege($1, c.oid, 'DELETE'))`,
       [CONNECTOR],
     );
-    expect(reachable).toEqual([]);
+    // Step 20: plans is the same for every company, so there is no company to
+    // keep it from. The connector may read it and nothing else.
+    expect(reachable).toEqual([{ t: "public.plans" }]);
+    const [mayWrite] = await query<{ any: boolean }>(
+      `SELECT has_table_privilege($1, 'public.plans', 'INSERT, UPDATE, DELETE, TRUNCATE')
+              OR has_any_column_privilege($1, 'public.plans', 'INSERT, UPDATE') AS any`,
+      [CONNECTOR],
+    );
+    expect(mayWrite.any).toBe(false);
   });
 });
 
@@ -156,14 +167,16 @@ describe("the gaps row-level security doesn't cover are closed (lesson 19.10)", 
     expect(truncatable).toEqual([]);
   });
 
-  it("has no SECURITY DEFINER function the connector can run (it would run as its owner, skipping policies)", async () => {
-    const definers = await query<{ fn: string }>(
-      `SELECT p.oid::regprocedure::text AS fn
+  it("has one SECURITY DEFINER function the connector can run, the webhook's narrow lookup (it runs as its owner, skipping policies)", async () => {
+    const definers = await query<{ fn: string; returns: string; config: string[] }>(
+      `SELECT p.oid::regprocedure::text AS fn, p.prorettype::regtype::text AS returns, p.proconfig AS config
          FROM pg_proc AS p
         WHERE p.prosecdef AND has_function_privilege($1, p.oid, 'EXECUTE')`,
       [CONNECTOR],
     );
-    expect(definers).toEqual([]);
+    // Step 20: one Checkout session ID in, one company ID out (a single text,
+    // never a row), with a fixed search_path. Any other such function fails here.
+    expect(definers).toEqual([{ fn: "billing_company_for_checkout(text)", returns: "text", config: ['search_path=""'] }]);
   });
 
   it("has no view the connector can read unless it is security_invoker, and no materialized view", async () => {

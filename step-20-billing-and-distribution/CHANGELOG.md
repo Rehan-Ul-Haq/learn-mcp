@@ -2,6 +2,13 @@
 
 What changed for the people who use the server, newest first. Versions follow `package.json`: the middle number is the bootcamp step.
 
+## 0.20.0, not released yet
+
+**Added**
+
+- Three plans for a company: Free, Pro ($29 a month) and Team ($99 a month), at `/plans`. Payment is in Stripe's test mode, so no real money moves.
+- A company admin chooses, changes or cancels a plan on that page. Payment happens on Stripe's own pages, never in the chat.
+
 ## 0.19.1, 2026-12-26
 
 **Fixed**
