@@ -118,7 +118,8 @@ export function registerDraftOrder(server: McpServer, ctx: TenantContext): void 
       title: "View the draft order",
       description:
         "Show the user's draft order: the customer, the date and the products with quantities added so far with " +
-        "add_to_draft. Use it before submit_draft to confirm the order with the user.",
+        "add_to_draft. Use it before submit_draft to confirm the order with the user. If the user also asks about their " +
+        "import or sales report, use show_dashboard instead, which shows them together on one screen.",
       inputSchema: z.strictObject({}),
       outputSchema: draftOutput,
       annotations: { readOnlyHint: true, openWorldHint: false },

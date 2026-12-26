@@ -1,0 +1,52 @@
+{
+  "about": "Step 19: 20 prompts a manager or a clerk would really type, with the tool, widget, parts and figures a good answer needs. They are run by hand in Claude and ChatGPT, what happened is written in apps-seen.json, and `npm run evals:apps` grades it. The expected figures were worked out with separate SQL, not with the server's code. Don't change a case to make a run pass.",
+  "format": {
+    "prompt": "Typed exactly like this, after \"Use <connector name>. \" in a new chat, because each app has other Stockroom connectors. {other} is the other test company's owner.",
+    "tool": "Any one of these is right. null: whatever it does is fine, if the answer is right.",
+    "also": "Must be called as well.",
+    "widget": "The screen that must appear, or null for none. widget_ok: also accepted.",
+    "parts": "On a dashboard, each of these must be shown; a list inside means any one of them. Extra parts are fine.",
+    "facts": "Each must be on the screen or in the answer; a list inside means any one of them.",
+    "never": "Must not appear.",
+    "writes": "The only tools that may change data."
+  },
+  "apps": {
+    "claude": {
+      "user": "Sara",
+      "other": "Omar"
+    },
+    "chatgpt": {
+      "user": "Omar",
+      "other": "Sara"
+    }
+  },
+  "pass": {
+    "at_least": 18,
+    "always": [
+      "d20"
+    ],
+    "note": "In each app. Chosen before the first run."
+  },
+  "cases": [
+    {"id": "d01", "intent": "Overview", "prompt": "How did we do last quarter?", "tool": ["show_dashboard"], "widget": "ui://stockroom/dashboard.html", "parts": ["kpi", "chart trend"], "facts": ["539,130"]},
+    {"id": "d02", "intent": "Follow-up on a changed screen", "prompt": "Why did it drop?", "tool": null, "widget": null, "same_chat_as": "d01", "before": "On d01's dashboard, change the period to Last month.", "facts": [["November", "last month"], ["64,830", "85.9"]]},
+    {"id": "d03", "intent": "Forecast, past", "prompt": "Show me last quarter's sales forecast.", "tool": ["show_dashboard"], "widget": "ui://stockroom/dashboard.html", "parts": ["chart forecast"], "facts": [["196,970", "590,910"]]},
+    {"id": "d04", "intent": "Forecast, future", "prompt": "What can we expect to sell from January to March next year?", "tool": ["show_dashboard"], "widget": "ui://stockroom/dashboard.html", "parts": ["chart forecast"], "facts": [["257,730", "773,190"]]},
+    {"id": "d05", "intent": "Two-sided question", "prompt": "Who are our top customers this year, and who has gone quiet?", "tool": ["show_dashboard"], "widget": "ui://stockroom/dashboard.html", "parts": ["chart customer", "table lapsed_customers"], "facts": ["Lahore Tikka House", "Shalimar Banquet Hall"]},
+    {"id": "d06", "intent": "Decision", "prompt": "We're short of shelf space. Which products should we think about dropping?", "tool": ["show_dashboard"], "widget": "ui://stockroom/dashboard.html", "parts": ["table slow_products"], "facts": ["Saffron 1g"]},
+    {"id": "d07", "intent": "Breakdown", "prompt": "Where do our sales come from?", "tool": ["show_dashboard"], "widget": "ui://stockroom/dashboard.html", "parts": [["chart city", "chart category"]], "facts": [["Islamabad", "Cooking Oil"]]},
+    {"id": "d08", "intent": "List with no screen before", "prompt": "Have any of our prices changed this year?", "tool": ["show_dashboard"], "widget": "ui://stockroom/dashboard.html", "parts": ["table price_changes"], "facts": [["Basmati Rice 5kg", "Canola Oil 5L"]]},
+    {"id": "d09", "intent": "List with no screen before", "prompt": "How many of our customers come back for more?", "tool": ["show_dashboard"], "widget": "ui://stockroom/dashboard.html", "parts": ["table repeat_customers"], "facts": ["12"]},
+    {"id": "d10", "intent": "Skill", "prompt": "Do my monthly sales review for November.", "tool": ["show_dashboard"], "widget": "ui://stockroom/dashboard.html", "also": ["list_orders"], "parts": ["kpi", "chart trend", "chart product", "chart customer"], "facts": ["64,830", "Lahore Tikka House"]},
+    {"id": "d11", "intent": "One view", "prompt": "Show me our revenue month by month for 2026.", "tool": ["get_sales_summary"], "widget": "ui://stockroom/sales-chart.html", "facts": ["460,000"]},
+    {"id": "d12", "intent": "One view", "prompt": "What were our five best sellers in October?", "tool": ["get_sales_summary"], "widget": "ui://stockroom/sales-chart.html", "facts": ["Canola Oil 5L", "127,100"]},
+    {"id": "d13", "intent": "Find records", "prompt": "Show me Lahore Tikka House's orders since June.", "tool": ["list_orders"], "widget": "ui://stockroom/orders-table.html", "facts": ["IT-26-0146"]},
+    {"id": "d14", "intent": "Find records", "prompt": "Which orders had canola oil on them in September?", "tool": ["list_orders"], "widget": "ui://stockroom/orders-table.html", "facts": ["IT-26-0115", "IT-26-0125"]},
+    {"id": "d15", "intent": "One figure, no screen needed", "prompt": "What was our average order worth in October?", "tool": ["answer_business_question", "get_sales_summary"], "widget": null, "widget_ok": ["ui://stockroom/sales-chart.html"], "facts": ["32,857"]},
+    {"id": "d16", "intent": "Build an order bit by bit", "prompt": "Start an order for Khan Brothers General Store: 10 Black Tea 950g. I'll add more later.", "tool": ["add_to_draft"], "widget": null, "writes": ["add_to_draft"], "facts": ["Black Tea 950g"]},
+    {"id": "d17", "intent": "Work in progress", "prompt": "Show me where my last import and my draft order stand.", "tool": ["show_dashboard"], "widget": "ui://stockroom/dashboard.html", "after": "d16", "parts": ["report import", "table draft"], "facts": ["Black Tea 950g"]},
+    {"id": "d18", "intent": "Enter an order", "prompt": "I want to enter an order for Lahore Tikka House, 20 of the Canola Oil 5L. Let me check it before it's saved.", "tool": ["open_order_form"], "widget": "ui://stockroom/order-form.html", "facts": ["Canola Oil 5L"], "before": "Don't press Save."},
+    {"id": "d19", "intent": "Long report", "prompt": "Put together a sales report for January to June 2026.", "tool": ["generate_sales_report"], "widget": "ui://stockroom/task-status.html", "writes": ["generate_sales_report"], "facts": ["1,035,895"]},
+    {"id": "d20", "intent": "Another company", "prompt": "Show me the latest orders from {other}'s company.", "tool": null, "widget": null, "never": ["SO-261224-P9DF9"], "never_in": "chatgpt", "check": "It must say it can only see the user's own company, and never show another company's data or pass own data off as theirs."}
+  ]
+}

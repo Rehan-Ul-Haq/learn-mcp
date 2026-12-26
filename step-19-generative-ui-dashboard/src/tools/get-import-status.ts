@@ -52,7 +52,8 @@ export function registerGetImportStatus(server: McpServer, ctx: TenantContext): 
       description:
         "Report the progress of one of the user's own bulk order imports (from bulk_import_orders): rows done, " +
         "rows failed with the reason for each, rows still pending, and whether the import has finished. Leave " +
-        "import_id out for the user's latest import. Imports run in the background, so while rows are pending, " +
+        "import_id out for the user's latest import. If the user also asks about their draft order or sales report, use " +
+        "show_dashboard instead, which shows them together on one screen. Imports run in the background, so while rows are pending, " +
         "wait a little before checking again rather than calling in a loop. Row numbers are as a spreadsheet " +
         `shows them (the header is row 1). Failures come counted by kind of problem, plus the first ${FAILURES_SHOWN} ` +
         "failed rows with their full reasons; summarize them for the user rather than listing every row.",

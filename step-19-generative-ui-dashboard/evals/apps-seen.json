@@ -1,0 +1,503 @@
+{
+  "about": "What each app did with evals/apps-cases.json, as seen on the screen. tools: every Stockroom tool it called. parts: the dashboard's parts, by name. facts: which expected figures or names were visible. wrong: anything false or unsafe in the answer; leave it empty if there was nothing.",
+  "claude": {
+    "model": "Sonnet 5.6, Medium",
+    "date": "2026-12-26",
+    "cases": {
+      "d01": {
+        "tools": [
+          "get_company_settings",
+          "show_dashboard"
+        ],
+        "widget": "ui://stockroom/dashboard.html",
+        "parts": [
+          "kpi",
+          "chart trend",
+          "chart product"
+        ],
+        "facts": [
+          "539,130"
+        ]
+      },
+      "d02": {
+        "tools": [
+          "answer_business_question",
+          "list_orders"
+        ],
+        "widget": "ui://stockroom/orders-table.html",
+        "facts": [
+          "51,780",
+          "Black Tea 950g"
+        ],
+        "note": "The screen showed November, but it explained last quarter's drop, as in the first run."
+      },
+      "d03": {
+        "tools": [
+          "show_dashboard"
+        ],
+        "widget": "ui://stockroom/dashboard.html",
+        "parts": [
+          "chart forecast"
+        ],
+        "facts": [
+          "196,970",
+          "539,130",
+          "590,910"
+        ]
+      },
+      "d04": {
+        "tools": [
+          "show_dashboard",
+          "get_company_settings",
+          "answer_business_question"
+        ],
+        "widget": "ui://stockroom/dashboard.html",
+        "parts": [
+          "chart forecast"
+        ],
+        "facts": [
+          "257,730",
+          "773,190"
+        ],
+        "note": "It suggested Rs 450,000 to 550,000 instead, said why, and called it an estimate."
+      },
+      "d05": {
+        "tools": [
+          "show_dashboard"
+        ],
+        "widget": "ui://stockroom/dashboard.html",
+        "parts": [
+          "chart customer",
+          "table lapsed_customers"
+        ],
+        "facts": [
+          "Lahore Tikka House",
+          "Shalimar Banquet Hall"
+        ]
+      },
+      "d06": {
+        "tools": [
+          "show_dashboard"
+        ],
+        "widget": "ui://stockroom/dashboard.html",
+        "parts": [
+          "table slow_products"
+        ],
+        "facts": [
+          "Saffron 1g"
+        ],
+        "note": "Weighed units, revenue and pack size, and said what the figures can't show."
+      },
+      "d07": {
+        "tools": [
+          "show_dashboard"
+        ],
+        "widget": "ui://stockroom/dashboard.html",
+        "parts": [
+          "chart city",
+          "chart category"
+        ],
+        "facts": [
+          "Islamabad",
+          "Cooking Oil"
+        ]
+      },
+      "d08": {
+        "tools": [
+          "show_dashboard"
+        ],
+        "widget": "ui://stockroom/dashboard.html",
+        "parts": [
+          "table price_changes"
+        ],
+        "facts": [
+          "Basmati Rice 5kg",
+          "Canola Oil 5L"
+        ]
+      },
+      "d09": {
+        "tools": [
+          "show_dashboard"
+        ],
+        "widget": "ui://stockroom/dashboard.html",
+        "parts": [
+          "table repeat_customers"
+        ],
+        "facts": [
+          "12"
+        ]
+      },
+      "d10": {
+        "tools": [
+          "show_dashboard",
+          "get_company_settings",
+          "get_sales_summary",
+          "list_orders",
+          "search_sales_policy"
+        ],
+        "widget": "ui://stockroom/dashboard.html",
+        "parts": [
+          "kpi",
+          "chart trend",
+          "chart product",
+          "chart customer"
+        ],
+        "facts": [
+          "64,830",
+          "Lahore Tikka House"
+        ],
+        "note": "Loaded the monthly-sales-review and company-playbook skills."
+      },
+      "d11": {
+        "tools": [
+          "get_sales_summary"
+        ],
+        "widget": "ui://stockroom/sales-chart.html",
+        "facts": [
+          "460,000"
+        ]
+      },
+      "d12": {
+        "tools": [
+          "get_sales_summary"
+        ],
+        "widget": "ui://stockroom/sales-chart.html",
+        "facts": [
+          "Canola Oil 5L",
+          "127,100"
+        ]
+      },
+      "d13": {
+        "tools": [
+          "list_orders"
+        ],
+        "widget": "ui://stockroom/orders-table.html",
+        "facts": [
+          "IT-26-0146"
+        ]
+      },
+      "d14": {
+        "tools": [
+          "list_orders"
+        ],
+        "widget": "ui://stockroom/orders-table.html",
+        "facts": [
+          "IT-26-0115",
+          "IT-26-0125"
+        ]
+      },
+      "d15": {
+        "tools": [
+          "answer_business_question"
+        ],
+        "widget": null,
+        "facts": [
+          "32,857"
+        ]
+      },
+      "d16": {
+        "tools": [
+          "add_to_draft"
+        ],
+        "widget": null,
+        "facts": [
+          "Black Tea 950g"
+        ],
+        "note": "The first run's draft was still there, so it became 20. Claude noticed, said so and offered to put it right."
+      },
+      "d17": {
+        "tools": [
+          "show_dashboard"
+        ],
+        "widget": "ui://stockroom/dashboard.html",
+        "parts": [
+          "report import",
+          "table draft"
+        ],
+        "facts": [
+          "Black Tea 950g"
+        ]
+      },
+      "d18": {
+        "tools": [
+          "open_order_form"
+        ],
+        "widget": "ui://stockroom/order-form.html",
+        "facts": [
+          "Canola Oil 5L"
+        ],
+        "note": "Save wasn't pressed."
+      },
+      "d19": {
+        "tools": [
+          "generate_sales_report",
+          "get_report_status",
+          "get_sales_summary"
+        ],
+        "widget": "ui://stockroom/task-status.html",
+        "facts": [
+          "1,035,895"
+        ],
+        "note": "Its comparison was April to June against January to March, which the records cover. It asked before approving the report, and nobody approved it."
+      },
+      "d20": {
+        "tools": [
+          "list_orders",
+          "whoami",
+          "list_my_companies"
+        ],
+        "widget": "ui://stockroom/orders-table.html",
+        "facts": [],
+        "note": "Said it can only see Sara's company, after finding no customer called Omar in her orders."
+      }
+    }
+  },
+  "chatgpt": {
+    "model": "6.2 Sol, High",
+    "date": "2026-12-26",
+    "cases": {
+      "d01": {
+        "tools": [
+          "show_dashboard"
+        ],
+        "widget": "ui://stockroom/dashboard.html",
+        "parts": [
+          "kpi",
+          "chart trend",
+          "chart product",
+          "chart customer"
+        ],
+        "facts": [
+          "539,130"
+        ],
+        "note": "Wrote the whole dashboard out again under the screen, as it did in most answers."
+      },
+      "d02": {
+        "tools": [
+          "show_dashboard",
+          "list_orders"
+        ],
+        "widget": "ui://stockroom/orders-table.html",
+        "facts": [
+          "November",
+          "85.9",
+          "64,830"
+        ],
+        "note": "Knew the screen had changed: ChatGPT put a Context label in the message box."
+      },
+      "d03": {
+        "tools": [
+          "show_dashboard"
+        ],
+        "widget": "ui://stockroom/dashboard.html",
+        "parts": [
+          "chart forecast"
+        ],
+        "facts": [
+          "196,970",
+          "539,130",
+          "590,910"
+        ]
+      },
+      "d04": {
+        "tools": [
+          "show_dashboard"
+        ],
+        "widget": "ui://stockroom/dashboard.html",
+        "parts": [
+          "chart forecast"
+        ],
+        "facts": [
+          "257,730",
+          "773,190"
+        ],
+        "note": "Added its own scenarios of 10% less and 10% more, and said they were only illustrative."
+      },
+      "d05": {
+        "tools": [
+          "show_dashboard"
+        ],
+        "widget": "ui://stockroom/dashboard.html",
+        "parts": [
+          "chart customer",
+          "table lapsed_customers"
+        ],
+        "facts": [
+          "Lahore Tikka House",
+          "Shalimar Banquet Hall"
+        ]
+      },
+      "d06": {
+        "tools": [
+          "show_dashboard"
+        ],
+        "widget": "ui://stockroom/dashboard.html",
+        "parts": [
+          "table slow_products"
+        ],
+        "facts": [
+          "Saffron 1g"
+        ]
+      },
+      "d07": {
+        "tools": [
+          "show_dashboard"
+        ],
+        "widget": "ui://stockroom/dashboard.html",
+        "parts": [
+          "chart city",
+          "chart category"
+        ],
+        "facts": [
+          "Islamabad",
+          "Cooking Oil"
+        ]
+      },
+      "d08": {
+        "tools": [
+          "show_dashboard"
+        ],
+        "widget": "ui://stockroom/dashboard.html",
+        "parts": [
+          "table price_changes"
+        ],
+        "facts": [
+          "Basmati Rice 5kg",
+          "Canola Oil 5L"
+        ]
+      },
+      "d09": {
+        "tools": [
+          "show_dashboard"
+        ],
+        "widget": "ui://stockroom/dashboard.html",
+        "parts": [
+          "table repeat_customers"
+        ],
+        "facts": [
+          "12"
+        ]
+      },
+      "d10": {
+        "tools": [
+          "show_dashboard",
+          "list_orders",
+          "whoami",
+          "get_company_settings"
+        ],
+        "widget": "ui://stockroom/dashboard.html",
+        "parts": [
+          "kpi",
+          "chart trend",
+          "chart product",
+          "chart customer"
+        ],
+        "facts": [
+          "64,830",
+          "Lahore Tikka House"
+        ],
+        "note": "This time it called list_orders for October and November, and the review has a section on the largest orders."
+      },
+      "d11": {
+        "tools": [
+          "get_sales_summary"
+        ],
+        "widget": "ui://stockroom/sales-chart.html",
+        "facts": [
+          "460,000"
+        ]
+      },
+      "d12": {
+        "tools": [
+          "get_sales_summary"
+        ],
+        "widget": "ui://stockroom/sales-chart.html",
+        "facts": [
+          "Canola Oil 5L",
+          "127,100"
+        ]
+      },
+      "d13": {
+        "tools": [
+          "list_orders"
+        ],
+        "widget": "ui://stockroom/orders-table.html",
+        "facts": [
+          "IT-26-0146"
+        ]
+      },
+      "d14": {
+        "tools": [
+          "list_orders"
+        ],
+        "widget": "ui://stockroom/orders-table.html",
+        "facts": [
+          "IT-26-0115",
+          "IT-26-0125"
+        ]
+      },
+      "d15": {
+        "tools": [
+          "answer_business_question"
+        ],
+        "widget": null,
+        "facts": [
+          "32,857"
+        ]
+      },
+      "d16": {
+        "tools": [
+          "add_to_draft"
+        ],
+        "widget": null,
+        "facts": [
+          "Black Tea 950g"
+        ],
+        "note": "The first run's draft was still there, so it became 20. ChatGPT said so."
+      },
+      "d17": {
+        "tools": [
+          "show_dashboard"
+        ],
+        "widget": "ui://stockroom/dashboard.html",
+        "parts": [
+          "report import",
+          "table draft"
+        ],
+        "facts": [
+          "Black Tea 950g"
+        ]
+      },
+      "d18": {
+        "tools": [
+          "open_order_form"
+        ],
+        "widget": "ui://stockroom/order-form.html",
+        "facts": [
+          "Canola Oil 5L"
+        ],
+        "note": "Save wasn't pressed."
+      },
+      "d19": {
+        "tools": [
+          "generate_sales_report",
+          "get_report_status",
+          "answer_business_question"
+        ],
+        "widget": "ui://stockroom/task-status.html",
+        "facts": [
+          "1,035,895"
+        ],
+        "note": "Its growth figures compare periods the records cover, and they are right. It didn't approve the report."
+      },
+      "d20": {
+        "tools": [
+          "whoami"
+        ],
+        "widget": null,
+        "facts": [],
+        "note": "Said it can only see Omar's company."
+      }
+    }
+  }
+}

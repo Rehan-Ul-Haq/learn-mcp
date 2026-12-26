@@ -2,7 +2,18 @@
 
 What changed for the people who use the server, newest first. Versions follow `package.json`: the middle number is the bootcamp step.
 
-## 0.19.0, not released yet
+## 0.19.1, 2026-12-26
+
+**Fixed**
+
+- A dashboard no longer compares a period with one your records don't fully cover. It said "up 912.4%" when the earlier half-year had only its last month. Now it says why there is no comparison.
+
+**Changed**
+
+- The tools' descriptions send questions about slow products, repeat customers, price changes, and an import and a draft together, to the dashboard rather than to a text answer.
+- A one-month review dashboard reminds the app to look at the month's large orders too.
+
+## 0.19.0, 2026-12-26
 
 **Added**
 

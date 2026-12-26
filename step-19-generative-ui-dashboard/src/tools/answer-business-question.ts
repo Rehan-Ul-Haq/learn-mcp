@@ -26,13 +26,13 @@ export function registerAnswerBusinessQuestion(server: McpServer, ctx: TenantCon
       scopeChallenge: needs.read,
       title: "Answer a sales question",
       description:
-        "Answer, in text, one of ten questions about the user's company's sales, from its own orders, customers and products. " +
+        "Answer, in text and with no screen, one of ten questions about the user's company's sales, from its own orders, " +
+        "customers and products. Use it for the average order value, or when the user asks for text only. For slow products, " +
+        "customers who stopped ordering, one-time and repeat customers, revenue by category or city, and price changes, use " +
+        "show_dashboard instead, which gives the same figures on a screen: also when the user wants advice or just a count. " +
         `Pick the closest: ${questionList}. ` +
         "Optionally limit it to a date range (from and to, inclusive) and, for ranked questions, how many rows to return. " +
-        "It answers in text, with no screen. Use it when the user wants one figure or fact in words, such as the " +
-        "average order value, or asks for text only. When there is a list or a comparison to look at (slow products, " +
-        "customers who stopped ordering, one-time and repeat customers, revenue by category or city, price changes), " +
-        "use show_dashboard, which draws it. For total sales or the number of orders in a period, revenue over time, " +
+        "For total sales or the number of orders in a period, revenue over time, " +
         "best-selling products or top customers use get_sales_summary, even when the user wants a single figure. " +
         "Amounts are in Pakistani rupees (Rs). If no question fits, say so instead of guessing; this tool can't run " +
         "other queries. For how the data is structured use describe_schema.",

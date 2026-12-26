@@ -76,6 +76,13 @@ function change(now: number, before: number): string | undefined {
   return difference === 0 ? "same as the period before" : `${difference > 0 ? "up" : "down"} ${Math.abs(difference)}% on the period before`;
 }
 
+// Says why there is no comparison, so the model doesn't work out its own.
+function comparisonNote(compared: { from: string; to: string } | null, covered: boolean, ordersBefore: number): string | undefined {
+  if (!compared) return undefined;
+  if (!covered) return `No comparison with the period before: your records don't cover all of ${compared.from} to ${compared.to}.`;
+  return ordersBefore > 0 ? `Compared with ${compared.from} to ${compared.to}.` : undefined;
+}
+
 const RANKINGS = {
   product: { question: "top_products", title: "Best-selling products" },
   customer: { question: "top_customers", title: "Biggest customers" },
@@ -109,6 +116,11 @@ class Sales {
     return (await this.#ask<Totals>("average_order_value", from, to, 1))[0];
   }
 
+  // Whether the company had an order on or before this day.
+  async #recordsReachBackTo(day: string): Promise<boolean> {
+    return (await this.#ask<Totals>("average_order_value", null, day, 1))[0].orders > 0;
+  }
+
   #periodTotals(): Promise<Totals> {
     return (this.#totals ??= this.#totalsOf(this.period.from, this.period.to));
   }
@@ -127,8 +139,11 @@ class Sales {
   async kpi(monthlyTarget: number): Promise<View<"kpi">> {
     const { months } = this.period;
     const totals = await this.#periodTotals();
-    const compared = periodBefore(this.period, this.today);
-    const before = compared && (await this.#totalsOf(compared.from, compared.to));
+    const compared = totals.orders > 0 ? periodBefore(this.period, this.today) : null;
+    // Records that start partway through the earlier period would make any
+    // later one look like huge growth, so then there is no comparison at all.
+    const covered = compared !== null && (await this.#recordsReachBackTo(compared.from));
+    const before = covered ? await this.#totalsOf(compared.from, compared.to) : null;
     const figures: Figure[] =
       totals.orders === 0
         ? []
@@ -146,7 +161,7 @@ class Sales {
     return {
       type: "kpi",
       title: "Headline figures",
-      note: compared && before && before.orders > 0 ? `Compared with ${compared.from} to ${compared.to}.` : undefined,
+      note: comparisonNote(compared, covered, before?.orders ?? 0),
       empty: NO_SALES,
       figures,
     };

@@ -48,6 +48,7 @@ Defence video: ___
 - **Secrets:** a fresh `BETTER_AUTH_SECRET` and `REQUEST_STATE_KEY` in `.dev.vars`, not step 18's.
 - **Neon:** `step-19` and `step-19-dev` branches from step 18's, in both the shared and the retailer project. All 17 migrations came with them. The connector role has a new password on both dev branches.
 - **Hyperdrive:** two configs, shared and retailer, connecting as `stockroom_app` with query caching off. I ran the create commands in my own terminal, because each request holds a password.
+- **Test companies:** Sara (Claude) is a shared company. Omar (ChatGPT) is my enterprise company, pointed at the retailer database before he used any sales data.
 - **First deploy (2026-12-26):** with two new secrets from a private file outside the repo, deleted straight after.
 
 ## Tests
@@ -70,7 +71,36 @@ Defence video: ___
 | Nine of the ten intents, on the demo company | the calls from [plan.md](plan.md), over MCP on dev | all answered with the planned parts, in 1.2 to 2.6 seconds each. The tenth, the report, has its own tests | 2026-12-25 |
 | The dashboard in a browser | `npm run widgets:preview`, six sample dashboards, changing the period, and a change that fails | all drawn correctly | 2026-12-25 |
 | Live, not signed in | `npm run smoke`: no token, a made-up token, and the sign-in details | up (version `d7cbec3c`), and it asks for its own sign-in. Steps 16 to 18 still answer | 2026-12-26 |
-| Does a real model pick the right parts? | the evals, then Claude and ChatGPT | **NOT RUN**: after the test users have signed up | |
+| Production's data | the sales rows moved to the new Sara (864) and Omar (862), and 1,328 leftover rows deleted, rehearsed first, then one checked transaction for each database | same orders and revenue as before. Step 18's databases unchanged | 2026-12-26 |
+| Does a real model pick the right tool? | `npm run evals`, `claude-opus-5-6`, on the live server ([results](evals/results-api-production-first.md)) | tool choice 30 of 30, live answers 8 of 8, about $0.45 | 2026-12-26 |
+| Two intents in the real apps | by hand: "How did we do last quarter?" in claude.ai as Sara ([Claude](claude.png)), and "Who are our top customers this year, and who has gone quiet?" in ChatGPT as Omar ([ChatGPT](chatgpt.png)) | two different dashboards, each with the right parts and figures. 2.0 seconds for four parts, 1.6 for two | 2026-12-26 |
+| 20 real prompts in Claude (Sonnet 5.6, as Sara), with all ten intents and a changed period | in the browser, tools checked in the server's log, graded with `npm run evals:apps` ([results](evals/results-apps-first.md)) | **16 of 20, below my pass mark of 18.** Missed: d02, d06, d09, d17 | 2026-12-26 |
+| The same 20 in ChatGPT (6.2 Sol, as Omar) | the same way ([results](evals/results-apps-first.md)) | **17 of 20, below my pass mark of 18.** Missed: d09, d10, d19 | 2026-12-26 |
+| After the three fixes (0.19.1) | unit suite, then the whole integration suite in one run | 391 passed, then 620 passed in 42 files. Earlier tries failed because the Wi-Fi I was on dropped the whole connection each time. On another network, everything passed | 2026-12-26 |
+| 0.19.1 live | `npm run smoke` | up (version `99a41b9c`), and it asks for its own sign-in. Steps 16 to 18 still answer | 2026-12-26 |
+| Tool choice after the new descriptions | `npm run evals` on the live server ([results](evals/results-api-production-second.md)) | tool choice 30 of 30, live answers 8 of 8, about $0.45 | 2026-12-26 |
+| The 20 prompts again in Claude (Sonnet 5.6, as Sara) | the same way, after checking that Claude had the new descriptions ([results](evals/results-apps.md)) | **19 of 20, pass.** Missed: d02 | 2026-12-26 |
+| The 20 prompts again in ChatGPT (6.2 Sol, as Omar) | the same way, after I refreshed the plugin, because ChatGPT still had the old tool descriptions ([results](evals/results-apps.md)) | **20 of 20, pass** | 2026-12-26 |
+
+### What the 20 prompts showed
+
+I set the pass mark (18 of 20 in each app, and the other-company prompt must pass) before the first run, and I haven't changed a case since. In the first run, neither app reached it.
+
+- **Neither app showed one company another company's data (d20).** Both said they can only see the signed-in user's company.
+- **Text instead of a screen (d06, d09 and d17 in Claude, d09 in ChatGPT).** The answers were right, but the model used an older tool that has no screen.
+- **Claude didn't know I had changed the screen (d02).** The dashboard showed November, and it explained last quarter's drop. When I asked, it said it was only told that a widget had saved state. ChatGPT got the same update and answered about November.
+- **ChatGPT skipped the large orders in the monthly review (d10).** It never called `list_orders`, which the skill asks for.
+- **A misleading figure from my own server (d19).** The dashboard said "up 912.4%" on July to December 2025, but the records only start in December 2025. ChatGPT repeated it as growth.
+- **I ran d02 twice in Claude.** In the first try the period menu was on Last year by mistake, so I didn't count it.
+
+### What I changed after the first run (0.19.1)
+
+- **A fair comparison or none.** The dashboard compares with the period before only if the records go back to its first day. Otherwise it says why there is no comparison.
+- **Clearer tool descriptions.** Slow products, repeat customers and price changes go to the dashboard, even when the user wants advice or a count. So does a question about an import and a draft together. I didn't copy the wording of the 20 prompts, because that would only teach the server to pass its own test.
+- **A reminder about large orders.** When a dashboard looks like a one-month review, its answer tells the app to call `list_orders` next.
+- **Second run in ChatGPT: 20 of 20.** d09 now opens the dashboard, d10 covers the largest orders, and d19 has no false growth figure.
+- **ChatGPT keeps the old tool descriptions until I refresh the plugin.** Claude picked up the new ones by itself. A client would need to know this after every release.
+- **Second run in Claude: 19 of 20.** d06, d09 and d17 now open the dashboard. d02 still fails, and I don't know a fix from my side: it depends on how Claude passes on what the screen shows.
 
 ## Practice
 

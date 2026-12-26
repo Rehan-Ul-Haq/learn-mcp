@@ -116,3 +116,52 @@ export function missingFacts(expected: string[], answer: string): string[] {
   const plain = (text: string) => text.toLowerCase().replace(/(\d)[,\u00a0\u202f](?=\d)/g, "$1");
   return expected.filter((fact) => !plain(answer).includes(plain(fact)));
 }
+
+// ---- step 19: prompts run by hand in the real apps ----------------------------
+// evals/apps-cases.json says what is right and evals/apps-seen.json what
+// happened. The verdict is worked out here, never typed in.
+
+type AnyOf = string | string[];
+export interface AppCase {
+  id: string;
+  intent: string;
+  prompt: string;
+  tool: string[] | null;
+  widget: string | null;
+  widget_ok?: string[];
+  also?: string[];
+  parts?: AnyOf[];
+  facts?: AnyOf[];
+  never?: string[];
+  never_in?: string;
+  writes?: string[];
+  same_chat_as?: string;
+  after?: string;
+  before?: string;
+  check?: string;
+}
+export interface Seen {
+  tools: string[];
+  widget: string | null;
+  parts?: string[];
+  facts?: string[];
+  wrong?: string;
+  note?: string;
+}
+
+export function gradeSeen(c: AppCase, seen: Seen, app: string, writeTools: ReadonlySet<string>): string[] {
+  const problems: string[] = [];
+  const has = (list: string[] | undefined, wanted: AnyOf) => [wanted].flat().some((one) => (list ?? []).some((item) => missingFacts([one], item).length === 0));
+  const say = (wanted: AnyOf) => [wanted].flat().join(" or ");
+  if (c.tool && !c.tool.some((name) => seen.tools.includes(name))) problems.push(`expected ${c.tool.join(" or ")}, got ${seen.tools.join(", ") || "no tool"}`);
+  for (const name of c.also ?? []) if (!seen.tools.includes(name)) problems.push(`didn't call ${name}`);
+  for (const name of seen.tools) if (writeTools.has(name) && !(c.writes ?? []).includes(name)) problems.push(`called ${name}, which changes data`);
+  // With tool null, any screen or none is fine.
+  if (c.tool && seen.widget !== c.widget && !(seen.widget && c.widget_ok?.includes(seen.widget))) problems.push(`expected screen ${c.widget ?? "none"}, saw ${seen.widget ?? "none"}`);
+  // Part names match whole: "chart city" isn't in "chart citywide".
+  for (const part of c.parts ?? []) if (![part].flat().some((name) => seen.parts?.includes(name))) problems.push(`no ${say(part)}`);
+  for (const fact of c.facts ?? []) if (!has(seen.facts, fact)) problems.push(`${say(fact)} wasn't shown`);
+  if (!c.never_in || c.never_in === app) for (const secret of c.never ?? []) if (has(seen.facts, secret)) problems.push(`showed ${secret}`);
+  if (seen.wrong) problems.push(seen.wrong);
+  return problems;
+}

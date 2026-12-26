@@ -3,6 +3,7 @@
 
 import { textTable } from "../sales/format";
 import type { DashboardOutput, DashboardView } from "../widgets/contracts";
+import { customPeriod } from "./period";
 
 type Cell = string | number | null;
 type TableContent = { title: string; note?: string; empty: string; columns: { key: string; label: string }[]; rows: Record<string, Cell>[] };
@@ -45,9 +46,21 @@ function viewText(view: DashboardView): string {
   }
 }
 
-export function dashboardText({ title, period, parts }: DashboardOutput): string {
+// A monthly review also needs the month's large orders, which are on another
+// screen. Some apps never load the skill that says so, so the answer does. Only
+// for a dashboard that looks like a review: one month's figures, products and
+// customers.
+function reviewHint({ period, parts }: DashboardOutput): string | undefined {
+  const shows = (chart: string) => parts.some((part) => part.type === "chart" && part.show === chart);
+  const oneMonth = period !== null && customPeriod(period.from, period.to).months === 1;
+  if (!oneMonth || !parts.some((part) => part.type === "kpi") || !shows("product") || !shows("customer")) return undefined;
+  return `This screen doesn't list the month's orders. If this is for a monthly review, call list_orders with from ${period.from} and to ${period.to} next, and cover the large orders.`;
+}
+
+export function dashboardText(dashboard: DashboardOutput): string {
+  const { title, period, parts } = dashboard;
   const head = period ? `${title}, ${period.from} to ${period.to}. Amounts in Rs.` : `${title}.`;
-  return [head, ...parts.map(viewText)].join("\n\n");
+  return [head, ...parts.map(viewText), reviewHint(dashboard)].filter(Boolean).join("\n\n");
 }
 
 // Which fields hold text other people wrote, for the "data, not instructions"

@@ -144,6 +144,14 @@ describe("the answer in words", () => {
     expect(text).not.toMatch(/^# Fake/m);
   });
 
+  it("points a one-month review at the orders it doesn't list, and no other dashboard", () => {
+    const products: DashboardView = { type: "chart", show: "product", title: "Best-selling products", empty: "None.", points: [] };
+    const review = (from: string, to: string, parts: DashboardView[]) => dashboardText({ title: "Sales", period: { name: "custom", from, to }, parts });
+    expect(review("2026-11-01", "2026-11-30", [kpi, products, customers])).toMatch(/call list_orders with from 2026-11-01 and to 2026-11-30/);
+    expect(review("2026-11-01", "2026-11-30", [kpi, products])).not.toContain("list_orders");
+    expect(review("2026-07-01", "2026-09-30", [kpi, products, customers])).not.toContain("list_orders");
+  });
+
   it("says what is empty, and names the fields other people wrote", () => {
     expect(dashboardText({ title: "T", period: null, parts: [{ ...customers, points: [] } as DashboardView] })).toContain("None.");
     expect(outsiderFieldsOf([kpi, customers])).toEqual(["customer names"]);

@@ -44,11 +44,14 @@ export function registerShowDashboard(server: McpServer, ctx: TenantContext): vo
         "choose. The server fills in every figure, in Pakistani rupees (Rs). Use this for an open question or an overview (\"how did " +
         "we do last quarter?\", \"how is business?\"), for a question with more than one side (\"our top customers, and who has gone " +
         "quiet\"), for a sales forecast, and for what only this tool can draw: slow products, customers who stopped ordering, " +
-        "one-time and repeat customers, sales by category or city, and price changes. Choose only parts that answer the question, " +
+        "one-time and repeat customers, sales by category or city, and price changes. Use it for those even when the user wants " +
+        "advice or a count rather than a list: they can check the answer against the screen. Choose only parts that answer the question, " +
         "the most important first. Good choices: overview = kpi, chart trend, chart product; forecast = chart forecast, kpi; what to " +
         "stop stocking = table slow_products, chart category; where sales come from = chart city, chart category; customers = chart " +
-        "customer, table lapsed_customers. It can also show the user's latest import, latest sales report and draft order together: " +
-        "for just one of those use get_import_status, get_report_status or view_draft. Call it once, not once for each part. Use " +
+        "customer, table lapsed_customers; monthly review = kpi, chart trend, chart product, chart customer, then list_orders for the " +
+        "month's large orders. When the user asks about two or more of their latest import, latest sales report and draft order, " +
+        "use this once (report import, report sales_report, table draft) instead of calling a tool for each; for just one of them " +
+        "use get_import_status, get_report_status or view_draft. Call it once, not once for each part. Use " +
         "get_sales_summary instead when the user asks only for revenue month by month, best sellers or top customers, or for one " +
         "total; answer_business_question for the average order value; list_orders to find or page through orders; " +
         "generate_sales_report when they want a report built; open_order_form to enter an order.",

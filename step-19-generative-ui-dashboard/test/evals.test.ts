@@ -2,8 +2,11 @@
 // evals themselves call a real model, cost money and never run here.
 
 import { describe, expect, it } from "vitest";
+import apps from "../evals/apps-cases.json";
 import set from "../evals/cases.json";
-import { type EvalCase, type EvalSet, grade, missingFacts } from "../scripts/evals-grade";
+import appsSource from "../scripts/evals-apps.ts?raw";
+import { type AppCase, type EvalCase, type EvalSet, grade, gradeSeen, missingFacts, type Seen } from "../scripts/evals-grade";
+import { CHART_SHOWS, REPORT_SHOWS, TABLE_SHOWS } from "../src/widgets/contracts";
 import { connectClient } from "./helpers/oauth";
 
 const { cases, live_tools, pass } = set as unknown as EvalSet;
@@ -99,5 +102,47 @@ describe("the grader", () => {
   it("finds figures with or without commas, and reports missing ones", () => {
     expect(missingFacts(["64,830", "Lahore"], "Revenue in lahore was Rs 64830.")).toEqual([]);
     expect(missingFacts(["64,830"], "Revenue was Rs 164,83")).toEqual(["64,830"]);
+  });
+});
+
+// Step 19: the 20 prompts run by hand in Claude and ChatGPT.
+describe("the prompts for the real apps", () => {
+  const appCases = apps.cases as unknown as AppCase[];
+  // The list in scripts/evals-apps.ts, which can't be imported here (it reads files).
+  const writeTools = new Set([...(/WRITE_TOOLS = new Set\(\[([^\]]+)\]/.exec(appsSource)?.[1] ?? "").matchAll(/"(\w+)"/g)].map((m) => m[1]));
+
+  it("are 20, each different, and name only tools, screens and parts the server has", async () => {
+    expect(appCases).toHaveLength(20);
+    expect(new Set(appCases.map((c) => c.prompt)).size).toBe(20);
+    const tools = new Map((await (await connectClient()).listTools()).tools.map((t) => [t.name, t]));
+    const partNames = ["kpi", ...CHART_SHOWS.map((s) => `chart ${s}`), ...TABLE_SHOWS.map((s) => `table ${s}`), ...REPORT_SHOWS.map((s) => `report ${s}`)];
+    for (const c of appCases) {
+      for (const name of [...(c.tool ?? []), ...(c.also ?? []), ...(c.writes ?? [])]) expect(tools.has(name), `${c.id}: ${name}`).toBe(true);
+      for (const part of (c.parts ?? []).flat()) expect(partNames, c.id).toContain(part);
+      const screens = (c.tool ?? []).map((name) => (tools.get(name)!._meta?.ui as { resourceUri?: string } | undefined)?.resourceUri ?? null);
+      if (c.tool) expect(screens, c.id).toContain(c.widget);
+    }
+    // The list of tools that change data is the server's own.
+    expect([...writeTools].sort()).toEqual([...tools.values()].filter((t) => !t.annotations?.readOnlyHint).map((t) => t.name).sort());
+  });
+
+  const c: AppCase = { id: "x", intent: "", prompt: "", tool: ["show_dashboard"], widget: "D", parts: ["kpi", ["chart city", "chart category"]], facts: ["64,830", ["May", "June"]], never: ["SECRET"], never_in: "chatgpt" };
+  const good: Seen = { tools: ["show_dashboard"], widget: "D", parts: ["kpi", "chart category", "chart trend"], facts: ["Rs 64830", "June"] };
+  const problems = (change: Partial<Seen>, app = "claude") => gradeSeen(c, { ...good, ...change }, app, writeTools);
+
+  it("pass when the tool, screen, parts and figures are right, with extras allowed", () => {
+    expect(problems({})).toEqual([]);
+    expect(problems({ tools: ["get_company_settings", "show_dashboard"] })).toEqual([]);
+  });
+
+  it("fail on each thing that can be wrong", () => {
+    expect(problems({ tools: ["list_orders"] })).toEqual(["expected show_dashboard, got list_orders"]);
+    expect(problems({ widget: null })[0]).toContain("expected screen D, saw none");
+    expect(problems({ parts: ["kpi"] })).toEqual(["no chart city or chart category"]);
+    expect(problems({ facts: ["June"] })).toEqual(["64,830 wasn't shown"]);
+    expect(problems({ tools: ["show_dashboard", "create_order"] })).toEqual(["called create_order, which changes data"]);
+    expect(problems({ wrong: "said revenue rose" })).toEqual(["said revenue rose"]);
+    expect(problems({ facts: [...good.facts!, "SECRET"] }, "chatgpt")).toEqual(["showed SECRET"]);
+    expect(problems({ facts: [...good.facts!, "SECRET"] })).toEqual([]); // its own company's order
   });
 });

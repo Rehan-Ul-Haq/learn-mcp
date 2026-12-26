@@ -33,7 +33,7 @@ export type TestUser = "sara" | "omar";
 // have different IDs in each. (IDs aren't secrets: they open nothing.)
 const COMPANIES: Record<Deployed, Record<TestUser, string>> = {
   staging: { sara: "REPLACE_WITH_STAGING_SARA", omar: "REPLACE_WITH_STAGING_OMAR" },
-  production: { sara: "REPLACE_WITH_PRODUCTION_SARA", omar: "REPLACE_WITH_PRODUCTION_OMAR" },
+  production: { sara: "VPtOi9uDTRnsMH37GJoIgIqZBJ67geU2", omar: "3epKqWnRKW13tkouQiyleQUOEFnJF18M" },
 };
 export const COMPANY = COMPANIES[ENVIRONMENT];
 const COMMAND: Record<TestUser, string> = {

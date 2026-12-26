@@ -150,8 +150,9 @@ describe("show_dashboard", { timeout: 60_000 }, () => {
     }
   });
 
-  it("measures whole months against the target, and leaves part-months alone", async () => {
-    // A company of its own, with one order of Rs 500 in October and a target of Rs 1,000 a month.
+  it("measures whole months against the target, and compares only with a period the records cover", async () => {
+    // A company of its own: its first order on 15 October, another on 20
+    // November, Rs 500 each, and a target of Rs 1,000 a month.
     const owner = await connectNewUser();
     const org = owner.orgId;
     const client = await mcpClient(owner.accessToken);
@@ -162,6 +163,7 @@ describe("show_dashboard", { timeout: 60_000 }, () => {
         await db.query("INSERT INTO products (org_id, category_id, name, list_price) SELECT org_id, category_id, 'Test Tea', 100 FROM categories WHERE org_id = $1", [org]);
         await db.query("INSERT INTO customers (org_id, name, email, city) VALUES ($1, 'Test Mart', 'mart@example.com', 'Lahore')", [org]);
         await db.query("INSERT INTO orders (org_id, order_no, customer_id, order_date) SELECT org_id, 'T-1', customer_id, date '2026-10-15' FROM customers WHERE org_id = $1", [org]);
+        await db.query("INSERT INTO orders (org_id, order_no, customer_id, order_date) SELECT org_id, 'T-2', customer_id, date '2026-11-20' FROM customers WHERE org_id = $1", [org]);
         await db.query(
           "INSERT INTO order_items (org_id, order_id, product_id, quantity, unit_price) SELECT o.org_id, o.order_id, p.product_id, 5, 100 FROM orders AS o JOIN products AS p ON p.org_id = o.org_id WHERE o.org_id = $1",
           [org],
@@ -171,6 +173,17 @@ describe("show_dashboard", { timeout: 60_000 }, () => {
       expect(await target("2026-10-01", "2026-10-31")).toMatchObject({ value: 1000, detail: "50% reached" });
       expect(await target("2026-09-01", "2026-10-31")).toMatchObject({ value: 2000, detail: "25% reached" });
       expect(await target("2026-10-10", "2026-10-20")).toBeUndefined();
+
+      const headline = async (from: string, to: string) => view(await show(client, { period: "custom", from, to, parts: [{ type: "kpi" }] }), "kpi");
+      // October's records start on the 15th, so November has no fair comparison.
+      const november = await headline("2026-11-01", "2026-11-30");
+      expect(november.figures.find((f) => f.label === "Revenue")).toMatchObject({ value: 500 });
+      expect(JSON.stringify(november.figures)).not.toContain("the period before");
+      expect(november.note).toBe("No comparison with the period before: your records don't cover all of 2026-10-01 to 2026-10-31.");
+      // Nineteen days, so the period before starts on the day of the first order.
+      const covered = await headline("2026-11-03", "2026-11-21");
+      expect(covered.note).toBe("Compared with 2026-10-15 to 2026-11-02.");
+      expect(covered.figures.find((f) => f.label === "Revenue")?.detail).toBe("same as the period before");
     } finally {
       await client.close();
       await withOwnerDb(async (db) => {

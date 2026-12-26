@@ -68,7 +68,8 @@ export function registerGetReportStatus(server: McpServer, ctx: TenantContext): 
         "status (running, awaiting_confirmation, awaiting_approval, published, refused, expired, failed or cancelled), " +
         `the step it is on, any error, and once it is built a short summary: the period's totals, the best month and the top ${SUMMARY_ROWS} products and customers ` +
         "by revenue. Leave report_id out for the user's latest report. Members see the reports they started; " +
-        "company admins see every report in the company. While a report is running, wait a little before checking " +
+        "company admins see every report in the company. If the user also asks about their draft order or import, use " +
+        "show_dashboard instead, which shows them together on one screen. While a report is running, wait a little before checking " +
         "again rather than calling in a loop.",
       inputSchema: z.strictObject({
         report_id: z.uuid().optional().describe("The report ID generate_sales_report returned. Omit for the latest report."),
