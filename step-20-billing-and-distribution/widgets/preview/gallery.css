@@ -1,0 +1,19 @@
+/* The gallery page itself. The widgets inside it use only ../shared/styles.css. */
+html {
+  background: #eceef1;
+}
+html[data-theme="dark"] {
+  background: #111214;
+}
+.gallery {
+  margin: 0 auto;
+  padding: 16px 0;
+}
+.gallery > section {
+  margin-bottom: 32px;
+}
+.frame {
+  background: var(--sr-bg);
+  border: 1px solid var(--sr-border);
+  border-radius: 10px;
+}
