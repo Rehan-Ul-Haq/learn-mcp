@@ -1,13 +1,39 @@
 Live server: https://learn-mcp-step-19.stockroom-16.workers.dev/mcp
 Route: FDE Hackathon
-Hours: total ___
-Defence video: ___
+Hours: total 3
+Defence video: not done (step 19 isn't a milestone)
 
 # Step 19 notes: Generative UI: An Intent-Driven Sales Dashboard
 
 ## What I built and how to run it
 
-(to write)
+I built one sales dashboard that changes with the question. The user asks in plain language, such as "How did we do last quarter?" or "Who has gone quiet?". The model picks one to five parts and a period, and the server fills in every number from the company's own data. The user gets one screen, in Claude or ChatGPT.
+
+There are three pieces:
+
+- **A new tool, `show_dashboard`.** It only reads. It can show headline figures, charts (with a sales forecast), tables, and the state of my latest import, report and draft order.
+- **A library of five widgets:** KPI card, table, chart, form and report. The screens from the earlier steps use it now too.
+- **A set of 20 real prompts** that I ran in Claude and ChatGPT, to see whether the model picks the right screen.
+
+To run it:
+
+```bash
+cd step-19-generative-ui-dashboard
+npm install
+cp .dev.vars.example .dev.vars       # then fill in my own dev values
+npm run dev                          # local server, on my computer only
+npm run widgets:preview              # every screen with sample data, no database needed
+npm run typecheck
+npm test                             # the whole suite, on my dev databases (about 7 minutes)
+npm run check:architecture           # no code crosses the server's boundaries
+npm run check:secrets                # no secret in any file git would commit
+npm run deploy                       # production, because this step has no staging
+npm run smoke                        # is it up, and does it ask for its own sign-in?
+npm run evals                        # does a real model pick the right tool? (about $0.45)
+npm run evals:apps                   # grades the 20 prompts from what I recorded
+```
+
+To try it, connect the live server above in Claude or ChatGPT, sign in, and ask "How did we do last quarter?". Then change the period on the screen. After a deploy that changes a tool's description, the plugin in ChatGPT has to be refreshed.
 
 ## My decisions
 
@@ -81,6 +107,9 @@ Defence video: ___
 | Tool choice after the new descriptions | `npm run evals` on the live server ([results](evals/results-api-production-second.md)) | tool choice 30 of 30, live answers 8 of 8, about $0.45 | 2026-12-26 |
 | The 20 prompts again in Claude (Sonnet 5.6, as Sara) | the same way, after checking that Claude had the new descriptions ([results](evals/results-apps.md)) | **19 of 20, pass.** Missed: d02 | 2026-12-26 |
 | The 20 prompts again in ChatGPT (6.2 Sol, as Omar) | the same way, after I refreshed the plugin, because ChatGPT still had the old tool descriptions ([results](evals/results-apps.md)) | **20 of 20, pass** | 2026-12-26 |
+| A second intent in each app, on 0.19.1 | by hand: "Who are our top customers this year, and who has gone quiet?" in claude.ai ([question and chart](claude-2.png), [chart and table](claude-3.png)), and "Where do our sales come from?" in ChatGPT ([ChatGPT](chatgpt-2.png)) | a different dashboard from the first one, in both apps | 2026-12-26 |
+| The whole suite again, before the tag | `npm test` | 60 files, 1,011 passed | 2026-12-26 |
+| A fresh copy of the commit | `npm ci` | installs cleanly | 2026-12-26 |
 
 ### What the 20 prompts showed
 
@@ -102,12 +131,53 @@ I set the pass mark (18 of 20 in each app, and the other-company prompt must pas
 - **ChatGPT keeps the old tool descriptions until I refresh the plugin.** Claude picked up the new ones by itself. A client would need to know this after every release.
 - **Second run in Claude: 19 of 20.** d06, d09 and d17 now open the dashboard. d02 still fails, and I don't know a fix from my side: it depends on how Claude passes on what the screen shows.
 
+## Where generative UI worked, and where a fixed screen would be better
+
+This comes from running the 20 prompts twice in Claude and twice in ChatGPT ([first run](evals/results-apps-first.md), [second run](evals/results-apps.md)).
+
+**In short:** generative UI was best for questions nobody planned a screen for. A fixed screen would be better for work that is the same every time.
+
+### Where it worked well
+
+- **Questions with two sides (d05).** "Who are our top customers this year, and who has gone quiet?" gave one screen with a chart and a table, in all four runs. In a normal dashboard, that is two pages and a filter.
+- **Questions that had no screen before (d06, d08, d09).** Slow products, price changes and repeat customers each got their own screen from the same tool. I didn't build a page for any of them.
+- **Open questions (d01, d07).** "How did we do last quarter?" doesn't name a chart, a period or a filter. The app chose the parts, and the server worked out the dates.
+- **A question about the answer.** In ChatGPT, I changed the screen to November and asked "Why did it drop?" (d02). It named the three customers behind most of the fall. A fixed dashboard shows the drop but can't answer that.
+- **The model chose the parts, but never the numbers.** The server filled in every figure on the screen, so a poor choice of parts could give a less useful screen, but not made-up figures. The one misleading figure (d19) was my server's mistake, and a fixed dashboard with the same code would have shown it too.
+
+### Where a fixed screen would be better
+
+- **The monthly review (d10).** It needs the same parts every month. In the first run ChatGPT left out the large orders. A fixed review page can't forget a section, and it wouldn't take ChatGPT 45 seconds.
+- **Comparing one week with the next.** The same question didn't always give the same screen. In ChatGPT, d01 had two parts in the first run and four in the second. In Claude, d07 showed only cities the first time, then cities and categories.
+- **Checking on my own work (d17).** An import and a draft order are always the same two things. In the first run Claude answered in text. A "my work" page would always be in the same place.
+- **Entering an order (d18).** This already is a fixed form, and it should stay one. The model only opens it and fills in what I said. I check it and press Save.
+- **Changing the period.** On a fixed dashboard, what I see is all there is. Here the app also has to know what I changed, and in Claude it didn't, in both runs (d02).
+- **One number (d09, d15).** "What was our average order worth in October?" needs a sentence, not a screen. I expected a screen for d09, but the text answer in the first run was just as useful to a manager.
+
+### What it cost
+
+- **Choosing the right tool takes work.** I had to rewrite tool descriptions, run the prompts again with real models, and refresh the plugin in ChatGPT. A menu needs none of that.
+- **ChatGPT often drew the answer twice.** It repeated my dashboard in its own cards and charts under the screen, so the user has two versions to read.
+
+### What I would tell Stockroom
+
+| The job | What to use |
+| --- | --- |
+| A new or open question, or one with several sides | Generative UI, from approved parts |
+| The same check every day, week or month | A fixed screen |
+| Anything that saves, sends or approves | A fixed form, and a person presses the button |
+| One number | A sentence |
+
+I would offer both: a few fixed screens for the routine, and the dashboard for everything else. When many people ask for the same combination, that is the sign to make it a fixed screen.
+
+**What this can't show:** each prompt ran once per app in each round, on demo sales data, and I knew the right answers beforehand. No real manager has used it yet.
+
 ## Practice
 
 Practice: not done yet
 
 ## Reflection
 
-- What I learned:
-- What was hard, and how I got past it:
-- What I will learn next on my own:
+- What I learned: how to build a generative UI dashboard. We built small components that can be joined together to make a full dashboard. The AI chooses the components and calls the MCP tool, and the tool takes the data from Neon and puts it inside them.
+- What was hard, and how I got past it: nothing was hard, because we had already built the components.
+- What I will learn next on my own: I will go to step 20 and learn billing and distribution.
