@@ -22,7 +22,7 @@ src/sales, dashboard, search, reports, imports, events, tasks, skills        the
    │
    ├─► src/db/tenant.ts                 forTenant(): one transaction, for one company ─► Neon
    ├─► src/tenant/                      settings and playbook, cached ─► KV
-   └─► src/state/user-state-client.ts   one user's object in one company ─► Durable Object
+   └─► src/state/*-client.ts            one user's object, or one company's usage ─► Durable Object
 
 widgets/            the screens. They run in the user's browser and get data only from tool results
 ```
@@ -43,7 +43,7 @@ Queue messages, Workflow runs and the hourly job enter below `src/server.ts`. Th
 
 - **2a.** Only `src/tenant/names.ts` builds KV keys and Durable Object names.
 - **2b.** Only `src/tenant/` uses the KV store.
-- **2c.** Only `src/state/user-state-client.ts` opens a user's Durable Object.
+- **2c.** Only `src/state/user-state-client.ts` opens a user's Durable Object, and only `src/state/company-usage-client.ts` opens a company's.
 
 **Why:** KV and Durable Objects have no row-level security. The name is the only thing between two companies, so nobody writes one by hand or skips the helper.
 
