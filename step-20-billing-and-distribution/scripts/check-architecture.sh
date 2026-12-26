@@ -81,11 +81,11 @@ rule() {
 
 # Every folder and file the rules name must be there. Without this, a renamed
 # folder would leave its rule with nothing to search, and it would pass.
-for folder in src src/db src/tenant src/state src/auth src/security src/tools src/widgets src/observability widgets; do
+for folder in src src/db src/tenant src/state src/auth src/security src/tools src/widgets src/observability src/billing widgets; do
   [ -d "$folder" ] || broken "the folder $folder is missing."
   [ -n "$(find "$folder" -name '*.ts' -print -quit)" ] || broken "the folder $folder has no TypeScript files."
 done
-for file in src/server.ts src/db/tenant.ts src/db/client.ts src/db/router.ts src/tenant/names.ts src/state/user-state-client.ts src/auth/auth.ts src/security/confirm.ts src/tools/whoami.ts; do
+for file in src/server.ts src/db/tenant.ts src/db/client.ts src/db/router.ts src/tenant/names.ts src/state/user-state-client.ts src/auth/auth.ts src/security/confirm.ts src/billing/stripe.ts src/tools/whoami.ts; do
   [ -f "$file" ] || broken "the file $file is missing."
 done
 
@@ -131,6 +131,10 @@ rule "3b: only src/security/confirm.ts reads REQUEST_STATE_KEY" \
 rule "3c: only src/db/ reads a database connection, or env by a computed name" \
   '^src/db/' \
   "HYPERDRIVE|connectionString|(^|$W)env\\[" \
+  src widgets
+rule "3e: only src/billing/stripe.ts reads the Stripe secrets" \
+  '^src/billing/stripe\.ts:' \
+  'STRIPE_(SECRET_KEY|WEBHOOK_SECRET)' \
   src widgets
 # src/ only: widgets/vite.config.ts is a build script that runs on a computer.
 rule "3d: nothing in src/ reads process.env" \

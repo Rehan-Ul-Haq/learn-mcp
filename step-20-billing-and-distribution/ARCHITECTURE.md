@@ -52,7 +52,8 @@ Queue messages, Workflow runs and the hourly job enter below `src/server.ts`. Th
 - **3a.** Only `src/auth/auth.ts` reads `BETTER_AUTH_SECRET`.
 - **3b.** Only `src/security/confirm.ts` reads `REQUEST_STATE_KEY`.
 - **3c.** Only `src/db/` reads a database connection, or reads `env` by a computed name (`env[name]`), which could be any secret.
-- **3d.** Nothing in `src/` reads `process.env`, which would be a way round the other three.
+- **3d.** Nothing in `src/` reads `process.env`, which would be a way round the others.
+- **3e.** Only `src/billing/stripe.ts` reads the Stripe secrets (`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`).
 
 **Why:** a secret read in one file can't end up in a tool's answer or a log line by accident. A new secret needs a new line here, so somebody notices it.
 
