@@ -16,6 +16,7 @@
     "test": "npm run build:widgets && vitest run",
     "test:unit": "npm run build:widgets && TEST_SUITE=unit vitest run",
     "test:integration": "npm run build:widgets && TEST_SUITE=integration vitest run",
+    "test:billing": "npm run build:widgets && vitest run test/billing- test/company-usage test/plan-limits test/upgrade-plan",
     "check:architecture": "bash scripts/check-architecture.sh",
     "check:secrets": "node scripts/check-secrets.ts",
     "auth:migrate:local": "node scripts/auth-migrate.ts local",
