@@ -41,6 +41,7 @@
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep, type WorkflowStepConfig } from "cloudflare:workers";
 import { NonRetryableError } from "cloudflare:workflows";
 import { DatabaseError } from "../db/client";
+import { planDropped } from "../billing/gate";
 import { forTenant } from "../db/tenant";
 import { loadCompanyDatabase, loadMembership } from "../tenant/context";
 import {
@@ -132,6 +133,9 @@ export class SalesReportWorkflow extends WorkflowEntrypoint<Env, unknown> {
     const start = await step.do("check starter", DB_STEP, async (): Promise<{ ok: true; tenant: Tenant } | Ended> => {
       const starter = await loadMembership(this.env.AUTH_DB, orgId, userId);
       if (starter === null) return refuse(this.env.AUTH_DB, params, "the user who started it is no longer a member of the company", ["running"]);
+      // Step 20: and the company must still be on the plan it was started on.
+      const dropped = await planDropped(orgId, params.planRank);
+      if (dropped) return refuse(this.env.AUTH_DB, params, dropped, ["running"]);
       console.log({ event: "report.started", ...logOf(params) });
       return { ok: true, tenant: { orgId, database: starter.database } };
     });
@@ -195,7 +199,7 @@ export class SalesReportWorkflow extends WorkflowEntrypoint<Env, unknown> {
               ? "the answer came from someone other than the user who started it"
               : !answer.accepted
                 ? "you chose not to build a report this size"
-                : null;
+                : await planDropped(orgId, params.planRank); // step 20
         if (refusal) return cancel(this.env.AUTH_DB, params, refusal);
         const status = await forTenant(
           tenant,
@@ -253,6 +257,8 @@ export class SalesReportWorkflow extends WorkflowEntrypoint<Env, unknown> {
     const saved = await step.do("save report", DB_STEP, async (): Promise<{ ok: true } | Ended> => {
       const starter = await loadMembership(this.env.AUTH_DB, orgId, userId);
       if (starter === null) return refuse(this.env.AUTH_DB, params, "the user who started it is no longer a member of the company", ["running"]);
+      const dropped = await planDropped(orgId, params.planRank); // step 20
+      if (dropped) return refuse(this.env.AUTH_DB, params, dropped, ["running"]);
       const status = await forTenant(
         { orgId, database: starter.database },
         async (db) => {
@@ -306,7 +312,7 @@ export class SalesReportWorkflow extends WorkflowEntrypoint<Env, unknown> {
             ? "the person who approved it is no longer a company admin"
             : starter === null
               ? "the user who started it is no longer a member of the company"
-              : null;
+              : await planDropped(orgId, params.planRank); // step 20
       if (refusal) return (await refuse(this.env.AUTH_DB, params, refusal, ["awaiting_approval"])).outcome;
 
       const database = (starter ?? approver)!.database;
@@ -377,13 +383,16 @@ async function cancel(authDb: D1Database, params: ReportParams, reason: string):
 }
 
 // Step 16: the starter's membership, read from D1 right now. If they have
-// left, the report is refused with the reason (only while it is still
+// left (or, step 20, the company's plan has dropped), the report is refused with the reason (only while it is still
 // running or waiting, so a repeat of this step changes nothing) and the
 // caller stops before reading anything more.
 async function starterGone(authDb: D1Database, params: ReportParams): Promise<Ended | null> {
   const starter = await loadMembership(authDb, params.tenant.orgId, params.tenant.userId);
-  if (starter !== null) return null;
-  return refuse(authDb, params, "the user who started it is no longer a member of the company", ["running", "awaiting_confirmation"]);
+  // Step 20: the company's plan is checked in the same place, for the same reason.
+  const reason =
+    starter === null ? "the user who started it is no longer a member of the company" : await planDropped(params.tenant.orgId, params.planRank);
+  if (reason === null) return null;
+  return refuse(authDb, params, reason, ["running", "awaiting_confirmation"]);
 }
 
 async function refuse(authDb: D1Database, params: ReportParams, reason: string, from: string[]): Promise<Ended> {

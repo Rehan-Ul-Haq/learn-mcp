@@ -51,8 +51,8 @@ function environmentFor(mode: string | undefined): Environment {
         origin: originOf(worker, domain),
         authDb: "7e79b65a-f507-44af-a037-73607e4637f2",
         settingsKv: "a264ae3812b74d24a28d5d8d8b206bc5",
-        hyperdrive: "REPLACE_WITH_PRODUCTION_HYPERDRIVE_ID",
-        hyperdriveRetailer: "REPLACE_WITH_PRODUCTION_HYPERDRIVE_RETAILER_ID",
+        hyperdrive: "bf4b0a0def58400e91dce1e1ee95dfde",
+        hyperdriveRetailer: "219e87d9ce4e453cb535687e900853b4",
       };
     }
     // Not created in step 20, which is dev and production only, like step 19.
@@ -251,6 +251,11 @@ export default defineConfig(({ mode }) => {
       // verified company and user.
       USER_STATE: bindings.durableObject({ worker: environment.worker, exportName: "UserState" }),
 
+      // Step 20: one CompanyUsage Durable Object per company, counting what it
+      // has used of its plan this month (src/state/company-usage.ts). Reached
+      // only through companyUsage(ctx) in src/state/company-usage-client.ts.
+      COMPANY_USAGE: bindings.durableObject({ worker: environment.worker, exportName: "CompanyUsage" }),
+
       // Step 12: the PRODUCER side of the import queue. bulk_import_orders
       // sends each batch of CSV rows here (env.ORDER_IMPORTS.sendBatch), typed
       // by the message schema in src/imports/messages.ts. Created with:
@@ -348,6 +353,7 @@ export default defineConfig(({ mode }) => {
     // the Workers Free plan, and the one Cloudflare recommends for new classes.
     exports: {
       UserState: exports.durableObject({ storage: "sqlite" }),
+      CompanyUsage: exports.durableObject({ storage: "sqlite" }), // step 20
       // Step 13: the class that builds year-end sales reports, a
       // WorkflowEntrypoint. Cloudflare creates the Workflow on deploy; its
       // runs keep their saved steps across crashes and redeploys.

@@ -8,7 +8,7 @@ import { getAuth } from "./auth/auth";
 import { missingMethodScope, STOCKROOM_SCOPES } from "./auth/scopes";
 import { acceptInvitePage, consentPage, selectAccountPage, selectCompanyPage, signedInPage, signInPage } from "./auth/pages";
 import { ssoSetupAction, ssoSetupPage } from "./auth/sso-setup";
-import { billingAction, plansPage } from "./billing/pages";
+import { billingAction, plansPage, upgradePage } from "./billing/pages";
 import { stripeWebhook } from "./billing/webhook";
 import { handleEventBatch, handleEventDeadLetters } from "./events/delivery";
 import { checkEventsNameHeader } from "./events/extension";
@@ -23,6 +23,8 @@ import { resolveTenant, tenantFrom, toAuthInfo, tokenScopes } from "./tenant/con
 // `exports`). The handler below stays stateless; tools reach a user's object
 // through userState(ctx) in src/state/user-state-client.ts.
 export { UserState } from "./state/user-state";
+// Step 20: counts each company's monthly usage.
+export { CompanyUsage } from "./state/company-usage";
 // Step 13: the same goes for the Workflow class (declared under `exports` in
 // cloudflare.config.ts), which builds year-end sales reports.
 export { SalesReportWorkflow } from "./reports/workflow";
@@ -108,11 +110,13 @@ export default {
     const setupAction = /^\/sso-setup\/(register|dns|verify)$/.exec(pathname);
     if (setupAction && request.method === "POST") return ssoSetupAction(request, setupAction[1]);
 
-    // Step 20: payment happens on the web, never in the chat. The first two
-    // are for a signed-in admin's browser; the third is for Stripe, which has
+    // Step 20: payment happens on the web, never in the chat. The first
+    // are for a signed-in admin's browser; the last is for Stripe, which has
     // no sign-in and proves itself with a signature (src/billing/webhook.ts).
     const billing = /^\/billing\/(checkout|portal)$/.exec(pathname);
     if (billing && request.method === "POST") return billingAction(request, billing[1]);
+    const upgrade = /^\/billing\/checkout\/([0-9a-f-]{36})$/.exec(pathname);
+    if (upgrade && request.method === "GET") return upgradePage(request, upgrade[1]);
     if (pathname === "/stripe/webhook" && request.method === "POST") {
       const capped = await capBody(request, MAX_WEBHOOK_BODY_BYTES);
       return capped.ok ? stripeWebhook(capped.request) : new Response("Too large", { status: 413 });

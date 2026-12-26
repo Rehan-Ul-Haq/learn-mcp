@@ -5,6 +5,7 @@ import type {
   DashboardView,
   ListOrdersOutput,
   OrderFormOutput,
+  PlanOutput,
   ReportStatusView,
   SalesSummaryOutput,
   SavedReport,
@@ -228,9 +229,27 @@ const chart = (show: string) => ({ type: "chart", show });
 const table = (show: string) => ({ type: "table", show });
 const dashboard = (label: string, input: Record<string, unknown>, more: Partial<Scenario> = {}): Scenario => ({ widget: "dashboard", label: `Dashboard: ${label}`, input, result: ok("dashboard", dashboardFor(input)), ...more });
 
+// ---- step 20: the plan and its usage -------------------------------------------
+const plan = (more: Partial<PlanOutput> = {}): PlanOutput => ({
+  plan: "Pro",
+  price_usd: 29,
+  month: "2026-12",
+  resets_on: "2027-01-01",
+  usage: [
+    { what: "tool calls", used: 1240, limit: 3000, left: 1760 },
+    { what: "report months", used: 24, limit: 60, left: 36 },
+    { what: "imported rows", used: 0, limit: 2000, left: 2000 },
+  ],
+  notice: null,
+  can_change: true,
+  plans_url: "https://learn-mcp-step-20.example.workers.dev/plans",
+  ...more,
+});
+const USED_UP = plan({ plan: "Free", price_usd: 0, can_change: false, usage: [{ what: "tool calls", used: 200, limit: 200, left: 0 }, { what: "report months", used: 6, limit: 12, left: 6 }, { what: "imported rows", used: 100, limit: 100, left: 0 }] });
+
 // Each scenario: which widget, what the model "called" it with, and its result.
 export interface Scenario {
-  widget: "orders-table" | "sales-chart" | "order-form" | "task-status" | "dashboard";
+  widget: "orders-table" | "sales-chart" | "order-form" | "task-status" | "dashboard" | "plan";
   label: string;
   input: Record<string, unknown>;
   result: Result;
@@ -239,6 +258,9 @@ export interface Scenario {
 }
 
 export const SCENARIOS: Scenario[] = [
+  { widget: "plan", label: "Plan: an admin, with some left", input: {}, result: ok("plan", plan()) },
+  { widget: "plan", label: "Plan: a member, limits reached", input: {}, result: ok("plan", USED_UP) },
+  { widget: "plan", label: "Plan: cancelled, and the browser won't open", input: {}, result: ok("plan", plan({ notice: "The plan was cancelled. It stays until 2027-01-14, then the company moves to Free." })), failCalls: true },
   { widget: "orders-table", label: "Orders: two pages (Next, Previous), hostile name", input: { from: "2026-08-01", limit: 4 }, result: ok("4 orders", ORDERS_PAGE_1) },
   { widget: "orders-table", label: "Orders: the model paged ahead", input: { cursor: "page-2" }, result: ok("The last orders", ORDERS_PAGE_2) },
   { widget: "orders-table", label: "Orders: none match", input: { customer: "nobody" }, result: ok("No orders match", { orders: [], next_cursor: null }) },

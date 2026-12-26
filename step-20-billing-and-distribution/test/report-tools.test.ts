@@ -12,6 +12,7 @@ import { env } from "cloudflare:workers";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { requireConnector, withOwnerDb } from "./helpers/db";
 import { connectMemberOf, connectNewUser, type Connection, mcpClient } from "./helpers/oauth";
+import { putOnPlan } from "./helpers/plan";
 import { callConfirmed } from "./helpers/confirm";
 
 type Result = Awaited<ReturnType<Client["callTool"]>>;
@@ -42,6 +43,7 @@ describe("the sales report tools", { timeout: 90_000 }, () => {
   beforeAll(async () => {
     requireConnector();
     admin = await connectNewUser(); // the admin of their own new company
+    await putOnPlan(admin.orgId);
     member = await connectMemberOf(admin.orgId);
     await withOwnerDb(async (db) => {
       await db.query("INSERT INTO categories (org_id, name) VALUES ($1, 'Test Staples')", [admin.orgId]);
@@ -232,6 +234,7 @@ describe("the sales report tools", { timeout: 90_000 }, () => {
     });
     // A new company, whose creator is its only admin.
     const owner = await connectNewUser();
+    await putOnPlan(owner.orgId);
     const ownerClient = await connect(owner);
 
     const first = await started(ownerClient);

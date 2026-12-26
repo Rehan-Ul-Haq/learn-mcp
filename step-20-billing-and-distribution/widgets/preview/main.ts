@@ -5,6 +5,7 @@ import { version } from "../../package.json";
 import dashboard from "../dist/dashboard/index.html?raw";
 import orderForm from "../dist/order-form/index.html?raw";
 import ordersTable from "../dist/orders-table/index.html?raw";
+import plan from "../dist/plan/index.html?raw";
 import salesChart from "../dist/sales-chart/index.html?raw";
 import taskStatus from "../dist/task-status/index.html?raw";
 import { createdOrder, dashboardFor, ORDERS_PAGE_1, ORDERS_PAGE_2, reportStatus, SCENARIOS, type Scenario, SUMMARIES, toolError } from "./fixtures";
@@ -22,7 +23,7 @@ import { createdOrder, dashboardFor, ORDERS_PAGE_1, ORDERS_PAGE_2, reportStatus,
 // load nothing from anywhere. A page that isn't self-contained shows up blank
 // here, just as it would in the chat.
 
-const HTML = { "orders-table": ordersTable, "sales-chart": salesChart, "order-form": orderForm, "task-status": taskStatus, dashboard } as const;
+const HTML = { "orders-table": ordersTable, "sales-chart": salesChart, "order-form": orderForm, "task-status": taskStatus, dashboard, plan } as const;
 
 // How many times the TaskStatus widget has asked get_report_status, so the
 // fake report moves on a page each time. Reset for each scenario shown.
@@ -80,7 +81,7 @@ async function show() {
   const bridge = new AppBridge(
     null,
     { name: "Stockroom preview host", version },
-    { serverTools: {}, updateModelContext: { text: {} } },
+    { serverTools: {}, openLinks: {}, updateModelContext: { text: {} } },
     { hostContext: { theme } },
   );
   bridge.oninitialized = () => {
@@ -97,6 +98,10 @@ async function show() {
     note(`updateModelContext ${JSON.stringify(params.content ?? params.structuredContent)}`);
     return {};
   };
+  bridge.onopenlink = async ({ url }) => {
+    note(`openLink ${url}`);
+    return { isError: scenario.failCalls === true };
+  };
   bridge.onmessage = async (params) => {
     note(`sendMessage ${JSON.stringify(params.content)}`);
     return {};
@@ -107,6 +112,11 @@ async function show() {
   await bridge.connect(new PostMessageTransport(frame.contentWindow!, frame.contentWindow!));
   current = { bridge, frame };
 }
+
+// /preview/?scenario=2&theme=dark opens on that one.
+const wanted = new URLSearchParams(location.search);
+scenarioSelect.value = SCENARIOS[Number(wanted.get("scenario"))] ? String(Number(wanted.get("scenario"))) : "0";
+if (wanted.get("theme") === "dark") themeSelect.value = "dark";
 
 scenarioSelect.addEventListener("change", () => void show());
 themeSelect.addEventListener("change", () => void show());

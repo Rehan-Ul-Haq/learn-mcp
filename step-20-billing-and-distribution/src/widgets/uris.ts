@@ -7,3 +7,4 @@ export const SALES_CHART_URI = "ui://stockroom/sales-chart.html";
 export const ORDER_FORM_URI = "ui://stockroom/order-form.html";
 export const TASK_STATUS_URI = "ui://stockroom/task-status.html";
 export const DASHBOARD_URI = "ui://stockroom/dashboard.html"; // step 19
+export const PLAN_URI = "ui://stockroom/plan.html"; // step 20

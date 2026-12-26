@@ -43,6 +43,9 @@ export const reportParamsSchema = z.strictObject({
   // months or less, or the user already confirmed it (confirm_large_report,
   // for clients without Tasks). False makes the run ask through the task.
   confirmed: z.boolean(),
+  // Step 20: the rank of the plan the report was started on. The run stops at
+  // its next check if the company has moved to a lower one (src/billing/gate.ts).
+  planRank: z.number().int().min(0),
 });
 export type ReportParams = z.infer<typeof reportParamsSchema>;
 

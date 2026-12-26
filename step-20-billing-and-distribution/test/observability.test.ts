@@ -9,6 +9,7 @@ import { DatabaseError } from "../src/db/client";
 import { withSpan } from "../src/observability/spans";
 import { requireConnector, withOwnerDb } from "./helpers/db";
 import { call, type Connection, connectMemberOf, connectNewUser, jwtPayload } from "./helpers/oauth";
+import { putOnPlan } from "./helpers/plan";
 import { rpc } from "./helpers/tasks";
 
 type Line = Record<string, unknown> & { event: string; level: string };
@@ -103,7 +104,9 @@ describe("what each tool call logs", { timeout: 60_000 }, () => {
     await env.AUTH_DB.prepare("INSERT INTO tenants (org_id, tier, database_binding) VALUES (?, 'enterprise', 'HYPERDRIVE_MISSING')").bind(broken.orgId).run();
     const { lines, spans } = await record(() => toolCall(broken, "list_orders"));
     expect(callLine(lines)).toMatchObject({ tool: "list_orders", outcome: "error", errorType: "database", level: "error" });
-    expect(spans.find((span) => span.name === "db.transaction")).toMatchObject({ failed: true, attributes: { "error.type": "DatabaseError" } });
+    // Step 20: the first transaction reads the plan, in the shared database, and
+    // works. The company's own is the one that fails.
+    expect(spans.find((span) => span.name === "db.transaction" && span.attributes["stockroom.database"] === "HYPERDRIVE_MISSING")).toMatchObject({ failed: true, attributes: { "error.type": "DatabaseError" } });
   });
 
   it("logs the methods that aren't tools the same way", async () => {
@@ -158,6 +161,7 @@ describe("the spans around a call", { timeout: 60_000 }, () => {
   it("shows a report being handed to its Workflow, and an import to its queue", async () => {
     requireConnector();
     const user = await connectNewUser();
+    await putOnPlan(user.orgId);
     try {
       const report = await record(() => toolCall(user, "generate_sales_report", { from_month: "2024-01", to_month: "2024-02" }));
       expect(report.spans.find((span) => span.name === "workflow.create")?.attributes).toMatchObject({ "stockroom.report_id": expect.stringMatching(/^[0-9a-f-]{36}$/) });

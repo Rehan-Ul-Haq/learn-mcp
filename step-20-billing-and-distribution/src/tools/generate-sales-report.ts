@@ -1,6 +1,7 @@
 import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import type { CallToolResult, McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { costOf, takeUsage } from "../billing/gate";
 import { forTenant } from "../db/tenant";
 import { describePeriod, isLarge, LARGE_REPORT_MONTHS, MAX_MONTHS, monthSchema, monthsIn, type Period, periodDates, periodProblem } from "../reports/period";
 import { startReport } from "../reports/start";
@@ -14,6 +15,7 @@ import { POLL_INTERVAL_MS, TASK_TTL_MS, type TaskObject } from "../tasks/report-
 import type { TenantContext } from "../tenant/context";
 import { TASK_STATUS_URI } from "../widgets/uris";
 import { appToolScope, needs } from "../auth/scopes";
+import { confirmAction, confirmationArgument } from "../security/confirm";
 
 // Step 14: a sales report for any period of up to 24 months, as an MCP task.
 //
@@ -58,7 +60,8 @@ export function registerGenerateSalesReport(server: McpServer, ctx: TenantContex
         "MCP tasks this returns a task that you can follow until the report is ready; a report longer than " +
         `${LARGE_REPORT_MONTHS} months asks the user to confirm its size first, through the task. Otherwise it returns ` +
         "a report ID to check with get_report_status. Once built, a company admin approves it with approve_report. " +
-        "A user can build one report at a time. " +
+        "A user can build one report at a time. Each month it covers counts toward the company's monthly plan; one that uses " +
+        "a large share of it asks the user to confirm first, in a form, or with a token to send back as `confirmation`. " +
         `Counts toward the user's limit of ${WRITE_LIMIT} changes a minute.`,
       inputSchema: z.strictObject({
         from_month: monthSchema.describe("The first month of the report, YYYY-MM, such as 2025-07."),
@@ -70,6 +73,7 @@ export function registerGenerateSalesReport(server: McpServer, ctx: TenantContex
             `Only when your app does NOT support MCP tasks: set true after the user has confirmed a report longer than ` +
               `${LARGE_REPORT_MONTHS} months. With tasks, the user confirms through the task instead, and this is ignored.`,
           ),
+        confirmation: confirmationArgument,
       }),
       // No outputSchema: the answer is a task, or a plain result, depending on
       // the client. (The SDK would demand structuredContent on a task.)
@@ -78,7 +82,7 @@ export function registerGenerateSalesReport(server: McpServer, ctx: TenantContex
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
       _meta: { ui: { resourceUri: TASK_STATUS_URI } },
     },
-    async ({ from_month, to_month, confirm_large_report }, extra) => {
+    async ({ from_month, to_month, confirm_large_report, confirmation }, extra) => {
       const limited = await checkWriteLimit(ctx);
       if (limited) return limited;
 
@@ -87,7 +91,21 @@ export function registerGenerateSalesReport(server: McpServer, ctx: TenantContex
       if (wrong) return problem(wrong);
 
       const asTask = clientSupportsTasks(extra);
-      const large = isLarge(period);
+      const months = monthsIn(period);
+
+      // Step 20: what it would use of the plan. Too much: refused, before
+      // anyone is asked. A large share: the person confirms it, seeing the
+      // share. That covers the size question below too, so nobody is asked twice.
+      const cost = await costOf(ctx, "report_months", months);
+      if (!cost.ok) return cost.result;
+      if (cost.large) {
+        const args = { from_month, to_month, ...(confirm_large_report === undefined ? {} : { confirm_large_report }) };
+        const action = `Build a sales report for ${describePeriod(period)}. ${cost.text}`;
+        const confirmed = await confirmAction(ctx, { tool: "generate_sales_report", args, action, typeThis: "REPORT" }, extra, confirmation);
+        // An input_required result isn't a CallToolResult, but the SDK passes it through.
+        if (!confirmed.confirmed) return confirmed.result as CallToolResult;
+      }
+      const large = isLarge(period) && !cost.large;
 
       // The two-call fallback: a long report, a client with no task to ask
       // through, and no confirmation yet. Say the size, start nothing.
@@ -112,14 +130,20 @@ export function registerGenerateSalesReport(server: McpServer, ctx: TenantContex
                 "again with the same months and confirm_large_report: true.",
             },
           ],
-          structuredContent: { needs_confirmation: true, months: monthsIn(period), orders },
+          structuredContent: { needs_confirmation: true, months, orders },
         };
       }
 
       // With a task, a long report asks through the task (the run waits for
       // the answer); without one, the user has just confirmed it.
-      const started = await startReport(ctx, { period, confirmed: !large || !asTask });
-      if (!started.ok) return started.result;
+      // Step 20: the months are taken now, and given back if it doesn't start.
+      const taken = await takeUsage(ctx, { report_months: months });
+      if (!taken.ok) return taken.result;
+      const started = await startReport(ctx, { period, confirmed: !large || !asTask, planRank: taken.plan.rank });
+      if (!started.ok) {
+        await taken.giveBack();
+        return started.result;
+      }
       const { reportId, createdAt } = started;
 
       const summary =

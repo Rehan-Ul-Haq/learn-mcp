@@ -25,7 +25,7 @@ const TEST_OWNER_DATABASE_URL = process.env.DATABASE_URL ?? devVars.DATABASE_URL
 //                             calls, against your step-20-dev branches.
 // A new test file counts as integration until it is listed here.
 const UNIT_TESTS = [
-  "auth-schema", "config", "dashboard-numbers", "db-url", "embeddings", "evals", "event-definitions", "import-csv", "migrations", "redirect-matches",
+  "auth-schema", "company-usage", "config", "dashboard-numbers", "db-url", "embeddings", "evals", "event-definitions", "import-csv", "migrations", "redirect-matches",
   "report-task-mapping", "security-md", "tenant-names", "untrusted", "user-state", "webhook", "widget-library", "widget-logic",
 ].map((name) => `test/${name}.test.ts`);
 const ALL_TESTS = ["test/**/*.test.ts", "tests/**/*.test.ts"];

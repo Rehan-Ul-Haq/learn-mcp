@@ -123,6 +123,27 @@ export async function recordSession(db: DbClient, orgId: string, checkoutId: str
   await db.query(RECORD_SESSION_SQL, [orgId, checkoutId, sessionId]);
 }
 
+// Step 20, instruction 4: an admin asked in the chat to upgrade. The row ties
+// the link they get to them (db/migrations/0019).
+const NEW_REQUEST_SQL = `
+INSERT INTO checkout_sessions (org_id, user_id, plan_id, status, expires_at)
+VALUES ($1, $2, $3, 'requested', now() + interval '1 hour')
+RETURNING checkout_id::text AS id`;
+
+export async function newUpgradeRequest(db: DbClient, orgId: string, userId: string, planId: string): Promise<string> {
+  return (await db.query<{ id: string }>(NEW_REQUEST_SQL, [orgId, userId, planId])).rows[0].id;
+}
+
+const UPGRADE_REQUEST_SQL = `
+SELECT plan_id AS "planId"
+  FROM checkout_sessions
+ WHERE org_id = $1 AND checkout_id = $2::uuid AND user_id = $3 AND status = 'requested' AND expires_at > now()`;
+
+// The plan asked for, only for the person who asked and only for an hour.
+export async function upgradeRequest(db: DbClient, orgId: string, requestId: string, userId: string): Promise<string | null> {
+  return (await db.query<{ planId: string }>(UPGRADE_REQUEST_SQL, [orgId, requestId, userId])).rows[0]?.planId ?? null;
+}
+
 const CLOSE_CHECKOUT_SQL = `
 UPDATE checkout_sessions SET status = 'expired'
  WHERE org_id = $1 AND checkout_id = $2 AND status IN ('starting', 'open')`;

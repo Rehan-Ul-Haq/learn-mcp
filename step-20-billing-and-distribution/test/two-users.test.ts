@@ -19,6 +19,7 @@ import { userState } from "../src/state/user-state-client";
 import { callConfirmed } from "./helpers/confirm";
 import { requireConnector, withOwnerDb } from "./helpers/db";
 import { connectBrowser, connectMemberOf, connectNewUser, type Connection, createCompany, mcpClient } from "./helpers/oauth";
+import { putOnPlan } from "./helpers/plan";
 import { rpc } from "./helpers/tasks";
 import { testWebhookSecret } from "./helpers/webhooks";
 
@@ -74,6 +75,7 @@ describe("two people in one company", { timeout: 90_000 }, () => {
   beforeAll(async () => {
     ana = await connectNewUser();
     await addCatalogue(ana.orgId, "Ana");
+    await putOnPlan(ana.orgId);
     bilal = await connectMemberOf(ana.orgId);
     carol = await connectMemberOf(ana.orgId, undefined, "admin");
     [anaClient, bilalClient, carolClient] = [await connect(ana), await connect(bilal), await connect(carol)];

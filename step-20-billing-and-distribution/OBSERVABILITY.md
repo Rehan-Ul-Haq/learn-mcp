@@ -11,6 +11,8 @@ For whoever is looking after `learn-mcp-step-20` (production). Step 20 has no st
 | "I can't connect" or "it keeps asking me to sign in" | `mcp.refused` lines, by `reason` | `not_signed_in` once is how every connection starts; over and over means sign-in isn't finishing. `not_a_member`: they were removed from the company. `insufficient_scope`: reconnect the app and approve the scope it names |
 | "It's slow" | the trace of a slow `tool.call` | The longest span is the answer: `db.connect` (Neon waking up), one `db.query` (a slow statement), `ai.embed` (Workers AI) |
 | "The assistant uses the wrong tool" | not an error, so nothing is logged as one | Run `npm run evals` and compare with the last results in `evals/`. Many `invalid_input` for one tool also point to a confusing description |
+| "It says our plan has run out" | `tool.call` with `outcome` = `plan_limit`, by `orgId` | The company used its month. `get_my_plan` shows the counts; an admin upgrades at `/plans` |
+| "I paid, but we're still on Free" | `stripe.handled`, `stripe.refused` and `stripe.failed` lines | No line: Stripe never called, so check the webhook's address and events in Stripe. `stripe.refused` with `bad_signature`: `STRIPE_WEBHOOK_SECRET` is wrong. `stripe.failed`: Stripe will send it again; resend it from its Dashboard once fixed. `not_ours`: the checkout wasn't started here |
 | "It says I'm doing too much" | `tool.call` with `outcome` = `rate_limited` | 120 reads, 20 searches or 20 changes a minute per user |
 | "My import is stuck" | `import.*` lines with its `importId` | `import.retry`: the database wasn't answering, it will try again. `import.dead_lettered`: it gave up, and `get_import_status` shows the rows |
 | "My report never finished" | `report.*` lines with its `reportId` | `report.failed`, `report.refused` or `report.expired` says why. No line after `report.queued`: look at the Workflow run, whose ID is the report's ID |
@@ -42,7 +44,7 @@ Every `tools/call` leaves exactly one, even when the tool doesn't exist or its a
 }
 ```
 
-- `outcome`: `ok`, `error`, `refused` (by role or rule), `confirmation_needed`, `input_required` (a form was shown) or `rate_limited`.
+- `outcome`: `ok`, `error`, `refused` (by role or rule), `confirmation_needed`, `input_required` (a form or a link was shown), `rate_limited` or `plan_limit` (the company's month is used up).
 - `method.call` is the same line for the Tasks and Events methods, with `method` instead of `tool`.
 - Every other line is one JSON object too, with an `event` name such as `import.batch_done`.
 

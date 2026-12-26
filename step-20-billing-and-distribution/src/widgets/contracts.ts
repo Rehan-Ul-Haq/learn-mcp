@@ -247,3 +247,24 @@ export type DashboardOutput = z.infer<typeof dashboardOutput>;
 // The screen checks each part on its own, so one it doesn't know (a newer
 // server's, say) is named as such and the others are still drawn.
 export const dashboardScreen = z.object({ ...dashboardFrame, parts: z.array(z.unknown()) });
+
+// get_my_plan (step 20): the company's plan and what it has used this month.
+// plans_url is a web page: the screen links to it and never holds a checkout.
+export const planOutput = z.object({
+  plan: z.string().describe("The plan's name: Free, Pro or Team."),
+  price_usd: z.number().describe("US dollars a month."),
+  month: z.string().describe("The month counted, YYYY-MM."),
+  resets_on: z.string().describe("The day the counts start again, YYYY-MM-DD."),
+  usage: z.array(
+    z.object({
+      what: z.string(),
+      used: z.number(),
+      limit: z.number(),
+      left: z.number(),
+    }),
+  ),
+  notice: z.string().nullable().describe("Something the user should know: a plan that ends, or a payment that failed."),
+  can_change: z.boolean().describe("True if this user is a company admin, who may change the plan."),
+  plans_url: z.string().describe("The web page where an admin changes the plan. It opens in the browser."),
+});
+export type PlanOutput = z.infer<typeof planOutput>;

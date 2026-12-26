@@ -112,7 +112,7 @@ async function newReport(starter: string, year = YEAR): Promise<ReportParams> {
   await forTenant(COMPANY, (db) => db.query(INSERT_REPORT_SQL, [ORG, reportId, starter, requestId, year, dates.from, dates.to]), {
     write: true,
   });
-  return { v: 2, tenant: { orgId: ORG, userId: starter, requestId }, reportId, period, confirmed: true };
+  return { v: 2, tenant: { orgId: ORG, userId: starter, requestId }, reportId, period, confirmed: true, planRank: 0 };
 }
 
 type Row = {
@@ -399,6 +399,7 @@ describe("the sales report Workflow", { timeout: 90_000 }, () => {
       reportId,
       period,
       confirmed: true,
+      planRank: 0,
     };
     await forTenant(
       RETAILER,

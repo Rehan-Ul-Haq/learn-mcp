@@ -318,6 +318,8 @@ describe("4. tools", { timeout: 180_000 }, () => {
     update_company_playbook: "the playbook, not sales; test/skills.test.ts",
     invite_member: "writes the auth database (D1); test/company-tools.test.ts",
     remove_member: "writes the auth database (D1); test/company-tools.test.ts",
+    get_my_plan: "the plan and its usage (Neon's billing tables and a Durable Object), not sales; test/plan-limits.test.ts",
+    upgrade_plan: "writes a request to pay, not sales; test/upgrade-plan.test.ts",
     create_order: "writes; checked below for identical not-found answers, and in test/create-order.test.ts",
     add_policy_document: "writes the company's own documents; test/add-policy-document.test.ts",
     // Step 11: the draft lives in the user's UserState Durable Object, not in

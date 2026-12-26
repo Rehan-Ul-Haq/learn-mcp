@@ -91,7 +91,7 @@ export const PROBLEM_LABELS = {
   ambiguous_customer: "more than one customer with that name",
   unknown_product: "no product with that name",
   ambiguous_product: "product name matches more than one product",
-  refused: "stopped: the user lost the right to import",
+  refused: "stopped: the user's role or the company's plan no longer allows it",
   dead_letter: "the server couldn't process it after 4 tries",
 } as const;
 export type ImportProblem = keyof typeof PROBLEM_LABELS;

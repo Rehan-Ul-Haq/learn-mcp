@@ -9,10 +9,11 @@ import type { McpUiResourceMeta } from "@modelcontextprotocol/ext-apps";
 import dashboardHtml from "../../widgets/dist/dashboard/index.html?raw";
 import orderFormHtml from "../../widgets/dist/order-form/index.html?raw";
 import ordersTableHtml from "../../widgets/dist/orders-table/index.html?raw";
+import planHtml from "../../widgets/dist/plan/index.html?raw";
 import salesChartHtml from "../../widgets/dist/sales-chart/index.html?raw";
 import taskStatusHtml from "../../widgets/dist/task-status/index.html?raw";
 import { CATALOG, type WidgetKind } from "./catalog";
-import { DASHBOARD_URI, ORDER_FORM_URI, ORDERS_TABLE_URI, SALES_CHART_URI, TASK_STATUS_URI } from "./uris";
+import { DASHBOARD_URI, ORDER_FORM_URI, ORDERS_TABLE_URI, PLAN_URI, SALES_CHART_URI, TASK_STATUS_URI } from "./uris";
 
 // The screens this server can show. Each is a fixed screen (book lesson
 // 20.10): the model picks which one, by calling the tool that points to it,
@@ -74,6 +75,16 @@ const SCREENS: { uri: string; name: string; kinds: WidgetKind[]; description: st
       "One screen made of the parts that answer the user's question: headline figures, charts, tables and reports, " +
       "for a period the user can change. Shown with show_dashboard.",
     html: dashboardHtml,
+  },
+  {
+    // Step 20. It shows and links; paying happens on the web, never here.
+    uri: PLAN_URI,
+    name: "Plan and usage",
+    kinds: ["kpi"],
+    description:
+      "The company's plan and how much of this month's limits it has used, with a button that opens the plans page in " +
+      "the browser. Shown with get_my_plan.",
+    html: planHtml,
   },
 ];
 

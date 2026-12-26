@@ -4,6 +4,8 @@
 //
 //   GET  /plans             the price list, for anyone. For a signed-in admin,
 //                           also each of their companies' plans, with buttons
+//   GET  /billing/checkout/<id>  where upgrade_plan's link opens: one plan, one
+//                           company, one button, only for the admin who asked
 //   POST /billing/checkout  makes a Stripe Checkout session and answers with its address
 //   POST /billing/portal    the same for Stripe's customer portal
 //
@@ -21,7 +23,7 @@ import { loadMembership } from "../tenant/context";
 import { TENANT_ID } from "../tenant/names";
 import { openPortal, startCheckout } from "./checkout";
 import { isPaid, type Plan, PRICE_LIST } from "./plans";
-import { type CompanyPlan, companyPlan, forBilling } from "./store";
+import { type CompanyPlan, companyPlan, forBilling, upgradeRequest } from "./store";
 import { BillingError } from "./stripe";
 
 const number = (n: number) => n.toLocaleString("en-US");
@@ -94,6 +96,54 @@ function companySection(company: Company, current: CompanyPlan): string {
     <p>Current plan: <strong>${escapeHtml(plan.name)}</strong>.</p>
     ${notes.map((note) => `<p class="warning">${escapeHtml(note)}</p>`).join("")}
     ${upgrades}${manage}</section>`;
+}
+
+// The page upgrade_plan sends an admin to. Not Stripe's own address, for the
+// reasons in the MCP spec: whoever opens the link must be the person who asked
+// (it could be forwarded, or be somebody's trap), and a link must not already
+// be signed in to anything. So this page checks the browser's own sign-in, that
+// it is the same person, and that they are an admin of the company right now.
+// Opening it changes nothing; the button goes on to Stripe.
+export async function upgradePage(request: Request, requestId: string): Promise<Response> {
+  const session = await getAuth().api.getSession({ headers: request.headers });
+  if (!session) {
+    return page(
+      "Change your plan",
+      `<h1>Change your plan</h1>
+       <p>Sign in with the same account you use in Claude or ChatGPT.</p>
+       <p><a href="/sign-in?return_to=${encodeURIComponent(`/billing/checkout/${requestId}`)}">Sign in</a></p>`,
+      "",
+      401,
+    );
+  }
+  const userId = session.user.id;
+  for (const company of await listCompanies(env.AUTH_DB, userId)) {
+    if (company.role !== "admin") continue;
+    const planId = await forBilling(company.id, (db) => upgradeRequest(db, company.id, requestId, userId));
+    const plan = PRICE_LIST.find((p) => p.id === planId);
+    if (plan === undefined) continue;
+    return page(
+      "Change your plan",
+      `<h1>${escapeHtml(plan.name)} for ${escapeHtml(company.name)}</h1>
+       <p><strong>${price(plan)}</strong>: ${number(plan.toolCalls)} tool calls, ${number(plan.reportMonths)} report months and
+          ${number(plan.importRows)} imported rows a month, for everyone in the company.</p>
+       <p class="muted">Signed in as ${escapeHtml(session.user.email)}. You pay on Stripe's own page, and the plan changes once Stripe confirms it.</p>
+       <form data-action="checkout" data-company="${escapeHtml(company.id)}" data-plan="${escapeHtml(plan.id)}"><button type="submit">Continue to Stripe</button></form>
+       <p><a href="/plans">See all plans</a></p>
+       <p class="error" id="error" role="alert"></p>`,
+      PLANS_SCRIPT,
+    );
+  }
+  // One answer for every reason, so a link tells a stranger nothing.
+  return page(
+    "Link not valid",
+    `<h1>This link isn't valid</h1>
+     <p>It works for an hour, and only for the company admin who asked for it. You're signed in as
+        <strong>${escapeHtml(session.user.email)}</strong>.</p>
+     <p><a href="/plans">See the plans</a></p>`,
+    "",
+    404,
+  );
 }
 
 // Asks our own server for Stripe's address, then goes there.

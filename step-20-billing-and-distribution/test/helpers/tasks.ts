@@ -27,7 +27,7 @@ export async function rpc(
   token: string,
   method: string,
   params: Record<string, unknown>,
-  { tasks = true, mcpName, elicitation = false }: { tasks?: boolean; mcpName?: string; elicitation?: boolean } = {},
+  { tasks = true, mcpName, elicitation = false, links = false }: { tasks?: boolean; mcpName?: string; elicitation?: boolean; links?: boolean } = {},
 ): Promise<Rpc> {
   const nameHeader =
     mcpName ??
@@ -49,7 +49,8 @@ export async function rpc(
         // tools ask through a form instead of the two-call fallback.
         "io.modelcontextprotocol/clientCapabilities": {
           ...(tasks ? { extensions: { [TASKS]: {} } } : {}),
-          ...(elicitation ? { elicitation: { form: {} } } : {}),
+          // Step 20: `links` declares URL-mode elicitation as well.
+          ...(elicitation || links ? { elicitation: { ...(elicitation ? { form: {} } : {}), ...(links ? { url: {} } : {}) } } : {}),
         },
       },
     },

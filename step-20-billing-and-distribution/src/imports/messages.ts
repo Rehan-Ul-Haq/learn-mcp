@@ -50,6 +50,9 @@ export const orderImportMessageSchema = z.strictObject({
   v: z.literal(1),
   tenant: tenantEnvelopeSchema,
   importId: z.uuid(),
+  // Step 20: the rank of the plan the import was started on. The consumer stops
+  // if the company has moved to a lower one since (src/billing/gate.ts).
+  planRank: z.number().int().min(0),
   batchNo: z.number().int().min(1),
   orders: z
     .array(importOrderSchema)

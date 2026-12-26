@@ -11,8 +11,12 @@
 //        a tool that writes                          its own WRITE_LIMIT check,
 //                                                    already inside the tool
 //      A refused call never reaches the tool.
-//   2. runs the tool as it was written.
-//   3. records one audit row: who, which tool, when, how it ended, how long
+//   2. step 20: takes one call from the company's plan for the month
+//      (src/billing/gate.ts), unless the tool is in ALWAYS_AVAILABLE. Over the
+//      limit, the call never reaches the tool either.
+//   3. runs the tool as it was written. If that did nothing (it only asked for
+//      a confirmation, or failed on our side), the call is given back.
+//   4. records one audit row: who, which tool, when, how it ended, how long
 //      it took, and a digest of the arguments (src/security/audit.ts).
 //
 // Doing it here, not in each tool, means a tool added later is limited and
@@ -27,15 +31,21 @@
 // description or a broken client shows up.
 
 import type { McpServer } from "@modelcontextprotocol/server";
+import { takeUsage } from "../billing/gate";
 import { observeCall } from "../observability/calls";
 import { checkLimit } from "../state/rate-limit";
 import type { TenantContext } from "../tenant/context";
 import { recordAudit } from "./audit";
 import { errorForLog } from "./log";
-import { errorTypeOf, outcomeOf } from "./outcome";
+import { errorTypeOf, type Outcome, outcomeOf } from "./outcome";
 
 // The tools that embed the question with Workers AI on every call.
 export const SEARCH_TOOLS: ReadonlySet<string> = new Set(["search_sales_policy", "find_products"]);
+
+// Step 20: free of the plan's limits, so a company that has reached one can
+// still see its plan, pay for a better one, see who it is signed in as, and
+// follow work it has already started. The per-minute limit still holds.
+export const ALWAYS_AVAILABLE: ReadonlySet<string> = new Set(["get_my_plan", "upgrade_plan", "whoami", "get_report_status", "get_import_status"]);
 
 type Register = McpServer["registerTool"];
 type Handler = (request: { params: { name: string } }, call: object) => Promise<unknown>;
@@ -61,7 +71,7 @@ export function instrumentTools(server: McpServer, ctx: TenantContext): void {
       const call = params[params.length - 1] as object;
       let result: unknown;
       try {
-        result = (kind === null ? null : await checkLimit(ctx, kind)) ?? (await handler(...params));
+        result = (kind === null ? null : await checkLimit(ctx, kind)) ?? (await onPlan(ctx, name, () => handler(...params)));
         ran.set(call, { result });
         return result;
       } catch (error) {
@@ -76,6 +86,28 @@ export function instrumentTools(server: McpServer, ctx: TenantContext): void {
   // A typed override would need every overload of registerTool; the wrapper
   // only passes the same three arguments through, so this cast is safe.
   server.registerTool = wrapped as unknown as Register;
+}
+
+// The endings that did nothing for the company, so they don't cost it a call.
+const NOT_COUNTED: ReadonlySet<Outcome> = new Set(["input_required", "confirmation_needed", "rate_limited", "plan_limit"]);
+
+// Step 20: runs the tool if the company's plan has a call left. The call is
+// taken first and given back after, never the other way round: twenty calls at
+// once can then never pass the limit together.
+async function onPlan(ctx: TenantContext, name: string, run: () => unknown): Promise<unknown> {
+  if (ALWAYS_AVAILABLE.has(name)) return run();
+  const taken = await takeUsage(ctx, { tool_calls: 1 });
+  if (!taken.ok) return taken.result;
+  let result: unknown;
+  try {
+    result = await run();
+  } catch (error) {
+    await taken.giveBack();
+    throw error;
+  }
+  // errorTypeOf names one of OUR services that failed (database, queue, ...).
+  if (NOT_COUNTED.has(outcomeOf(result)) || errorTypeOf(result) !== undefined) await taken.giveBack();
+  return result;
 }
 
 // Wraps the SDK's tools/call handler, which it installs when the first tool is

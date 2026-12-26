@@ -33,7 +33,7 @@ export type Started = { ok: true; reportId: string; requestId: string; createdAt
 
 export async function startReport(
   ctx: TenantContext,
-  report: { period: Period; confirmed: boolean },
+  report: { period: Period; confirmed: boolean; planRank: number },
 ): Promise<Started> {
   const reportId = crypto.randomUUID();
   const requestId = crypto.randomUUID();
@@ -101,6 +101,7 @@ export async function startReport(
     reportId,
     period: report.period,
     confirmed: report.confirmed,
+    planRank: report.planRank,
   };
   try {
     await withSpan("workflow.create", { "stockroom.report_id": reportId, "stockroom.request_id": requestId }, () => env.SALES_REPORT.create({ id: reportId, params }));

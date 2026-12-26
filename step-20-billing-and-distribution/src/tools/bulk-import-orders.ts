@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import type { CallToolResult, McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { costOf, takeUsage } from "../billing/gate";
 import { forTenant } from "../db/tenant";
 import { packOrders, parseOrderCsv } from "../imports/csv";
 import { EARLIEST_IMPORT_DATE } from "../imports/consumer";
@@ -51,7 +52,7 @@ export function registerBulkImportOrders(server: McpServer, ctx: TenantContext):
         `product's exact name; quantity a whole number. Up to ${MAX_IMPORT_ROWS} rows and ${MAX_LINES} lines per order. ` +
         "Prices come from each product's current list price; the CSV can't set them. Returns an import ID at once: " +
         "the orders are saved over the next minutes, so check progress and failed rows with get_import_status. Each " +
-        "call starts a new import, so don't send the same CSV twice. " +
+        "call starts a new import, so don't send the same CSV twice. Each row counts toward the company's monthly plan. " +
         `${CONFIRMATION_NOTE} ` +
         `Counts toward the user's limit of ${WRITE_LIMIT} changes a minute.`,
       inputSchema: z.strictObject({
@@ -81,6 +82,10 @@ export function registerBulkImportOrders(server: McpServer, ctx: TenantContext):
       const parsed = parseOrderCsv(csv);
       if (!parsed.ok) return problemResult(parsed.message);
 
+      // Step 20: an import that doesn't fit the plan isn't even asked about.
+      const cost = await costOf(ctx, "import_rows", parsed.rows);
+      if (!cost.ok) return cost.result;
+
       // Step 16 (SECURITY.md R2): an import can't be undone in one step; the
       // person types IMPORT. Bound to this exact CSV, and single use, so the
       // same confirmation can never import it twice.
@@ -89,13 +94,16 @@ export function registerBulkImportOrders(server: McpServer, ctx: TenantContext):
         {
           tool: "bulk_import_orders",
           args: { csv },
-          action: `Import ${parsed.orders.length} order(s) (${parsed.rows} CSV row(s)) into your company's sales data, in the background. They can't be removed in one step.`,
+          action: `Import ${parsed.orders.length} order(s) (${parsed.rows} CSV row(s)) into your company's sales data, in the background. They can't be removed in one step. ${cost.text}`,
           typeThis: "IMPORT",
         },
         call,
         confirmation,
       );
       if (!confirmed.confirmed) return confirmed.result;
+      // Taken only now, after the person agreed; given back if nothing is queued.
+      const rows = await takeUsage(ctx, { import_rows: parsed.rows });
+      if (!rows.ok) return rows.result;
 
       const importId = crypto.randomUUID();
       const requestId = crypto.randomUUID();
@@ -107,6 +115,7 @@ export function registerBulkImportOrders(server: McpServer, ctx: TenantContext):
           { write: true },
         );
       } catch (error) {
+        await rows.giveBack();
         return databaseErrorResult(error);
       }
 
@@ -116,6 +125,7 @@ export function registerBulkImportOrders(server: McpServer, ctx: TenantContext):
         v: 1,
         tenant: { orgId: ctx.orgId, userId: ctx.userId, requestId },
         importId,
+        planRank: rows.plan.rank,
         batchNo: i + 1,
         orders,
       }));
@@ -128,6 +138,7 @@ export function registerBulkImportOrders(server: McpServer, ctx: TenantContext):
         // Some messages may already be on the queue. Marking the import
         // stops the consumer from saving them (it treats queue_failed like a
         // refusal), so the user can simply import the CSV again.
+        await rows.giveBack();
         console.error({ event: "import.send_failed", importId, requestId, ...errorForLog(error) });
         await forTenant(
           ctx,

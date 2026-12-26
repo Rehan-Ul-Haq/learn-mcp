@@ -183,6 +183,7 @@ describe("packOrders", () => {
         v: 1,
         tenant: { orgId: "org_a", userId: "user_a", requestId: "r" },
         importId: crypto.randomUUID(),
+        planRank: 0,
         batchNo: i + 1,
         orders: batch,
       };

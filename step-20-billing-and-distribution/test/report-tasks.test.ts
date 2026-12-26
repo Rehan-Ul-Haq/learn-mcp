@@ -16,6 +16,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { CONFIRM_EVENT } from "../src/reports/params";
 import { requireConnector, withOwnerDb } from "./helpers/db";
 import { connectMemberOf, connectNewUser, type Connection } from "./helpers/oauth";
+import { putOnPlan } from "./helpers/plan";
 import { type RpcError, rpc, TASKS } from "./helpers/tasks";
 
 type Task = {
@@ -68,6 +69,7 @@ describe("sales reports as MCP tasks", { timeout: 120_000 }, () => {
   beforeAll(async () => {
     requireConnector();
     admin = await connectNewUser(); // the admin of their own new company
+    await putOnPlan(admin.orgId);
     await withOwnerDb(async (db) => {
       await db.query("INSERT INTO categories (org_id, name) VALUES ($1, 'Test Staples')", [admin.orgId]);
       await db.query(

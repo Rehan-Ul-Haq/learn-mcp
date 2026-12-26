@@ -11,7 +11,7 @@ import { MAX_FORM_CHOICES } from "../src/sales/catalog";
 import { fitToBudget, summaryText } from "../src/tools/open-order-form";
 import { RESULT_BUDGET, resultSize } from "../src/widgets/budget";
 import type { OrderFormOutput } from "../src/widgets/contracts";
-import { DASHBOARD_URI, ORDER_FORM_URI, ORDERS_TABLE_URI, SALES_CHART_URI, TASK_STATUS_URI } from "../src/widgets/uris";
+import { DASHBOARD_URI, ORDER_FORM_URI, ORDERS_TABLE_URI, PLAN_URI, SALES_CHART_URI, TASK_STATUS_URI } from "../src/widgets/uris";
 import { call, connectNewUser, mcpClient } from "./helpers/oauth";
 
 // Which tool shows which screen. Every other tool shows none.
@@ -21,6 +21,7 @@ const LINKS: Record<string, string> = {
   open_order_form: ORDER_FORM_URI,
   generate_sales_report: TASK_STATUS_URI, // step 14
   show_dashboard: DASHBOARD_URI, // step 19
+  get_my_plan: PLAN_URI, // step 20
 };
 const WIDGETS = Object.values(LINKS);
 
@@ -49,7 +50,7 @@ describe("the widgets", { timeout: 30_000 }, () => {
     expect(ana.getServerVersion()).toMatchObject({ name: `${name}-dev`, version });
   });
 
-  it("are linked from exactly five tools, by the standard key and the older one", async () => {
+  it("are linked from exactly six tools, by the standard key and the older one", async () => {
     const { tools } = await ana.listTools();
     for (const tool of tools) {
       const ui = (tool._meta?.ui ?? {}) as { resourceUri?: string };

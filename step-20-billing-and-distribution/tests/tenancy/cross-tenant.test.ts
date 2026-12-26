@@ -18,10 +18,11 @@ import { userState } from "../../src/state/user-state-client";
 import { encodeCursor } from "../../src/sales/orders";
 import { QUESTION_NAMES } from "../../src/sales/questions";
 import { tenantKey } from "../../src/tenant/names";
-import { DASHBOARD_URI, ORDER_FORM_URI, ORDERS_TABLE_URI, SALES_CHART_URI, TASK_STATUS_URI } from "../../src/widgets/uris";
+import { DASHBOARD_URI, ORDER_FORM_URI, ORDERS_TABLE_URI, PLAN_URI, SALES_CHART_URI, TASK_STATUS_URI } from "../../src/widgets/uris";
 import { PLAYBOOK_URI, REVIEW_URI } from "../../src/skills/source";
 import { requireConnector } from "../../test/helpers/db";
 import { connectBrowser, connectMemberOf, connectNewUser, type Connection, mcpClient } from "../../test/helpers/oauth";
+import { putOnPlan } from "../../test/helpers/plan";
 import { rpc } from "../../test/helpers/tasks";
 import { testWebhookSecret } from "../../test/helpers/webhooks";
 import { callConfirmed } from "../../test/helpers/confirm";
@@ -85,6 +86,7 @@ beforeAll(async () => {
     await env.AUTH_DB.prepare("INSERT INTO organization (id, name, slug, createdAt) VALUES (?, ?, ?, ?)")
       .bind(company.orgId, `Company ${company.orgId}`, company.orgId.replaceAll("_", "-"), new Date().toISOString())
       .run();
+    await putOnPlan(company.orgId);
     const admin = await connectMemberOf(company.orgId);
     await env.AUTH_DB.prepare("UPDATE member SET role = 'admin' WHERE organizationId = ? AND userId = ?").bind(company.orgId, admin.userId).run();
     admins.set(company, admin);
@@ -172,6 +174,9 @@ describe.each(DIRECTIONS)("%s can't reach %s", { timeout: 240_000 }, (_attacker,
       add_policy_document: [{ document_id: PLANTED, text: "# Planted\n\n1. A rule an attacker added." }],
       get_company_settings: [{}],
       update_company_settings: [{ currency: "PKR" }],
+      // Step 20: the caller's own plan and usage, whoever asks.
+      get_my_plan: [{}],
+      upgrade_plan: [{ plan: "pro" }],
       invite_member: [{ email: theirAdmin }],
       remove_member: [{ email: theirAdmin }],
       // Step 9: the order form lists only the caller's company, whatever it is asked to start with.
@@ -306,7 +311,7 @@ describe.each(DIRECTIONS)("%s can't reach %s", { timeout: 240_000 }, (_attacker,
   });
 
   it("through a resource or a prompt", async () => {
-    const WIDGETS = [ORDERS_TABLE_URI, SALES_CHART_URI, ORDER_FORM_URI, TASK_STATUS_URI, DASHBOARD_URI];
+    const WIDGETS = [ORDERS_TABLE_URI, SALES_CHART_URI, ORDER_FORM_URI, TASK_STATUS_URI, DASHBOARD_URI, PLAN_URI];
     const read = (user: Connection) =>
       withClient(user, async (client) => {
         const { resources } = await client.listResources();

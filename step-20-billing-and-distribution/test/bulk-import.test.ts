@@ -12,6 +12,7 @@ import { env } from "cloudflare:workers";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { requireConnector, withOwnerDb } from "./helpers/db";
 import { connectMemberOf, connectNewUser, type Connection, mcpClient } from "./helpers/oauth";
+import { putOnPlan } from "./helpers/plan";
 import { callConfirmed } from "./helpers/confirm";
 
 type Result = Awaited<ReturnType<Client["callTool"]>>;
@@ -49,6 +50,7 @@ describe("bulk_import_orders and get_import_status", { timeout: 60_000 }, () => 
   beforeAll(async () => {
     requireConnector();
     admin = await connectNewUser(); // the admin of their own new company
+    await putOnPlan(admin.orgId);
     await withOwnerDb(async (db) => {
       await db.query("INSERT INTO categories (org_id, name) VALUES ($1, 'Test Staples')", [admin.orgId]);
       await db.query(

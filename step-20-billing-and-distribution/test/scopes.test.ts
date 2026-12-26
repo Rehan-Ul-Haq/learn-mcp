@@ -31,6 +31,7 @@ const TOOL_SCOPES: Record<string, string> = {
   list_orders: SALES_READ,
   get_sales_summary: SALES_READ,
   show_dashboard: SALES_READ, // step 19
+  get_my_plan: SALES_READ, // step 20
   search_sales_policy: SALES_READ,
   find_products: SALES_READ,
   open_order_form: SALES_READ,
@@ -55,6 +56,7 @@ const TOOL_SCOPES: Record<string, string> = {
   approve_report: COMPANY_ADMIN,
   update_company_playbook: COMPANY_ADMIN,
   list_audit_log: COMPANY_ADMIN, // step 16, instruction 6
+  upgrade_plan: COMPANY_ADMIN, // step 20
 };
 
 // Tokens with fewer scopes than Claude and ChatGPT ask for.

@@ -25,6 +25,8 @@ import { registerListOrders } from "./tools/list-orders";
 import { registerManageMembers } from "./tools/manage-members";
 import { registerOpenOrderForm } from "./tools/open-order-form";
 import { registerShowDashboard } from "./tools/show-dashboard";
+import { registerGetMyPlan } from "./tools/get-my-plan";
+import { registerUpgradePlan } from "./tools/upgrade-plan";
 import { registerWhoAmI } from "./tools/whoami";
 import { registerUpdateCompanyPlaybook } from "./tools/update-company-playbook";
 import { registerWidgetResources } from "./widgets/resources";
@@ -57,7 +59,8 @@ export function createServer({ ctx }: ServerOptions): McpServer {
     version,
   });
 
-  // Step 16: every tool registered below is rate-limited and audited
+  // Step 16: every tool registered below is rate-limited and audited, and
+  // step 20: counted against the company's plan
   // (src/security/instrument.ts). It must come before the first tool.
   instrumentTools(server, ctx);
 
@@ -68,6 +71,9 @@ export function createServer({ ctx }: ServerOptions): McpServer {
   registerManageMembers(server, ctx); // invite and remove: admins only
   registerListAuditLog(server, ctx); // step 16: who did what, admins only
   registerCompanySettings(server, ctx); // everyone reads, admins change
+  // Step 20: the company's plan. Everyone sees it; admins change it, on the web.
+  registerGetMyPlan(server, ctx);
+  registerUpgradePlan(server, ctx);
   // Sales data, for every member of the company.
   registerDescribeSchema(server, ctx);
   registerAnswerBusinessQuestion(server, ctx);

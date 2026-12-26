@@ -102,8 +102,8 @@ interface ConfirmationState {
   // A random ID, recorded when used, so a confirmation works once.
   id: string;
   // "form" for an elicitation's requestState, "token" for the fallback's
-  // token: one can't be used as the other.
-  mode: "form" | "token";
+  // token, "link" for a URL-mode one: none can be used as another.
+  mode: "form" | "token" | "link";
 }
 
 // Asks for, or checks, the person's confirmation of one tool call.
@@ -160,9 +160,54 @@ export async function confirmAction(
   return formsSupported ? askWithForm(codec, call, request) : askForToken(codec, call, request);
 }
 
+// ---- Step 20: sending the person to a page -----------------------------------
+//
+// URL-mode elicitation: the app shows the address and opens it in the browser
+// if the person agrees. It is how a payment starts, because the spec forbids
+// asking for payment details in a form. An "accept" means only that the person
+// opened the page, NOT that they did anything there, so the caller must check
+// for itself (for a payment: what Stripe's webhook has told us).
+//
+// The same seal as above, with a longer life: paying takes longer than typing
+// a word.
+export const LINK_TTL_SECONDS = 60 * 60;
+
+export type LinkAnswer =
+  | { status: "unsupported" } // this app can't open links: give the person the address
+  | { status: "answered"; opened: boolean }
+  | { status: "result"; result: CallToolResult | InputRequiredResult }; // asked, or refused: return it as is
+
+export async function askWithLink(
+  tenant: TenantContext,
+  request: { tool: string; args: Record<string, unknown>; message: string; link: () => Promise<string> },
+  call: ServerContext,
+): Promise<LinkAnswer> {
+  const elicitation = elicitationOf(call);
+  if (elicitation?.url === undefined) return { status: "unsupported" };
+  const codec = await codecFor(tenant, { tool: request.tool, args: request.args }, LINK_TTL_SECONDS);
+  if (codec === null) return { status: "unsupported" };
+
+  const state = call.mcpReq.requestState?.();
+  if (typeof state === "string") {
+    const opened = await open(codec, call, state, "link");
+    if (!opened.ok) return { status: "result", result: withOutcome({ isError: true, content: [{ type: "text", text: opened.message }] }, "refused") };
+    const answer = inputResponse(call.mcpReq.inputResponses, "open");
+    logAnswer(request.tool, answer.kind === "elicit" ? answer.action : "missing");
+    return { status: "answered", opened: answer.kind === "elicit" && answer.action === "accept" };
+  }
+  const requestState = await codec.mint({ v: 1, id: crypto.randomUUID(), mode: "link" }, call);
+  const url = await request.link();
+  return {
+    status: "result",
+    result: inputRequired({ inputRequests: { open: inputRequired.elicitUrl({ message: request.message, url }) }, requestState }),
+  };
+}
+
 // ---- The binding: exactly what a confirmation is tied to -------------------
 
-async function bindingFor(tenant: TenantContext, request: ConfirmationRequest): Promise<string> {
+type Bound = Pick<ConfirmationRequest, "tool" | "args">;
+
+async function bindingFor(tenant: TenantContext, request: Bound): Promise<string> {
   return ["stockroom.confirm.v1", tenant.orgId, tenant.userId, request.tool, await argumentsDigest(request.args)].join("\n");
 }
 
@@ -190,11 +235,11 @@ function canonicalJson(value: unknown): string {
 // company, user, tool and arguments (the SDK's bind only sees the request
 // context, which doesn't carry the tool's arguments). Null if the key is
 // missing or too short: confirmations then fail closed.
-async function codecFor(tenant: TenantContext, request: ConfirmationRequest): Promise<RequestStateCodec<ConfirmationState> | null> {
+async function codecFor(tenant: TenantContext, request: Bound, ttlSeconds = CONFIRMATION_TTL_SECONDS): Promise<RequestStateCodec<ConfirmationState> | null> {
   const key = env.REQUEST_STATE_KEY;
   if (typeof key !== "string" || new TextEncoder().encode(key).length < 32) return null;
   const binding = await bindingFor(tenant, request);
-  return createRequestStateCodec<ConfirmationState>({ key, ttlSeconds: CONFIRMATION_TTL_SECONDS, bind: () => binding });
+  return createRequestStateCodec<ConfirmationState>({ key, ttlSeconds, bind: () => binding });
 }
 
 // ---- Asking ----------------------------------------------------------------
@@ -260,7 +305,7 @@ async function open(
 const REFUSAL: Record<string, string> = {
   malformed: "This confirmation isn't one this server issued.",
   mac: "This confirmation was changed after it was issued.",
-  expired: `This confirmation has expired (they last ${CONFIRMATION_TTL_SECONDS / 60} minutes).`,
+  expired: "This confirmation has expired.",
   bind: "This confirmation was issued for a different request: another person, company, tool or set of arguments.",
 };
 
@@ -290,12 +335,15 @@ async function use(tenant: TenantContext, payload: ConfirmationState): Promise<C
 // envelope (2026-07-28). `elicitation: {}` means form mode too, for older
 // clients. A client on an earlier protocol sends no envelope: two calls.
 function supportsForms(call: ServerContext): boolean {
+  const elicitation = elicitationOf(call);
+  return elicitation !== undefined && (elicitation.form !== undefined || elicitation.url === undefined);
+}
+
+function elicitationOf(call: ServerContext): { form?: object; url?: object } | undefined {
   // The SDK types the envelope as an open object, so it is read as one here.
   const envelope = call.mcpReq.envelope as Record<string, unknown> | undefined;
-  const capabilities = envelope?.[CLIENT_CAPABILITIES_META_KEY] as { elicitation?: { form?: object; url?: object } } | undefined;
-  const elicitation = capabilities?.elicitation;
-  if (elicitation === undefined || elicitation === null) return false;
-  return elicitation.form !== undefined || elicitation.url === undefined;
+  const capabilities = envelope?.[CLIENT_CAPABILITIES_META_KEY] as { elicitation?: { form?: object; url?: object } | null } | undefined;
+  return capabilities?.elicitation ?? undefined;
 }
 
 // One plain word per answer, and the tool: never what was typed, never the

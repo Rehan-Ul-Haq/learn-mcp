@@ -1,7 +1,8 @@
 // Step 16, instruction 6: how a tool call ended, for the audit log
 // (src/security/audit.ts). A result that isn't plainly ok or an error says
 // which it is in its _meta, under this key: a refusal by role or rule, a
-// confirmation still to give, or a rate limit. Clients may read it too.
+// confirmation still to give, a rate limit, or (step 20) the company's plan.
+// Clients may read it too.
 
 import type { CallToolResult } from "@modelcontextprotocol/server";
 
@@ -21,7 +22,7 @@ export function errorTypeOf(result: unknown): string | undefined {
   return typeof named === "string" ? named : undefined;
 }
 
-export const OUTCOMES = ["ok", "error", "refused", "confirmation_needed", "input_required", "rate_limited"] as const;
+export const OUTCOMES = ["ok", "error", "refused", "confirmation_needed", "input_required", "rate_limited", "plan_limit"] as const;
 export type Outcome = (typeof OUTCOMES)[number];
 
 // Adds the outcome to a result's _meta.

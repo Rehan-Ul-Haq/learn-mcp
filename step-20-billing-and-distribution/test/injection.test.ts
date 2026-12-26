@@ -16,6 +16,7 @@ import { userState } from "../src/state/user-state-client";
 import { callConfirmed } from "./helpers/confirm";
 import { requireConnector, withOwnerDb } from "./helpers/db";
 import { addMember, BASE, Browser, type Connection, connectMemberOf, connectNewUser, mcpClient } from "./helpers/oauth";
+import { putOnPlan } from "./helpers/plan";
 import { testWebhookSecret } from "./helpers/webhooks";
 
 type Result = Awaited<ReturnType<Client["callTool"]>>;
@@ -32,6 +33,7 @@ describe("an instruction hidden in a display name or a CSV can't cause a write",
   beforeAll(async () => {
     requireConnector();
     admin = await connectNewUser(); // the admin of their own new company
+    await putOnPlan(admin.orgId);
     adminClient = await mcpClient(admin.accessToken);
     member = await connectMemberOf(admin.orgId);
     memberEmail = String(

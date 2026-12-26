@@ -45,7 +45,7 @@ function message(
   batchNo: number,
   orders: ImportOrder[],
 ): OrderImportMessage {
-  return { v: 1, tenant: { ...tenant, requestId: `test-${importId}` }, importId, batchNo, orders };
+  return { v: 1, tenant: { ...tenant, requestId: `test-${importId}` }, importId, planRank: 0, batchNo, orders };
 }
 
 // Records the import the way bulk_import_orders does, before any message.

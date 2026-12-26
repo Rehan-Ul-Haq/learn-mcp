@@ -24,6 +24,7 @@
 // of its rows are recorded as failed with the reason.
 
 import { DatabaseError } from "../db/client";
+import { planDropped } from "../billing/gate";
 import { forTenant } from "../db/tenant";
 import { publishEvents, type RecordedEvent, recordTargetCheck } from "../events/outbox";
 import { insertOrder, MAX_QUANTITY, newOrderNo, type OrderProblem } from "../sales/create-order";
@@ -151,7 +152,8 @@ async function handleOrder(message: OrderImportMessage, order: ImportOrder, auth
       ? "the user who started it is no longer a member of the company"
       : membership.role !== "admin"
         ? "the user who started it is no longer a company admin"
-        : null;
+        : // Step 20: and the company still on the plan it was started on.
+          await planDropped(orgId, message.planRank);
 
   // Step 15: a crossed monthly target found while saving this order, sent
   // only once the transaction has committed.

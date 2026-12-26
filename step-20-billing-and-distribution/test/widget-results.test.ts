@@ -13,6 +13,7 @@ import { listOrdersOutput, orderFormOutput, reportStartedOutput, reportStatusVie
 import { parseResult, resultText, type ToolResult } from "../widgets/shared/result";
 import { requireConnector, withOwnerDb } from "./helpers/db";
 import { connectMemberOf, connectNewUser, type Connection, mcpClient } from "./helpers/oauth";
+import { putOnPlan } from "./helpers/plan";
 
 describe("what the widgets receive", { timeout: 60_000 }, () => {
   let busy: Client; // Indus Traders, a demo company with sales
@@ -22,6 +23,7 @@ describe("what the widgets receive", { timeout: 60_000 }, () => {
   beforeAll(async () => {
     requireConnector();
     newcomer = await connectNewUser();
+    await putOnPlan(newcomer.orgId);
     // The demo company's sales are in Neon; the test's own D1 needs its name too.
     await env.AUTH_DB.prepare("INSERT OR IGNORE INTO organization (id, name, slug, createdAt) VALUES ('demo_indus_traders', 'Indus Traders', 'indus-traders', ?)")
       .bind(new Date().toISOString())

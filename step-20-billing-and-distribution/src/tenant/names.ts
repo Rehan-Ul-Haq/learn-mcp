@@ -29,6 +29,12 @@ export function tenantObjectName(ctx: Pick<TenantContext, "orgId" | "userId">): 
   return `org:${checkId(ctx.orgId)}:user:${checkId(ctx.userId)}`;
 }
 
+// Step 20: the Durable Object that counts one company's monthly usage. From the
+// company alone, so everyone in it shares one count and no other company does.
+export function companyObjectName(ctx: Pick<TenantContext, "orgId">): string {
+  return `org:${checkId(ctx.orgId)}`;
+}
+
 // Travels with every queue message, Workflow run, task and event (steps 12 to
 // 15). It has no role on purpose: the work may run much later, so its handler
 // must look up the user's current membership and role before acting.

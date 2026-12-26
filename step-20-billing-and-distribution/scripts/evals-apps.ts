@@ -22,7 +22,7 @@ const NAMES: Record<App, string> = { claude: "Claude", chatgpt: "ChatGPT" };
 // Every tool that changes something. A test keeps this list in step with the server.
 export const WRITE_TOOLS = new Set([
   "create_order", "add_to_draft", "remove_from_draft", "clear_draft", "submit_draft", "generate_sales_report", "invite_member", "remove_member",
-  "update_company_settings", "add_policy_document", "bulk_import_orders", "approve_report", "update_company_playbook",
+  "update_company_settings", "add_policy_document", "bulk_import_orders", "approve_report", "update_company_playbook", "upgrade_plan",
 ]);
 
 interface Cases {

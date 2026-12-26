@@ -114,9 +114,9 @@ rule "2b: only src/tenant/ uses the KV store (SETTINGS)" \
   '^src/tenant/' \
   "(^|$W)SETTINGS($W|\$)" \
   src widgets
-rule "2c: only src/state/user-state-client.ts opens a user's Durable Object" \
-  '^src/state/user-state-client\.ts:' \
-  "(^|$W)(USER_STATE|getByName|idFromName|idFromString|newUniqueId)($W|\$)" \
+rule "2c: only the two clients in src/state/ open a user's or a company's Durable Object" \
+  '^src/state/(user-state|company-usage)-client\.ts:' \
+  "(^|$W)(USER_STATE|COMPANY_USAGE|getByName|idFromName|idFromString|newUniqueId)($W|\$)" \
   src widgets
 
 # 3. Secrets

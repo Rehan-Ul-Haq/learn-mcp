@@ -16,6 +16,7 @@
 
 import { companyForCheckout } from "../db/billing-lookup";
 import { errorForLog } from "../security/log";
+import { refreshPlan } from "./gate";
 import { isPaid } from "./plans";
 import { type EventOutcome, endSession, eventSeen, forBilling, listPlans, lockCompanyPlan, recordEvent, setCompanyPlan } from "./store";
 import { BillingError, readSubscription, sessionOfSubscription, type StripeEvent, type SubscriptionState, subscriptionOfSession, verifyEvent } from "./stripe";
@@ -61,6 +62,10 @@ export async function handleEvent(event: StripeEvent): Promise<{ outcome: Handle
 
   const result = await forBilling(orgId, (db) => apply(db, orgId, sessionId, event), { write: true });
   if (typeof result !== "string") throw result.failed;
+  // The company's usage object keeps a copy of the plan: hand it the new one, so
+  // the next call already has the new limits. Also for a repeated event, because
+  // the first try may have saved the plan and then failed here.
+  await refreshPlan({ orgId });
   return { outcome: result, orgId };
 }
 

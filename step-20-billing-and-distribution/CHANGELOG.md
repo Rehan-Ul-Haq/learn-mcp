@@ -7,7 +7,15 @@ What changed for the people who use the server, newest first. Versions follow `p
 **Added**
 
 - Three plans for a company: Free, Pro ($29 a month) and Team ($99 a month), at `/plans`. Payment is in Stripe's test mode, so no real money moves.
+- Each plan has monthly limits, shared by everyone in the company: tool calls, months covered by reports, and imported rows. At a limit, the app says what ran out, when it starts again and where to upgrade.
+- `get_my_plan`: the plan and what is left this month, with a small screen. It works even when a limit has been reached.
+- `upgrade_plan`: an admin asks to upgrade in the chat, and the payment page opens in the browser. The plan changes once Stripe confirms the payment.
 - A company admin chooses, changes or cancels a plan on that page. Payment happens on Stripe's own pages, never in the chat.
+
+**Changed**
+
+- A report or an import that uses a fifth or more of a month's limit says so before it starts. For a report, that means a new confirmation.
+- A report or an import still being worked on stops if the company moves to a lower plan.
 
 ## 0.19.1, 2026-12-26
 
