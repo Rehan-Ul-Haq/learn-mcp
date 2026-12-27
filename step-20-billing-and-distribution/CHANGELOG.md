@@ -2,7 +2,7 @@
 
 What changed for the people who use the server, newest first. Versions follow `package.json`: the middle number is the bootcamp step.
 
-## 0.20.0, not released yet
+## 0.20.0, 2026-12-27
 
 **Added**
 
