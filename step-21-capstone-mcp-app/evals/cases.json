@@ -9,7 +9,7 @@
     "live": "Also run for real in part 2, with read-only tools. Its answer must include these texts, worked out from the sample data by hand."
   },
   "seeded_on": {
-    "staging": "REPLACE_WITH_THE_DAY_STAGING_WAS_SEEDED",
+    "staging": "2026-12-28",
     "production": "REPLACE_WITH_THE_DAY_PRODUCTION_WAS_SEEDED"
   },
   "pass": {

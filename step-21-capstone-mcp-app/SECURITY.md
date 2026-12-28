@@ -102,7 +102,7 @@ A secret's value is typed only into the owner's own terminal, never into a chat.
 | Token signing keys | D1, encrypted | By themselves, every 30 days | Nothing |
 | The connector's password (`stockroom_app`) | In Hyperdrive only | `npm run db:connector-password:production`, then `npx cf hyperdrive edit <id> --body "$(cat hyperdrive.json)"`, then delete the file | A few seconds of failed queries |
 | The database owner's password | `.dev.vars.*` on the owner's computer | Neon console, the branch, **Roles**, **Reset password** | Migrations, until the file is updated |
-| `CLOUDFLARE_API_TOKEN` | Two GitHub environments, for `main` only | Roll it in the Cloudflare dashboard, then `gh secret set` for both | Deploys, until updated |
+| `CLOUDFLARE_API_TOKEN` (`step-21-ci`, expires 2027-03-28) | Two GitHub environments, for `main` only. It can edit Workers and read D1, Hyperdrive and account settings, on this one account | Roll it in the Cloudflare dashboard, then `gh secret set` for both | Deploys, until updated |
 | `ANTHROPIC_API_KEY`, `EVALS_PASSWORD` | The staging GitHub environment, and `.dev.vars` | Make a new one, then `gh secret set` | The evaluations, until updated |
 
 If you think one has leaked, change it first and look into it afterwards.

@@ -32,7 +32,7 @@ export type TestUser = "indus" | "margalla";
 // People sign up separately in each environment, so the two test companies
 // have different IDs in each. (IDs aren't secrets: they open nothing.)
 const COMPANIES: Record<Deployed, Record<TestUser, string>> = {
-  staging: { indus: "REPLACE_WITH_STAGING_INDUS", margalla: "REPLACE_WITH_STAGING_MARGALLA" },
+  staging: { indus: "vUo3hbhtsRw5U7dCYXyCTC93e50wm2LS", margalla: "xCEk1jc6Ny1sEXAVJmj1MLkCsr2wqLCs" },
   production: { indus: "REPLACE_WITH_PRODUCTION_INDUS", margalla: "REPLACE_WITH_PRODUCTION_MARGALLA" },
 };
 export const COMPANY = COMPANIES[ENVIRONMENT];
