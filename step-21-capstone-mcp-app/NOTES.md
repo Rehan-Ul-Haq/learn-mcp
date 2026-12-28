@@ -1,0 +1,306 @@
+Live server: to do (not deployed yet)
+Route: FDE Hackathon
+Hours: to do
+Defence video: to do
+Demo video: to do
+
+# Step 21 notes: Stockroom Inventory
+
+**Status, 2026-12-28:** the design is agreed, and 24 of the 26 tools and all four screens are built. Both extras are still to come. Nothing is deployed.
+
+Stockroom Inventory is an inventory and purchasing app for small distributors and retailers. Their staff run the stockroom by asking Claude or ChatGPT, and the right screen appears in the chat.
+
+## What is built so far
+
+I removed the sales code from my step 20 copy and kept the sign-in, the tenant and security modules, the widget library and the test setup.
+
+| Part | Now |
+| --- | --- |
+| Company tools (7) | `whoami`, `get_company_settings`, `update_company_settings`, `list_company_members`, `invite_member`, `remove_member`, `list_audit_log` |
+| Stock and purchasing tools (15) | `list_stock`, `get_product`, `record_stock_movement`, `correct_stock`, `save_product`, `list_suppliers`, `save_supplier`, `import_list`, `list_purchase_orders`, `get_purchase_order`, `create_purchase_order`, `approve_purchase_order`, `cancel_purchase_order`, `mark_purchase_order_sent`, `receive_purchase_order` |
+| Tools that open a screen of their own (2) | `open_reorder_form`, `show_inventory_dashboard` |
+| Screens (4) | Stock table, reorder form, order card, dashboard. Each is one self-contained page of about 475 KB |
+| Still to build (2) | `get_reorder_review` and `update_reorder_rules`, with the skills |
+| Sign-in | Its own D1 database, `learn-mcp-step-21-auth`, with three migrations applied. No SSO |
+| Business data | Seven Neon migrations. The last three add suppliers, products and prices, then purchase orders, then stock movements. Applied to my Neon dev branch. Staging and production come later |
+| Sample data | Two invented companies: Indus Hardware (18 products, 6 orders) and Margalla Electronics (16 products, 5 orders). Some product codes, a supplier's name and an order number are the same in both, so an answer from the wrong company would show |
+| Tests | 486 pass (155 unit, 331 integration), run against my Neon dev branch on 2026-12-28. The integration half takes about three minutes there |
+
+To run it:
+
+```bash
+cd step-21-capstone-mcp-app
+npm install
+cp .dev.vars.example .dev.vars    # then fill in my own dev values
+npm run db:migrate                # the Neon dev branch
+npm run db:connector-password     # gives the server's database role a password
+npm run auth:migrate:local        # the local sign-in database
+npm run dev                       # the local server
+npm run widgets:preview           # the screens in a browser, with sample data
+npm run db:seed -- <companyId> hardware   # sample data for a new company, or: electronics
+npm run typecheck
+npm test                          # unit and integration tests
+npm run check:architecture        # no code crosses the server's boundaries
+npm run check:secrets             # no secret in any file git would commit
+```
+
+`whoami` shows the company ID the seed command needs. The command refuses a company that already has products, suppliers or orders.
+
+## The client's needs
+
+My first client is a small business that sells hardware, parts or electronics. These answers are mine, on the client's behalf. **I still have to confirm them in the discovery interview** (CLIENT.md), and the design changes if they are wrong.
+
+| Topic | Answer | What it means for the design |
+| --- | --- | --- |
+| Goods | Hardware, parts, electronics | Items are found by code and counted in whole units. No batches or expiry dates |
+| Locations | One place | No locations or transfers |
+| Who approves orders | A manager, above a limit | Each company sets its own limit |
+| A manager's own orders | They may approve them | They must confirm, and the record shows that one person did both |
+| What hurts today | The weekly reorder, lists in spreadsheets, orders that stall or arrive late | One ordinary tool and two extras |
+| Size of the spreadsheets | Up to about 200 rows | They fit in one transaction |
+| How a manager finds out | By email | Something must run when nobody has the chat open |
+| How orders reach suppliers | Staff send them | The app writes the text and never contacts a supplier |
+| How Stockroom charges | A monthly invoice | No online payment |
+
+## Architecture
+
+```mermaid
+flowchart TD
+    A[Claude or ChatGPT] -->|POST /mcp with a token| B[Cloudflare Worker]
+    B --> C{Token valid?}
+    C -->|company and user from the token| D[(D1: sign-in,<br/>members and roles)]
+    D -->|role read on every call| E[Tools]
+    E --> F[forTenant: one transaction,<br/>for one company]
+    F --> G[Hyperdrive]
+    G --> H[(Neon: business data,<br/>row-level security)]
+    E -->|starts a run, sends it events| I[Order Workflow]
+    I -->|re-reads the order| F
+    I -->|re-reads the managers| D
+    I --> J[Email to managers]
+    E -->|result and screen| A
+```
+
+- **Two stores.** Neon holds the business data. D1 holds sign-in data only.
+- **Three environments.** Dev runs on my computer. Staging and production each have their own Worker, D1 database, Hyperdrive config and Neon branch, and share nothing.
+- **A new Neon project** with the branches `step-21-dev`, `step-21-staging` and `step-21` (production).
+
+### How each Core row is met
+
+| Core requirement | In this design | From step |
+| --- | --- | --- |
+| Remote server, good tools | 26 tools on a Worker, with annotations and errors the model can fix | 1, 2 |
+| Sign-in, many companies | Better Auth and D1, with the roles `staff` and `manager` | 4, 6 |
+| Tenant isolation everywhere | Shared tables with row-level security, `forTenant()`, settings per company, and a cross-tenant test suite over tools, skills, confirmations and Workflow runs | 7 |
+| Business data | Products, suppliers, stock movements and purchase orders, in third normal form | 5, 6 |
+| Screens in the chat | Stock table, reorder form, order card and KPI dashboard | 9, 19 |
+| Safe against attack | SECURITY.md, token audience checks, scopes and roles, confirmations, and an injection test on supplier and order notes | 16 |
+| Proven and observable | Unit and integration tests, an eval set, logs and traces, and VERIFICATION.md at four levels | 17 |
+| Production | Staging, production, CI/CD, and a release checklist with rollback | 18 |
+| A price | The running costs are below. The price goes here and in CLIENT.md: to do | 20 |
+
+## Tenants and roles
+
+The company comes only from the verified token. No tool takes a company or user ID. Membership and role are read from D1 on every call, so a removed or demoted person loses access on their next one.
+
+| Role | May do |
+| --- | --- |
+| `staff` | See stock, suppliers and orders. Record goods sold, used or returned. Raise orders, mark them sent and receive them |
+| `manager` | All of that, and approve or cancel orders, correct stock, import lists, and change products, suppliers, settings, reorder rules and members |
+
+The scopes `inventory:read`, `inventory:write` and `company:admin` limit what the connected app may do. A manager's tool needs both the `company:admin` scope and the `manager` role.
+
+## Neon tables
+
+Every business table has `org_id` first in its keys, and row-level security is forced on all of them.
+
+| Table | Holds | Why it is like this |
+| --- | --- | --- |
+| `suppliers` | Name, contact, lead time, payment terms, notes | Notes are treated as untrusted text |
+| `products` | Code (SKU), name, category, unit, reorder point, target level, preferred supplier | The code is unique inside a company |
+| `supplier_products` | Cost, the supplier's own code, minimum order | These facts belong to the supplier and product together, not to either one |
+| `stock_movements` | Signed quantity, kind, reason, who, when, and the order line for a delivery | Add-only: the app's database role can't update or delete a row |
+| `purchase_orders` | Number, supplier, status, who raised and approved it, expected date | Status goes `awaiting_approval`, `approved`, `sent`, `received`. Or it ends as `cancelled` |
+| `purchase_order_lines` | Product, quantity, cost when ordered | The cost is copied on purpose, because prices change later |
+| `order_reminders` | Order, kind of reminder, attempt, result | Unique, so a retried step doesn't count a reminder twice |
+| `company_settings` | Currency, time zone, approval limit | The limit starts at 0, so every order waits until a manager sets one |
+| `reorder_rules` | The company's own reorder rules | Read by the skill and its fallback tool |
+| `used_confirmations` | Confirmation ID and expiry | Each confirmation works once |
+| `audit_log` | Who, which tool, how it ended, when | Managers can read it |
+
+The rules that protect stock and money:
+
+- **Stock on hand is the sum of the movements.** It is never stored as a number that could drift. The product row is locked first, so two people can't both take the last item.
+- **The quantity received comes from the movements** linked to the order line. The server refuses more than was ordered, and it counts a repeated delivery reference once.
+- **Splitting an order doesn't avoid the limit.** The server adds up everything approved automatically for that supplier that day, plus the new order.
+
+## Tools
+
+`openWorldHint` is false for all 26. "Confirms" means the person must type a value in a form before anything changes. An app that can't show forms gets a two-call version with a sealed token.
+
+| Tool | Role | Read-only | Destructive | Idempotent | Confirms | Screen |
+| --- | --- | --- | --- | --- | --- | --- |
+| `whoami` | staff | yes | no | yes | | |
+| `list_stock` | staff | yes | no | yes | | Stock table |
+| `get_product` | staff | yes | no | yes | | |
+| `list_suppliers` | staff | yes | no | yes | | |
+| `list_purchase_orders` | staff | yes | no | yes | | |
+| `get_purchase_order` | staff | yes | no | yes | | Order card |
+| `open_reorder_form` | staff | yes | no | yes | | Reorder form |
+| `show_inventory_dashboard` | staff | yes | no | yes | | KPI dashboard |
+| `get_reorder_review` | staff | yes | no | yes | | |
+| `get_company_settings` | staff | yes | no | yes | | |
+| `record_stock_movement` | staff | no | no | no | | |
+| `create_purchase_order` | staff | no | no | no | | Order card |
+| `mark_purchase_order_sent` | staff | no | no | yes | | Order card |
+| `receive_purchase_order` | staff | no | no | yes | | Order card |
+| `approve_purchase_order` | manager | no | yes | yes | yes | Order card |
+| `cancel_purchase_order` | manager | no | yes | yes | yes | Order card |
+| `correct_stock` | manager | no | yes | yes | yes | |
+| `import_list` | manager | no | yes | yes | yes | |
+| `save_product` | manager | no | yes | yes | when it changes an existing one | |
+| `save_supplier` | manager | no | yes | yes | when it changes an existing one | |
+| `update_company_settings` | manager | no | yes | yes | yes | |
+| `update_reorder_rules` | manager | no | yes | yes | yes | |
+| `list_company_members` | manager | yes | no | yes | | |
+| `list_audit_log` | manager | yes | no | yes | | |
+| `invite_member` | manager | no | no | no | | |
+| `remove_member` | manager | no | yes | yes | yes | |
+
+- **`correct_stock` takes the quantity that was counted**, not a difference. Repeating it changes nothing.
+- **`import_list` takes up to 200 CSV rows**: products, supplier prices or a stock count. It checks every row and lists each bad one, then saves all of them or none. The confirmation shows the row count and totals, so a row lost in the chat gets noticed.
+- **`get_purchase_order` includes the text to send** to the supplier.
+
+## Screens
+
+| Screen | Shows | When the model should pick it |
+| --- | --- | --- |
+| Stock table | On hand, on order, reorder point, and what is low or out | "What are we low on?" |
+| Reorder form | Suggested quantities by supplier. Save calls `create_purchase_order` | "Let's reorder from this supplier" |
+| Order card | Lines, total, status, who raised and approved it, what has arrived, reminders | "Where is that order?" |
+| KPI dashboard | Parts the model picks: low stock, stock value, waiting approvals, late deliveries, most used items | "How is the stockroom doing?" |
+
+- **Who opens what.** `list_stock` shows the stock table, `open_reorder_form` the form, and `show_inventory_dashboard` the dashboard. Every tool that answers with one order shows the order card.
+- **How the model picks.** It sees only the tool descriptions, never the screens. So each description says what appears, gives phrases people really use, and names the tool to use instead when it is close.
+- **What stays in the chat.** Approving and cancelling have no button on the card, because the person confirms them by typing the order number. The card's one change is "I have sent it".
+- **The form can't order twice.** A test with two very fast clicks on Save raised two orders at first. Now the second click does nothing. If no answer comes back, the form says that the order may have been saved.
+- **Suggested quantity** = target level − (on hand + on order), raised to the supplier's minimum order.
+- **Stock value** = on hand × the preferred supplier's current cost. The screen calls it an estimate, because it isn't an accounting figure.
+
+## The extras I chose
+
+### 1. Cloudflare Workflows: orders that nobody forgets
+
+**The need.** Approvals sit for days. Late deliveries are noticed when the shelf is empty.
+
+**How it works.** Each order has one Workflow run. It sleeps, and emails the managers when something is overdue:
+
+| The order is | Email |
+| --- | --- |
+| Waiting for approval | After 1, 3 and 7 days |
+| Approved but not sent | Once, after 2 days |
+| Sent but not received | 1, 3 and 7 days after the expected date |
+
+**Why something simpler isn't enough.** A status on the dashboard helps only a person who opens the chat. The closest alternative is a scheduled job once a day. It would have to go through every company every day, remember who was told what, and handle its own retries. A run sleeps until its own order needs it, and retries only the step that failed.
+
+**What keeps it safe.** A run never changes an order. Before each email it reads the order from Neon and the current managers from D1 again, so someone removed or demoted in the meantime gets nothing. The email has the order number and the days waiting. It has no supplier text and no approve link.
+
+**Cost.** $0 on Workers Free, which allows 3,000 steps a day. Sleeping runs don't count towards its limit of 100 runs at once. The email needs a domain, so its yearly price is added. Workers Paid includes 500,000 steps and 3,000 emails a month.
+
+**Fallback.** It works with any AI app, because it isn't an MCP extension. If an email fails, the order card and the dashboard still show the reminder.
+
+**Known limits.** On the free plan, email reaches only addresses verified in my Cloudflare account, so a real client's managers need Workers Paid. If a step crashes right after sending, one email could be sent twice.
+
+### 2. Skills over MCP: the same weekly review every time
+
+**The need.** Each person does the weekly reorder in their own way and forgets rules such as minimum orders.
+
+**How it works.** There are two skills:
+
+- `weekly-reorder-review` is the same for everyone: check low stock, propose orders, explain them, and let the person decide.
+- `reorder-rules` is written from the company's own row. It is served only to that company and never cached for another.
+
+**Why something simpler isn't enough.** A tool description covers one tool and is the same for every company. It can't hold a procedure that uses several tools, or one company's rules.
+
+**Cost.** $0. Loading the company's rules is one small database read.
+
+**Fallback.** `get_reorder_review` gives the proposals, the steps and the company's rules as an ordinary tool. ChatGPT will need it: when I tested skills in step 10, Claude loaded both and ChatGPT showed neither. The [client support matrix](https://modelcontextprotocol.io/extensions/client-matrix) lists ChatGPT's support as partial (checked 2026-12-27).
+
+## The extras I left out
+
+| Extra | Why this client doesn't need it |
+| --- | --- |
+| Reference data and starter prompts | The tools already return the catalog and supplier terms, and the skill covers the weekly check |
+| Company sign-in (SSO) | A small business has no identity provider of its own |
+| Enterprise tier | No customer has asked for a separate database |
+| Search by meaning | Finding terms in documents isn't one of the pains, and the terms are fields on the supplier |
+| Fast, slightly stale data (KV) | Settings are one small row, and an old approval limit would be wrong |
+| Consistent per-user state (Durable Objects) | Orders are built in one sitting with the form, and approximate rate limits are enough |
+| Background work (Queues) | Lists have up to 200 rows, which fit in one transaction |
+| Tasks | Nothing here should keep a person waiting more than a few seconds |
+| Events | Managers need an email, and claude.ai isn't listed as supporting Events |
+| Self-serve plans and billing | Customers are invoiced each month |
+| Directory listing | Stockroom sells to the customers it already has |
+
+## Running cost
+
+Prices are from the [Cloudflare](https://developers.cloudflare.com/workers/platform/pricing/), [Cloudflare email](https://developers.cloudflare.com/email-service/platform/pricing/) and [Neon](https://neon.com/docs/introduction/plans) pages, checked on 2026-12-27.
+
+| | Demo | With paying clients (my estimate) |
+| --- | --- | --- |
+| Cloudflare | $0 | $5 a month, for all companies together |
+| Neon | $0 | About $6 a month: 0.25 CU × 8 hours × 26 days × $0.106, plus less than 1 GB of storage |
+| Domain | Its yearly price: to do | The same |
+
+**The price I would charge, and why:** to do.
+
+## My decisions
+
+- **I kept the design to two extras.** Each one answers a pain on the list above. Spreadsheets were also a pain, but 200 rows need only an ordinary tool.
+- **The rate limit is approximate.** Cloudflare's Rate Limiting binding is simpler than a Durable Object. It is there to stop abuse, and no stock or money rule depends on it.
+- **Single-use confirmations move to Neon**, because this app has no Durable Objects.
+- **The rate limit is checked in one place, before every tool.** In step 20 each tool that changes something had to remember to check it.
+- **People name their company when they create an account.** My step 20 server made up a name from the person's own, and that name would have gone out on purchase orders. Someone who was invited isn't asked, because they join a company that exists. Nobody gets a company they didn't name.
+- **People confirm what they were shown.** If a sale changes the stock, or an order moves on, between the question and the answer, the old confirmation is refused and the person is asked again.
+- **An order can't be edited.** A mistake is cancelled and raised again. Otherwise somebody could approve one order and find that it had become another.
+- **The tools use codes, names and order numbers, never the database's own IDs.**
+- **Staff can't correct stock.** Changing a count can hide a loss, so a manager does it, confirms it, and it goes in the audit log.
+
+What I changed or refused in the proposals, and why: to do.
+
+## What the tests must prove
+
+- No tool, skill, reminder or confirmation crosses from one company to another.
+- When two people take the last item at the same moment, one succeeds.
+- An order split in two still needs approval.
+- A manager who is demoted while an order waits can't approve it and gets no reminder.
+- A delivery recorded twice counts once.
+- One bad row in an import of 200 saves nothing.
+- Instructions hidden in a supplier's note change nothing.
+
+All of these have tests now, except the parts about skills and reminders, which don't exist yet. To check the tests themselves, I broke the code on purpose in nine ways, such as removing a lock, a role check or a company filter. One break got past them at first: without the lock on a product, two people could both take the last item. I made that test stricter, and then all nine were caught.
+
+## Evaluation results
+
+To do.
+
+## Setup for a new client
+
+To do.
+
+## Demo script
+
+To do.
+
+## Required reading: which service I would sell first
+
+To do.
+
+## Practice
+
+Practice: to do
+
+## Reflection
+
+- What I learned:
+- What was hard, and how I got past it:
+- What I will learn next on my own:

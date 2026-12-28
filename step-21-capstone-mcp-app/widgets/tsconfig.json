@@ -1,0 +1,21 @@
+{
+  // The widgets run in a browser, so they get the DOM and JSX, which the
+  // Worker's tsconfig (one folder up) deliberately doesn't have. Checked by
+  // `npm run typecheck` (tsc -p widgets). Type-checking only: Vite builds them.
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
+    "moduleResolution": "bundler",
+    "isolatedModules": true,
+    "strict": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "skipLibCheck": true,
+    "types": ["vite/client"]
+  },
+  "include": ["**/*.ts", "**/*.tsx"],
+  // vite.config.ts runs in Node; the Worker's tsconfig checks it.
+  "exclude": ["dist", "vite.config.ts"]
+}

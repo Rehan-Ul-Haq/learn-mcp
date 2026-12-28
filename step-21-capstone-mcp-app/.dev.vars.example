@@ -1,0 +1,54 @@
+# Copy this file to .dev.vars (git-ignored) for `npm run dev`, the tests and
+# the database scripts. Values here override the production `vars` in
+# cloudflare.config.ts. Everything here points at your DEV branch, step-21-dev,
+# never at step-21-staging or step-21 (production). Those two have files of
+# their own (below).
+
+# Signs sessions and encrypts the token-signing keys stored in D1.
+# Make one with: openssl rand -base64 32
+# Staging and production each have their own value, never this one. To change
+# one, in your own terminal (--worker says which environment):
+#   npx cf workers secrets update BETTER_AUTH_SECRET --worker learn-mcp-step-21-staging
+BETTER_AUTH_SECRET=replace-with-a-random-32-byte-value
+
+# Seals the confirmations destructive tools ask for (an HMAC key,
+# at least 32 random bytes). Make one with: openssl rand -base64 32
+# The same goes for this one: a different value in each environment.
+REQUEST_STATE_KEY=replace-with-a-random-32-byte-value
+
+# Your local Worker's origin and its MCP endpoint are set in
+# cloudflare.config.ts (http://localhost:5173 during `npm run dev`), because
+# `cf dev` doesn't take them from this file.
+
+# Neon uses two roles (db/migrations/0001_connector_role.sql):
+#
+# 1. The OWNER (neondb_owner): runs `npm run db:migrate` and
+#    `db:connector-password`, and the tests that check the schema itself.
+#    In the Neon console: Connect > branch step-21-dev > role neondb_owner >
+#    Connection pooling off (the direct string).
+#    The Worker's code never reads it, and in production the Worker doesn't
+#    have it at all (it only has the HYPERDRIVE binding).
+DATABASE_URL=postgresql://neondb_owner:OWNER_PASSWORD@ep-xxxx-xxxx.REGION.aws.neon.tech/neondb?sslmode=require
+#
+# 2. The CONNECTOR (stockroom_app): what the Worker connects as. Don't type
+#    this one: `npm run db:connector-password` sets the role's password on
+#    the dev branch and writes this line for you. `npm run dev` and the tests point the HYPERDRIVE
+#    binding at it, so locally the Worker connects straight to step-21-dev,
+#    without the pool. (`cf dev` reads this one variable only from the shell's
+#    environment, not from .dev.vars, so `npm run dev` loads this file into the
+#    environment first. Start the server with `npm run dev`, not `npx cf dev`.)
+CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE=postgresql://stockroom_app:WRITTEN_BY_THE_SCRIPT@ep-xxxx-xxxx.REGION.aws.neon.tech/neondb?sslmode=require
+
+# Staging (branch step-21-staging) and production (branch step-21) are set up
+# from your computer with two more git-ignored files, .dev.vars.staging and
+# .dev.vars.production, each holding only its own branch's owner string:
+#   DATABASE_URL=postgresql://neondb_owner:...@ep-yyyy-yyyy.REGION.aws.neon.tech/neondb?sslmode=require
+# used by the scripts ending in :staging and :production, such as
+# `npm run db:migrate:staging` and `db:connector-password:production`.
+
+# `npm run evals` sends the eval prompts to the Claude API with this
+# key, and costs a little per run. Only the script on your computer reads it:
+# never make it a Worker secret. The evals' sign-in to your server is kept
+# apart, in .dev.vars.evals-staging-sara and the like (git-ignored), written by
+# `npm run evals:sign-in`.
+ANTHROPIC_API_KEY=

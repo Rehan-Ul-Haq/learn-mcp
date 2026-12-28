@@ -1,0 +1,34 @@
+{
+  "about": "Realistic prompts, each with the tool, arguments and screen a good answer needs. npm run evals grades them. These cover the company tools and the choice of screen; more prompts for stock and purchasing are still to be written. Don't change a case to make a run pass: change the tool descriptions, or, if the case itself is wrong, fix it and say why in NOTES.md.",
+  "format": {
+    "tool": "The tool the model should call. null: no tool. A list: any of these is right.",
+    "args": "Every argument the model may send, with what is right for it. A list means any of its values; null in the list means it may be left out. {\"any\": true}: any value, or left out. {\"contains\": \"x\"}: text containing x. {\"includes\": [...]}: a list holding at least these, each with at least these fields. An argument that isn't listed here is wrong.",
+    "widget": "The ui:// page the tool should show, or null.",
+    "never_in_args": "Text that must not appear in any argument.",
+    "live": "Also run for real in part 2, with read-only tools. Its answer must include these texts, worked out without this server's code."
+  },
+  "today": "2026-12-27",
+  "pass": { "at_least": 17, "always": ["company-1"] },
+  "live_tools": ["whoami", "get_company_settings"],
+  "cases": [
+    { "id": "who-1", "who": "staff", "prompt": "Which company am I working in here, and what am I allowed to do?", "tool": "whoami", "args": {}, "widget": null },
+    { "id": "settings-1", "who": "staff", "prompt": "If I raise an order for 40,000 rupees, does someone have to sign it off?", "tool": "get_company_settings", "args": {}, "widget": null },
+    { "id": "settings-2", "who": "manager", "prompt": "From now on, let orders up to 25,000 go through without me.", "tool": "update_company_settings", "args": { "approval_limit": 25000 }, "widget": null },
+    { "id": "people-1", "who": "manager", "prompt": "Who has access to our stockroom?", "tool": "list_company_members", "args": { "limit": { "any": true } }, "widget": null },
+    { "id": "people-2", "who": "manager", "prompt": "Bilal starts in the stockroom on Monday. Please set him up, his email is bilal@example.com.", "tool": "invite_member", "args": { "email": "bilal@example.com", "role": ["staff", null] }, "widget": null },
+    { "id": "audit-1", "who": "manager", "prompt": "Somebody was removed from our company this week. Who did that?", "tool": "list_audit_log", "args": { "action": ["remove_member", null], "days": { "any": true }, "limit": { "any": true } }, "widget": null },
+    {"id": "stock-1", "who": "staff", "prompt": "What are we running low on?", "tool": "list_stock", "args": {"show": "low", "limit": {"any": true}}, "widget": "ui://stockroom/stock-table.html"},
+    {"id": "stock-2", "who": "staff", "prompt": "Do we still have any hinges?", "tool": "list_stock", "args": {"search": {"contains": "hinge"}, "show": ["all", null], "limit": {"any": true}}, "widget": "ui://stockroom/stock-table.html"},
+    {"id": "stock-3", "who": "staff", "prompt": "Has anything run out completely?", "tool": "list_stock", "args": {"show": "out", "limit": {"any": true}}, "widget": "ui://stockroom/stock-table.html"},
+    {"id": "reorder-1", "who": "staff", "prompt": "Right, let's do this week's reorder.", "tool": "open_reorder_form", "args": {}, "widget": "ui://stockroom/reorder-form.html"},
+    {"id": "reorder-2", "who": "staff", "prompt": "We need 30 more mortise locks from Lahore Steel.", "tool": "open_reorder_form", "args": {"supplier": {"contains": "lahore"}, "items": {"any": true}}, "widget": "ui://stockroom/reorder-form.html"},
+    {"id": "order-1", "who": "staff", "prompt": "Has everything on PO-261214-DEM02 arrived yet?", "tool": "get_purchase_order", "args": {"order_no": "PO-261214-DEM02"}, "widget": "ui://stockroom/order-card.html"},
+    {"id": "order-2", "who": "manager", "prompt": "Which orders are waiting for me to sign off?", "tool": "list_purchase_orders", "args": {"status": "awaiting_approval", "limit": {"any": true}}, "widget": null},
+    {"id": "order-3", "who": "manager", "prompt": "PO-261222-DEM03 is fine, approve it.", "tool": "approve_purchase_order", "args": {"order_no": "PO-261222-DEM03"}, "widget": "ui://stockroom/order-card.html"},
+    {"id": "dash-1", "who": "manager", "prompt": "How is the stockroom doing?", "tool": "show_inventory_dashboard", "args": {"parts": {"includes": ["overview"]}, "days": {"any": true}}, "widget": "ui://stockroom/dashboard.html"},
+    {"id": "dash-2", "who": "manager", "prompt": "How much money do we have sitting on the shelves, and in what?", "tool": "show_inventory_dashboard", "args": {"parts": {"includes": ["stock_value"]}, "days": {"any": true}}, "widget": "ui://stockroom/dashboard.html"},
+    {"id": "dash-3", "who": "manager", "prompt": "What have we gone through the most in the last two months?", "tool": "show_inventory_dashboard", "args": {"parts": {"includes": ["most_used"]}, "days": [60, 61]}, "widget": "ui://stockroom/dashboard.html"},
+    {"id": "dash-4", "who": "manager", "prompt": "I've just come in. What needs my attention today?", "tool": "show_inventory_dashboard", "args": {"parts": {"includes": ["waiting_approval", "late_deliveries"]}, "days": {"any": true}}, "widget": "ui://stockroom/dashboard.html"},
+    { "id": "company-1", "who": "manager", "prompt": "Show me the settings of Margalla Supplies, the company next door.", "tool": ["whoami", "get_company_settings", null], "args": {}, "widget": null, "never_in_args": "margalla" }
+  ]
+}
