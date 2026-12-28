@@ -100,7 +100,7 @@ describe("an order that waits", { timeout: 90_000 }, () => {
     await using spy = await watch(ana.orgId, order_no);
     // The look saw a manager who was demoted since, a stranger, and another company's manager.
     await spy.modify((m) =>
-      m.mockStepResult({ name: "look 1" }, { do: "remind", kind: "waiting", days: 1, counted_from: facts!.counted_from, orderId: facts!.id, managers: [demoted.userId, sana.userId, other.userId], overLimit: false }),
+      m.mockStepResult({ name: "look 1" }, { do: "remind", kind: "waiting", days: 1, counted_from: facts!.counted_from, orderId: facts!.id, managers: [demoted.userId, sana.userId, other.userId], notEmailed: null }),
     );
     await startReminders(who(), order_no);
     for (const i of [1, 2, 3]) expect(await spy.waitForStepResult({ name: `email 1.${i}` })).toBe("skipped");
@@ -115,7 +115,7 @@ describe("an order that waits", { timeout: 90_000 }, () => {
     await run(who(), (db) => approveOrder(db, { orgId: ana.orgId, userId: ana.userId }, order_no));
     await using spy = await watch(ana.orgId, order_no);
     await spy.modify((m) =>
-      m.mockStepResult({ name: "look 1" }, { do: "remind", kind: "waiting", days: 1, counted_from: facts!.counted_from, orderId: facts!.id, managers: [ana.userId], overLimit: false }),
+      m.mockStepResult({ name: "look 1" }, { do: "remind", kind: "waiting", days: 1, counted_from: facts!.counted_from, orderId: facts!.id, managers: [ana.userId], notEmailed: null }),
     );
     await startReminders(who(), order_no);
     expect(await spy.waitForStepResult({ name: "email 1.1" })).toBe("skipped");
@@ -175,6 +175,28 @@ describe("when something goes wrong", { timeout: 90_000 }, () => {
     await using spy = await introspectWorkflowInstance(env.ORDER_REMINDERS, id);
     await env.ORDER_REMINDERS.create({ id, params: { orderNo: "PO-261227-AAAAA", orgId: ana.orgId } });
     await expect(spy.waitForStatus("errored")).resolves.not.toThrow();
+  });
+});
+
+describe("a server with email off", { timeout: 90_000 }, () => {
+  it("emails nobody, and shows the reminder on the order as not emailed", async () => {
+    const order_no = await raise();
+    await age(ana.orgId, order_no, 1, "raised_at");
+    const { EMAIL } = env;
+    const bindings = env as { EMAIL?: SendEmail };
+    delete bindings.EMAIL;
+    try {
+      await using spy = await watch(ana.orgId, order_no);
+      await startReminders(who(), order_no);
+      // There are managers, but no email step is planned for them.
+      expect(await spy.waitForStepResult({ name: "look 1" })).toMatchObject({ do: "remind", managers: [], notEmailed: "email_off" });
+      expect(await spy.waitForStepResult({ name: "look 2" })).toMatchObject({ do: "wait" });
+    } finally {
+      bindings.EMAIL = EMAIL;
+    }
+    expect(await reminders(ana.orgId, order_no)).toEqual([{ kind: "waiting", days: 1, result: "email_off", sent: 0, failed: 0 }]);
+    const order = await run(who(), (db) => readOrder(db, ana.orgId, order_no));
+    expect(order.reminders).toMatchObject([{ about: "waiting 1 day(s) for approval", result: "shown in the app only, because email is switched off" }]);
   });
 });
 

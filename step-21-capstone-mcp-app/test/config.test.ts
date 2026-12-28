@@ -26,8 +26,8 @@ describe("the environments", () => {
   });
 
   it("share no name, address or ID", () => {
-    const values = [staging, production].flatMap((e) => [e.worker, e.origin, e.authDb, e.hyperdrive, e.readLimiter, e.writeLimiter, e.reminderFrom]);
-    expect(values).toHaveLength(14);
+    const values = [staging, production].flatMap((e) => [e.worker, e.origin, e.authDb, e.hyperdrive, e.readLimiter, e.writeLimiter]);
+    expect(values).toHaveLength(12);
     expect(new Set(values).size).toBe(values.length);
   });
 
@@ -44,6 +44,13 @@ describe("the environments", () => {
     const withDomain = configSource.replace("const domain = null;", 'const domain = "mcp.example.com";'); // production's, the first
     expect(parseEnvironment(withDomain, "production").origin).toBe("https://mcp.example.com");
     expect(parseEnvironment(withDomain, "staging").origin).toBe(staging.origin);
+  });
+
+  it("can have email on or off, each with its own sender", () => {
+    expect([staging.reminderFrom, production.reminderFrom]).toEqual([null, null]);
+    const on = configSource.replace("reminderFrom: null,", 'reminderFrom: "reminders@example.com",'); // production's, the first
+    expect(parseEnvironment(on, "production").reminderFrom).toBe("reminders@example.com");
+    expect(parseEnvironment(on, "staging").reminderFrom).toBeNull();
   });
 
   it("limit calls at the numbers the messages give", () => {

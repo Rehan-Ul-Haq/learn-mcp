@@ -152,7 +152,7 @@ const VIEWS: Record<DashboardPart, DashboardView> = {
   waiting_approval: {
     type: "table", part: "waiting_approval", title: "Waiting for a manager's approval", empty: "No order is waiting for approval.",
     columns: [{ key: "order_no", label: "Order", format: "text" }, { key: "supplier", label: "Supplier", format: "text", wrap: true }, { key: "since", label: "Days waiting", format: "count" }, { key: "total", label: "Total", format: "money" }, { key: "reminded", label: "Last reminder", format: "text" }],
-    rows: [{ order_no: "PO-261222-DEM03", supplier: HOSTILE, since: 5, total: 159_900, reminded: "no email sent" }],
+    rows: [{ order_no: "PO-261222-DEM03", supplier: HOSTILE, since: 5, total: 159_900, reminded: "2026-12-25 (no email)" }],
   },
   late_deliveries: { type: "table", part: "late_deliveries", title: "Late deliveries", empty: "No delivery is late.", columns: [{ key: "order_no", label: "Order", format: "text" }], rows: [] },
   most_used: {

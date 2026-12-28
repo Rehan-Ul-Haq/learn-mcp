@@ -62,7 +62,7 @@ function belongings(name: Deployed, config: WorkerConfig): Map<string, string> {
     }
   }
 
-  const { worker, domain, origin } = readEnvironment(name);
+  const { worker, domain, origin, reminderFrom } = readEnvironment(name);
   const expect = (what: string, actual: unknown, wanted: unknown) => {
     if (JSON.stringify(actual) !== JSON.stringify(wanted)) problems.push(`${name}: ${what} is ${JSON.stringify(actual)}, not ${JSON.stringify(wanted)}`);
   };
@@ -72,6 +72,10 @@ function belongings(name: Deployed, config: WorkerConfig): Map<string, string> {
   expect("the address tokens are for", own.get("MCP_RESOURCE_URL value"), `${origin}/mcp`);
   expect("its Workflow's name", own.get("ORDER_REMINDERS name"), `${worker}-order-reminders`);
   expect("its Workflow's Worker", config.env.ORDER_REMINDERS?.worker ?? config.env.ORDER_REMINDERS?.workerName, worker);
+  // Email is on or off as a whole: one sender, and permission to send as it only.
+  expect("the reminders' sender", own.get("REMINDER_FROM value") ?? null, reminderFrom);
+  expect("the addresses it may send from", config.env.EMAIL?.allowedSenderAddresses ?? null, reminderFrom === null ? null : [reminderFrom]);
+  if (reminderFrom === null) console.log(`· ${name}: email is off, so reminders show in the app only`);
   expect("the workers.dev address", config.workersDev, domain === null);
   expect("preview addresses", config.previewUrls, false);
   for (const [what, value] of own) {
@@ -87,7 +91,9 @@ function belongings(name: Deployed, config: WorkerConfig): Map<string, string> {
 
 function main(): void {
   const [staging, production] = DEPLOYED.map((name) => belongings(name, build(name)));
-  if (staging.size < 11 || staging.size !== production.size) problems.push(`expected the same resources in both, found ${staging.size} and ${production.size}`);
+  // Email may be on in one of them and off in the other.
+  const resources = (own: Map<string, string>) => [...own.keys()].filter((what) => what !== "REMINDER_FROM value").length;
+  if (resources(staging) < 10 || resources(staging) !== resources(production)) problems.push(`expected the same resources in both, found ${resources(staging)} and ${resources(production)}`);
   const theirs = new Map([...production].map(([what, value]) => [value, what]));
   for (const [what, value] of staging) {
     if (theirs.has(value)) problems.push(`staging's ${what} is also production's ${theirs.get(value)}: ${value}`);
@@ -95,7 +101,7 @@ function main(): void {
 
   for (const problem of problems) console.error(`✗ ${problem}`);
   if (problems.length > 0) process.exitCode = 1;
-  else console.log(`✓ Staging and production are apart: ${staging.size} names, IDs and addresses each, none shared, and no secret in either build.`);
+  else console.log(`✓ Staging and production are apart: ${resources(staging)} names, IDs and addresses each, none shared, and no secret in either build.`);
 }
 
 main();

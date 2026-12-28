@@ -8,6 +8,16 @@
 import { errorForLog } from "../security/log";
 import type { Kind } from "./schedule";
 
+// A server without a sending domain has neither binding (reminderFrom: null in
+// cloudflare.config.ts): email is off, and reminders show in the app only.
+export interface Mail {
+  binding: SendEmail;
+  from: string;
+}
+export function mailOf({ EMAIL, REMINDER_FROM }: { EMAIL?: SendEmail; REMINDER_FROM?: string }): Mail | null {
+  return EMAIL && REMINDER_FROM ? { binding: EMAIL, from: REMINDER_FROM } : null;
+}
+
 export interface Reminder {
   orderNo: string;
   kind: Kind;
@@ -47,7 +57,7 @@ const FINAL = new Set([
   "E_ACCOUNT_SUSPENDED",
 ]);
 
-export async function sendReminder(mail: { binding: SendEmail; from: string }, to: string, reminder: Reminder): Promise<"sent" | "failed"> {
+export async function sendReminder(mail: Mail, to: string, reminder: Reminder): Promise<"sent" | "failed"> {
   try {
     await mail.binding.send({ from: { email: mail.from, name: "Stockroom Inventory" }, to, ...writeReminder(reminder) });
     return "sent";

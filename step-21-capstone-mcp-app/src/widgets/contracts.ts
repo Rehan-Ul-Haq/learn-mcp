@@ -100,7 +100,7 @@ export const purchaseOrder = z.object({
         result: z.string().describe("What came of it, such as 'emailed 2 manager(s)'."),
       }),
     )
-    .describe("Reminder emails to the managers, oldest first."),
+    .describe("Reminders to the managers, oldest first, and whether each was emailed."),
   next_step: z.string(),
 });
 export type PurchaseOrder = z.infer<typeof purchaseOrder>;

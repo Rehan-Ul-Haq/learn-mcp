@@ -400,6 +400,7 @@ const REMINDED_ABOUT = {
 const REMINDER_FAILED: Record<string, string> = {
   failed: "the email couldn't be sent",
   nobody: "there was no manager to email",
+  email_off: "shown in the app only, because email is switched off",
   over_limit: "not emailed, because the company had too many reminders that day",
 };
 

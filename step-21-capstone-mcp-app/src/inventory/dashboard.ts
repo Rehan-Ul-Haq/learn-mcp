@@ -148,7 +148,7 @@ async function oldestOrders(db: DbClient, orgId: string, today: string, which: "
             to_char(o.expected_on, 'YYYY-MM-DD') AS due,
             (SELECT coalesce(sum(m.quantity), 0) FROM stock_movements AS m WHERE m.org_id = o.org_id AND m.order_id = o.order_id)
               || ' of ' || sum(l.quantity) AS arrived,
-            (SELECT CASE WHEN r.sent > 0 THEN to_char(r.reminded_at, 'YYYY-MM-DD') ELSE 'no email sent' END
+            (SELECT to_char(r.reminded_at, 'YYYY-MM-DD') || CASE WHEN r.sent > 0 THEN '' ELSE ' (no email)' END
                FROM order_reminders AS r WHERE r.org_id = o.org_id AND r.order_id = o.order_id ORDER BY r.reminded_at DESC LIMIT 1) AS reminded,
             count(*) OVER ()::int AS all
        FROM purchase_orders AS o

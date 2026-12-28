@@ -24,7 +24,7 @@ export interface DeployedEnvironment {
   hyperdrive: string;
   readLimiter: string;
   writeLimiter: string;
-  reminderFrom: string;
+  reminderFrom: string | null; // null: email off
 }
 
 export function isDeployed(name: string | undefined): name is Deployed {
@@ -55,7 +55,7 @@ export function parseEnvironment(config: string, name: Deployed): DeployedEnviro
     hyperdrive: text("hyperdrive"),
     readLimiter: text("readLimiter"),
     writeLimiter: text("writeLimiter"),
-    reminderFrom: text("reminderFrom"),
+    reminderFrom: value("reminderFrom"),
   };
 }
 

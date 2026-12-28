@@ -123,7 +123,7 @@ export function registerPurchaseOrders(server: McpServer, ctx: TenantContext): v
         "from the supplier's price list and decides whether a manager must approve; you can't set either. An order within the " +
         "company's limit is approved at once. Each call raises a new order, so don't repeat one that worked, and never split an order " +
         "to stay under the limit: the day's orders to a supplier are added up. An order can't be edited later, only cancelled. If it is left " +
-        "waiting, unsent or late, the managers are reminded by email.",
+        "waiting, unsent or late, the order shows a reminder, and the managers get it by email if email is switched on.",
       inputSchema: z.strictObject({
         supplier: fields.supplier,
         items: items("How many units to order. At least the supplier's minimum."),
@@ -142,7 +142,7 @@ export function registerPurchaseOrders(server: McpServer, ctx: TenantContext): v
           const order = await readOrder(db, ctx.orgId, created.value.order_no);
           return order.ok ? done({ order: order.value, headline: `Raised ${order.value.order_no}.` }) : order;
         },
-        async ({ order }) => ((await startReminders(ctx, order.order_no)) ? "" : " Reminder emails for it couldn't be set up, so keep an eye on it."),
+        async ({ order }) => ((await startReminders(ctx, order.order_no)) ? "" : " Reminders for it couldn't be set up, so keep an eye on it."),
       ),
   );
 

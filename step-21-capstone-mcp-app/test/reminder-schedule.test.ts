@@ -2,7 +2,7 @@
 // says no. No database, no clock and no real email.
 
 import { describe, expect, it } from "vitest";
-import { sendReminder, writeReminder } from "../src/reminders/email";
+import { mailOf, sendReminder, writeReminder } from "../src/reminders/email";
 import { type Kind, KINDS, LONGEST_LIFE, LONGEST_WAIT, nextStep, SCHEDULE } from "../src/reminders/schedule";
 
 const DAY = 86_400_000;
@@ -60,6 +60,14 @@ describe("what a reminder says", () => {
 });
 
 describe("sending it", () => {
+  it("is off without an address to send from, or without the right to send", () => {
+    const EMAIL = service().mail.binding;
+    expect(mailOf({})).toBeNull();
+    expect(mailOf({ EMAIL })).toBeNull();
+    expect(mailOf({ REMINDER_FROM: "reminders@stockroom.example" })).toBeNull();
+    expect(mailOf({ EMAIL, REMINDER_FROM: "reminders@stockroom.example" })).not.toBeNull();
+  });
+
   const reminder = { orderNo: "PO-261227-7KQ2M", kind: "waiting" as const, days: 1 };
   const service = (code?: string) => {
     const sent: { to: string; from: { email: string } }[] = [];

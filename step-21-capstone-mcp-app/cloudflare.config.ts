@@ -30,9 +30,10 @@ interface Environment {
   // this Cloudflare account, or two servers would share one count.
   readLimiter: string;
   writeLimiter: string;
-  // Who the reminder emails come from. The address's domain needs Email Sending
-  // switched on in this Cloudflare account.
-  reminderFrom: string;
+  // Who the reminder emails come from, or null: email off. Reminders then show in
+  // the app only. To switch email on, write an address here whose domain has
+  // Email Sending switched on in this Cloudflare account, and deploy.
+  reminderFrom: string | null;
 }
 
 // The mode chooses the environment: `cf deploy --mode staging`, and so on (the
@@ -58,7 +59,7 @@ function environmentFor(mode: string | undefined): Environment {
         hyperdrive: "REPLACE_WITH_PRODUCTION_HYPERDRIVE_ID",
         readLimiter: "2111",
         writeLimiter: "2112",
-        reminderFrom: "REPLACE_WITH_PRODUCTION_SENDER",
+        reminderFrom: null,
       };
     }
     // Not created yet either: a staging deploy fails until these are real.
@@ -73,7 +74,7 @@ function environmentFor(mode: string | undefined): Environment {
         hyperdrive: "REPLACE_WITH_STAGING_HYPERDRIVE_ID",
         readLimiter: "2121",
         writeLimiter: "2122",
-        reminderFrom: "REPLACE_WITH_STAGING_SENDER",
+        reminderFrom: null,
       };
     }
     // Dev runs on my computer and is never deployed. Its D1 is a local copy,
@@ -216,10 +217,14 @@ export default defineConfig(({ mode }) => {
       // under `exports` below, with the same name.
       ORDER_REMINDERS: bindings.workflow({ name: orderReminders, worker: environment.worker, exportName: "OrderReminders" }),
       // Cloudflare Email Service. This Worker can send from this one address
-      // only. On the free plan, email reaches only the addresses verified in this
+      // only. With email off it gets neither binding. On the free plan, email reaches only the addresses verified in this
       // account. `cf dev` and the tests write the email to a local file.
-      EMAIL: bindings.sendEmail({ allowedSenderAddresses: [environment.reminderFrom] }),
-      REMINDER_FROM: bindings.text(environment.reminderFrom),
+      ...(environment.reminderFrom === null
+        ? {}
+        : {
+            EMAIL: bindings.sendEmail({ allowedSenderAddresses: [environment.reminderFrom] }),
+            REMINDER_FROM: bindings.text(environment.reminderFrom),
+          }),
     },
     exports: {
       OrderReminders: exports.workflow({ name: orderReminders }),

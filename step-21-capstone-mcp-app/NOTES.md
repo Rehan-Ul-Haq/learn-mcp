@@ -6,7 +6,7 @@ Demo video: to do
 
 # Step 21 notes: Stockroom Inventory
 
-**Status, 2026-12-28:** all 26 tools, all four screens and both extras are built and tested on my computer. Nothing is deployed, no real email has been sent, and the skills haven't been tried in Claude or ChatGPT yet.
+**Status, 2026-12-28:** all 26 tools, all four screens and both extras are built and tested on my computer. Nothing is deployed. Email is built and tested but switched off, because I have no domain to send from yet. The skills haven't been tried in Claude or ChatGPT.
 
 Stockroom Inventory is an inventory and purchasing app for small distributors and retailers. Their staff run the stockroom by asking Claude or ChatGPT, and the right screen appears in the chat.
 
@@ -24,9 +24,9 @@ I removed the sales code from my step 20 copy and kept the sign-in, the tenant a
 | Order reminders | One Cloudflare Workflow run for each order, in `src/reminders/` |
 | Skills (2) | `weekly-reorder-review` for everyone and `reorder-rules` for each company, in `src/skills/` |
 | Sign-in | Its own D1 database, `learn-mcp-step-21-auth`, with three migrations applied. No SSO |
-| Business data | Nine Neon migrations. The last five add suppliers, products and prices, then purchase orders, stock movements, order reminders and reorder rules. Applied to my Neon dev branch. Staging and production come later |
+| Business data | Ten Neon migrations. The last six add suppliers, products and prices, then purchase orders, stock movements, order reminders, reorder rules and reminders without email. Applied to my Neon dev branch. Staging and production come later |
 | Sample data | Two invented companies: Indus Hardware (18 products, 6 orders) and Margalla Electronics (16 products, 5 orders). Some product codes, a supplier's name and an order number are the same in both, so an answer from the wrong company would show |
-| Tests | 530 pass (171 unit, 359 integration), run against my Neon dev branch on 2026-12-28. The integration half takes about four minutes there, with four files at a time: more than that and Neon connections start to fail |
+| Tests | 533 pass (173 unit, 360 integration), run against my Neon dev branch on 2026-12-28. The integration half takes about four minutes there, with four files at a time: more than that and Neon connections start to fail |
 
 To run it:
 
@@ -78,7 +78,7 @@ flowchart TD
     E -->|starts a run, sends it events| I[Order Workflow]
     I -->|re-reads the order| F
     I -->|re-reads the managers| D
-    I --> J[Email to managers]
+    I -->|only if email is on| J[Email to managers]
     E -->|result and screen| A
 ```
 
@@ -194,9 +194,9 @@ The rules that protect stock and money:
 
 **The need.** Approvals sit for days. Late deliveries are noticed when the shelf is empty.
 
-**How it works.** Each order has one Workflow run. It sleeps, and emails the managers when something is overdue:
+**How it works.** Each order has one Workflow run. It sleeps, and reminds the managers when something is overdue. With email on, each reminder is an email to them. The order card and the dashboard show it either way:
 
-| The order is | Email |
+| The order is | Reminder |
 | --- | --- |
 | Waiting for approval | After 1, 3 and 7 days |
 | Approved but not sent | Once, after 2 days |
@@ -206,11 +206,21 @@ The rules that protect stock and money:
 
 **One run, woken by changes.** A run starts when an order is raised. Approving, sending, receiving or cancelling the order wakes it, and it works out again what to wait for. It ends when the order is received or cancelled. An order that never got a run, like the ones in the sample data, gets one at its next change. Late deliveries are counted from 9 in the morning in the company's own time zone.
 
+**Email is off for now.** Cloudflare sends email only from a domain whose DNS it runs, and I don't have one for this app. So staging and production have `reminderFrom: null` in `cloudflare.config.ts`. A run then does everything except send: it records the reminder, and the order card says "shown in the app only, because email is switched off".
+
+To switch it on for a client:
+
+1. Add a domain to the Cloudflare account, and turn on Email Sending for it.
+2. On the free plan, verify each manager's address in the account.
+3. Write the sender's address in `reminderFrom`, and deploy. No code changes.
+
+This matters for whether the Workflow earns its place. Its reason is that a manager who hasn't opened the chat still finds out, and that needs email. With email off, it only shows that the waiting, the timing and the recording work.
+
 **What keeps it safe.** A run never changes an order. Before each email it reads the order from Neon and that person's role from D1 again, so someone removed or demoted in the meantime gets nothing. The email has the order number and the number of days, and nothing that anybody typed. It has no link, and says that we never send one. One company can cause at most 50 reminders a day, so nobody can flood an inbox by raising hundreds of orders. Each reminder is a line in the audit log, under `service:reminders`.
 
-**Cost.** $0 on Workers Free, which allows 3,000 steps a day. Sleeping runs don't count towards its limit of 100 runs at once. The email needs a domain, so its yearly price is added. Workers Paid includes 500,000 steps and 3,000 emails a month.
+**Cost.** $0 on Workers Free, which allows 3,000 steps a day. Sleeping runs don't count towards its limit of 100 runs at once. Email needs a domain, so its yearly price is added once email is on. Workers Paid includes 500,000 steps and 3,000 emails a month.
 
-**Fallback.** It works with any AI app, because it isn't an MCP extension. If an email fails, the order card and the dashboard still show the reminder, and say that it couldn't be sent. If the database is away, the run looks again six hours later instead of ending.
+**Fallback.** It works with any AI app, because it isn't an MCP extension. If an email fails or email is off, the order card and the dashboard still show the reminder, and say that nobody was emailed. If the database is away, the run looks again six hours later instead of ending.
 
 **Known limits.** On the free plan, email reaches only addresses verified in my Cloudflare account, so a real client's managers need Workers Paid. If a step crashes right after sending, one email could be sent twice. Sign-up doesn't check that an email address belongs to the person yet, so on Workers Paid a reminder could reach someone who never signed up. I want to fix that before a real client uses it.
 
@@ -257,7 +267,7 @@ Prices are from the [Cloudflare](https://developers.cloudflare.com/workers/platf
 | --- | --- | --- |
 | Cloudflare | $0 | $5 a month, for all companies together |
 | Neon | $0 | About $6 a month: 0.25 CU × 8 hours × 26 days × $0.106, plus less than 1 GB of storage |
-| Domain | Its yearly price: to do | The same |
+| Domain, for reminder emails | $0, because email is off | Its yearly price: to do |
 
 **The price I would charge, and why:** to do.
 

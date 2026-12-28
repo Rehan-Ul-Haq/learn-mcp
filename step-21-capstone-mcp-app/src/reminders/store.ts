@@ -51,7 +51,7 @@ export async function waitingOrder(db: DbClient, orgId: string, orderNo: string)
 
 export const ACTOR = "service:reminders"; // nobody's rights: it only tells managers
 
-export type Result = "sent" | "partly" | "failed" | "nobody" | "over_limit";
+export type Result = "sent" | "partly" | "failed" | "nobody" | "over_limit" | "email_off";
 export interface Outcome {
   kind: Kind;
   counted_from: string;
@@ -69,6 +69,6 @@ export async function recordReminder(db: DbClient, orgId: string, orderId: strin
     [orgId, orderId, o.kind, o.counted_from, o.days, o.result, o.sent, o.failed],
   );
   if (rowCount === 1) {
-    await db.query(INSERT_AUDIT_SQL, [orgId, ACTOR, null, "order_reminder", o.result === "sent" ? "ok" : "error", null, null, Date.now()]);
+    await db.query(INSERT_AUDIT_SQL, [orgId, ACTOR, null, "order_reminder", o.result === "sent" || o.result === "email_off" ? "ok" : "error", null, null, Date.now()]);
   }
 }
