@@ -25,7 +25,7 @@ const TEST_OWNER_DATABASE_URL = process.env.DATABASE_URL ?? devVars.DATABASE_URL
 //                             calls, against your step-21-dev branch.
 // A new test file counts as integration until it is listed here.
 const UNIT_TESTS = [
-  "auth-schema", "config", "csv", "db-url", "evals", "migrations", "redirect-matches", "tenant-names", "untrusted", "widget-library", "widget-logic",
+  "auth-schema", "config", "csv", "db-url", "evals", "migrations", "redirect-matches", "reminder-schedule", "tenant-names", "untrusted", "widget-library", "widget-logic",
 ].map((name) => `test/${name}.test.ts`);
 const ALL_TESTS = ["test/**/*.test.ts", "tests/**/*.test.ts"];
 const SUITE = process.env.TEST_SUITE ?? "all";
@@ -77,6 +77,7 @@ export default defineConfig(async () => {
       // Many tests open real connections to Neon, at a second or two each from
       // far away. Vitest's default of 5 seconds fails them on a slow moment.
       testTimeout: 30_000,
+      hookTimeout: 90_000, // cleaning up a company on Neon can take longer than the default 10 seconds
       // Every tool call writes an audit row too (src/security/audit.ts),
       // so each test file opens more connections to Neon. Locally they go
       // straight to Neon, without Hyperdrive's pool, and eight files at once

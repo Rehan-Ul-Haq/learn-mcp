@@ -71,6 +71,10 @@ const order = (changes: Partial<OrderOutput> = {}): OrderOutput => ({
   raised_on: "2026-12-24",
   approval: null, approved_by: null, approved_on: null, sent_by: null, sent_on: null, expected_on: null, received_on: null,
   cancelled_by: null, cancelled_on: null, cancel_reason: null,
+  reminders: [
+    { on: "2026-12-25", about: "waiting 1 day(s) for approval", result: "emailed 2 manager(s)" },
+    { on: "2026-12-27", about: "waiting 3 day(s) for approval", result: "the email couldn't be sent" },
+  ],
   next_step: "A manager has to approve it; it has waited 4 day(s).",
   own_approval: false,
   supplier_message: null,
@@ -147,8 +151,8 @@ const VIEWS: Record<DashboardPart, DashboardView> = {
   },
   waiting_approval: {
     type: "table", part: "waiting_approval", title: "Waiting for a manager's approval", empty: "No order is waiting for approval.",
-    columns: [{ key: "order_no", label: "Order", format: "text" }, { key: "supplier", label: "Supplier", format: "text", wrap: true }, { key: "since", label: "Days waiting", format: "count" }, { key: "total", label: "Total", format: "money" }],
-    rows: [{ order_no: "PO-261222-DEM03", supplier: HOSTILE, since: 5, total: 159_900 }],
+    columns: [{ key: "order_no", label: "Order", format: "text" }, { key: "supplier", label: "Supplier", format: "text", wrap: true }, { key: "since", label: "Days waiting", format: "count" }, { key: "total", label: "Total", format: "money" }, { key: "reminded", label: "Last reminder", format: "text" }],
+    rows: [{ order_no: "PO-261222-DEM03", supplier: HOSTILE, since: 5, total: 159_900, reminded: "no email sent" }],
   },
   late_deliveries: { type: "table", part: "late_deliveries", title: "Late deliveries", empty: "No delivery is late.", columns: [{ key: "order_no", label: "Order", format: "text" }], rows: [] },
   most_used: {

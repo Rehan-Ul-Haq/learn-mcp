@@ -54,7 +54,9 @@ export function appToolScope(handler: ScopeChallengeHandler): { scopeChallenge: 
 // ping, ...) only describes the server and needs no scope; tools/call is
 // checked per tool by the SDK, with the handlers above.
 const METHOD_SCOPES: Record<string, string> = {
-  "resources/read": INVENTORY_READ, // the screens (ui://)
+  "resources/read": INVENTORY_READ, // the screens (ui://) and the skills' files (skill://)
+  "skills/list": INVENTORY_READ,
+  "skills/get": INVENTORY_READ,
 };
 
 // The scope a non-tool method needs, or undefined if it needs none.

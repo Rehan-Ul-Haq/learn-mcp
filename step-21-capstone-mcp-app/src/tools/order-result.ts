@@ -54,6 +54,7 @@ export async function orderResult(ctx: TenantContext, read: PurchaseOrder, headl
     history.filter(Boolean).join(" "),
     contact.some(Boolean) && `Supplier: ${contact.filter(Boolean).join(", ")}.`,
     order.notes && `Internal notes: ${quoted(order.notes, 1000)}`,
+    order.reminders.length > 0 && `Reminders: ${order.reminders.map((r) => `${r.on}, ${r.about}: ${r.result}`).join("; ")}.`,
     `Next: ${order.next_step}`,
     order.status === "approved" && `Text to send to the supplier:\n\n${order.supplier_message}`,
   ];

@@ -15,6 +15,14 @@ export function tenantUserName(ctx: Pick<TenantContext, "orgId" | "userId">): st
   return `org:${checkId(ctx.orgId)}:user:${checkId(ctx.userId)}`;
 }
 
+// The Workflow run that watches one order (src/reminders/). The same order number
+// can exist in two companies, so the company is part of the name. "_" and not
+// ":", which Workflows doesn't allow. An order number always has 15 characters,
+// so two different pairs can't give one name.
+export function orderRunName(ctx: Pick<TenantContext, "orgId">, orderNo: string): string {
+  return `order_${checkId(ctx.orgId)}_${orderNo}`;
+}
+
 // Travels with every Workflow run. It has no role on purpose: the work may run
 // days later, so its handler must look up who has which role before acting.
 // A schema as well as a type, so a handler can check what it receives.

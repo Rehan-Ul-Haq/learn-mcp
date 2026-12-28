@@ -11,6 +11,7 @@ import { withOwnerDb } from "./db";
 
 // Every table with an org_id, in an order that lets a company be deleted.
 export const TENANT_TABLES = [
+  "order_reminders",
   "stock_movements",
   "purchase_order_lines",
   "purchase_orders",
@@ -18,6 +19,7 @@ export const TENANT_TABLES = [
   "products",
   "suppliers",
   "company_settings",
+  "reorder_rules",
   "used_confirmations",
   "audit_log",
 ];

@@ -32,6 +32,7 @@ const files = Object.entries(SOURCES).map(([path, text]) => ({ path: path.replac
 // matches the database).
 const TENANT_TABLES = [
   "company_settings", "audit_log", "used_confirmations", "suppliers", "products", "supplier_products", "purchase_orders", "purchase_order_lines", "stock_movements",
+  "order_reminders", "reorder_rules",
 ];
 const TABLE = TENANT_TABLES.map((t) => t.replace(".", "\\.")).join("|");
 

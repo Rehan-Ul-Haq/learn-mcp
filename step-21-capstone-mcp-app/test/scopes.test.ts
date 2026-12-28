@@ -22,6 +22,7 @@ const TOOL_SCOPES: Record<string, string> = {
   get_company_settings: INVENTORY_READ,
   list_stock: INVENTORY_READ,
   open_reorder_form: INVENTORY_READ,
+  get_reorder_review: INVENTORY_READ,
   show_inventory_dashboard: INVENTORY_READ,
   get_product: INVENTORY_READ,
   list_suppliers: INVENTORY_READ,
@@ -44,6 +45,7 @@ const TOOL_SCOPES: Record<string, string> = {
   save_product: COMPANY_ADMIN,
   save_supplier: COMPANY_ADMIN,
   import_list: COMPANY_ADMIN,
+  update_reorder_rules: COMPANY_ADMIN,
 };
 
 // Tokens with fewer scopes than Claude and ChatGPT ask for.
@@ -141,8 +143,10 @@ describe("every tool declares its scope (requireScopes)", () => {
 });
 
 describe("methods that aren't tools need their scope too", () => {
-  it("resources/read answers 403 insufficient_scope to a token with none of ours", async () => {
+  it("resources/read and the skills answer 403 insufficient_scope to a token with none of ours", async () => {
     const token = await tokenWith(NO_STOCKROOM_SCOPES);
+    expectScopeChallenge(await rpc(token, "skills/list", {}), INVENTORY_READ);
+    expectScopeChallenge(await rpc(token, "skills/get", { uri: "skill://stockroom/reorder-rules/SKILL.md" }), INVENTORY_READ);
     expectScopeChallenge(await rpc(token, "resources/read", { uri: "ui://stockroom/stock-table.html" }), INVENTORY_READ);
   });
 });

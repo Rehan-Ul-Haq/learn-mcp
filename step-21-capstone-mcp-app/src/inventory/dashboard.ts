@@ -138,6 +138,7 @@ interface OpenOrder {
   since: number; // days since it was raised (waiting) or due (late)
   due: string | null;
   arrived: string;
+  reminded: string | null;
   all: number;
 }
 async function oldestOrders(db: DbClient, orgId: string, today: string, which: "waiting" | "late"): Promise<OpenOrder[]> {
@@ -147,6 +148,8 @@ async function oldestOrders(db: DbClient, orgId: string, today: string, which: "
             to_char(o.expected_on, 'YYYY-MM-DD') AS due,
             (SELECT coalesce(sum(m.quantity), 0) FROM stock_movements AS m WHERE m.org_id = o.org_id AND m.order_id = o.order_id)
               || ' of ' || sum(l.quantity) AS arrived,
+            (SELECT CASE WHEN r.sent > 0 THEN to_char(r.reminded_at, 'YYYY-MM-DD') ELSE 'no email sent' END
+               FROM order_reminders AS r WHERE r.org_id = o.org_id AND r.order_id = o.order_id ORDER BY r.reminded_at DESC LIMIT 1) AS reminded,
             count(*) OVER ()::int AS all
        FROM purchase_orders AS o
        JOIN suppliers AS s ON s.org_id = o.org_id AND s.supplier_id = o.supplier_id
@@ -173,8 +176,9 @@ async function waiting(db: DbClient, orgId: string, { today }: Asked): Promise<D
       { key: "supplier", label: "Supplier", format: "text", wrap: true },
       { key: "since", label: "Days waiting", format: "count" },
       { key: "total", label: "Total", format: "money" },
+      { key: "reminded", label: "Last reminder", format: "text" },
     ],
-    rows: rows.map(({ order_no, supplier, since, total }) => ({ order_no, supplier, since, total })),
+    rows: rows.map(({ order_no, supplier, since, total, reminded }) => ({ order_no, supplier, since, total, reminded })),
   };
 }
 
@@ -192,8 +196,9 @@ async function late(db: DbClient, orgId: string, { today }: Asked): Promise<Dash
       { key: "due", label: "Was due", format: "text" },
       { key: "since", label: "Days late", format: "count" },
       { key: "arrived", label: "Units arrived", format: "text" },
+      { key: "reminded", label: "Last reminder", format: "text" },
     ],
-    rows: rows.map(({ order_no, supplier, due, since, arrived }) => ({ order_no, supplier, due, since, arrived })),
+    rows: rows.map(({ order_no, supplier, due, since, arrived, reminded }) => ({ order_no, supplier, due, since, arrived, reminded })),
   };
 }
 

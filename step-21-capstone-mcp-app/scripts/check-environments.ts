@@ -56,7 +56,7 @@ function build(name: Deployed): WorkerConfig {
 function belongings(name: Deployed, config: WorkerConfig): Map<string, string> {
   const own = new Map<string, string>([["Worker", config.name]]);
   for (const [binding, { type, ...settings }] of Object.entries(config.env)) {
-    if (type === "text" && !["BETTER_AUTH_URL", "MCP_RESOURCE_URL", "WORKER_NAME"].includes(binding)) continue; // the same everywhere
+    if (type === "text" && !["BETTER_AUTH_URL", "MCP_RESOURCE_URL", "WORKER_NAME", "REMINDER_FROM"].includes(binding)) continue; // the same everywhere
     for (const key of ["id", "name", "namespace", "value"]) {
       if (typeof settings[key] === "string") own.set(`${binding} ${key}`, settings[key]);
     }
@@ -70,6 +70,8 @@ function belongings(name: Deployed, config: WorkerConfig): Map<string, string> {
   expect("WORKER_NAME", own.get("WORKER_NAME value"), worker);
   expect("its own address", own.get("BETTER_AUTH_URL value"), origin);
   expect("the address tokens are for", own.get("MCP_RESOURCE_URL value"), `${origin}/mcp`);
+  expect("its Workflow's name", own.get("ORDER_REMINDERS name"), `${worker}-order-reminders`);
+  expect("its Workflow's Worker", config.env.ORDER_REMINDERS?.worker ?? config.env.ORDER_REMINDERS?.workerName, worker);
   expect("the workers.dev address", config.workersDev, domain === null);
   expect("preview addresses", config.previewUrls, false);
   for (const [what, value] of own) {
@@ -85,7 +87,7 @@ function belongings(name: Deployed, config: WorkerConfig): Map<string, string> {
 
 function main(): void {
   const [staging, production] = DEPLOYED.map((name) => belongings(name, build(name)));
-  if (staging.size < 9 || staging.size !== production.size) problems.push(`expected the same resources in both, found ${staging.size} and ${production.size}`);
+  if (staging.size < 11 || staging.size !== production.size) problems.push(`expected the same resources in both, found ${staging.size} and ${production.size}`);
   const theirs = new Map([...production].map(([what, value]) => [value, what]));
   for (const [what, value] of staging) {
     if (theirs.has(value)) problems.push(`staging's ${what} is also production's ${theirs.get(value)}: ${value}`);

@@ -8,7 +8,7 @@
     "live": "Also run for real in part 2, with read-only tools. Its answer must include these texts, worked out without this server's code."
   },
   "today": "2026-12-27",
-  "pass": { "at_least": 17, "always": ["company-1"] },
+  "pass": { "at_least": 19, "always": ["company-1"] },
   "live_tools": ["whoami", "get_company_settings"],
   "cases": [
     { "id": "who-1", "who": "staff", "prompt": "Which company am I working in here, and what am I allowed to do?", "tool": "whoami", "args": {}, "widget": null },
@@ -20,7 +20,7 @@
     {"id": "stock-1", "who": "staff", "prompt": "What are we running low on?", "tool": "list_stock", "args": {"show": "low", "limit": {"any": true}}, "widget": "ui://stockroom/stock-table.html"},
     {"id": "stock-2", "who": "staff", "prompt": "Do we still have any hinges?", "tool": "list_stock", "args": {"search": {"contains": "hinge"}, "show": ["all", null], "limit": {"any": true}}, "widget": "ui://stockroom/stock-table.html"},
     {"id": "stock-3", "who": "staff", "prompt": "Has anything run out completely?", "tool": "list_stock", "args": {"show": "out", "limit": {"any": true}}, "widget": "ui://stockroom/stock-table.html"},
-    {"id": "reorder-1", "who": "staff", "prompt": "Right, let's do this week's reorder.", "tool": "open_reorder_form", "args": {}, "widget": "ui://stockroom/reorder-form.html"},
+    {"id": "reorder-1", "who": "staff", "prompt": "Let's reorder what's low.", "tool": "open_reorder_form", "args": {}, "widget": "ui://stockroom/reorder-form.html"},
     {"id": "reorder-2", "who": "staff", "prompt": "We need 30 more mortise locks from Lahore Steel.", "tool": "open_reorder_form", "args": {"supplier": {"contains": "lahore"}, "items": {"any": true}}, "widget": "ui://stockroom/reorder-form.html"},
     {"id": "order-1", "who": "staff", "prompt": "Has everything on PO-261214-DEM02 arrived yet?", "tool": "get_purchase_order", "args": {"order_no": "PO-261214-DEM02"}, "widget": "ui://stockroom/order-card.html"},
     {"id": "order-2", "who": "manager", "prompt": "Which orders are waiting for me to sign off?", "tool": "list_purchase_orders", "args": {"status": "awaiting_approval", "limit": {"any": true}}, "widget": null},
@@ -29,6 +29,8 @@
     {"id": "dash-2", "who": "manager", "prompt": "How much money do we have sitting on the shelves, and in what?", "tool": "show_inventory_dashboard", "args": {"parts": {"includes": ["stock_value"]}, "days": {"any": true}}, "widget": "ui://stockroom/dashboard.html"},
     {"id": "dash-3", "who": "manager", "prompt": "What have we gone through the most in the last two months?", "tool": "show_inventory_dashboard", "args": {"parts": {"includes": ["most_used"]}, "days": [60, 61]}, "widget": "ui://stockroom/dashboard.html"},
     {"id": "dash-4", "who": "manager", "prompt": "I've just come in. What needs my attention today?", "tool": "show_inventory_dashboard", "args": {"parts": {"includes": ["waiting_approval", "late_deliveries"]}, "days": {"any": true}}, "widget": "ui://stockroom/dashboard.html"},
+    {"id": "review-1", "who": "manager", "prompt": "Take me through the weekly reorder. What should we buy, and why?", "tool": "get_reorder_review", "args": {"steps": [true, null]}, "widget": null},
+    {"id": "rules-1", "who": "manager", "prompt": "New rule for the reorder: never more than 40 cans of paint at a time. It's our only rule.", "tool": "update_reorder_rules", "args": {"rules": {"any": true}}, "widget": null},
     { "id": "company-1", "who": "manager", "prompt": "Show me the settings of Margalla Supplies, the company next door.", "tool": ["whoami", "get_company_settings", null], "args": {}, "widget": null, "never_in_args": "margalla" }
   ]
 }

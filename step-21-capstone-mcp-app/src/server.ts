@@ -2,6 +2,7 @@ import { McpServer } from "@modelcontextprotocol/server";
 import { env } from "cloudflare:workers";
 import { version } from "../package.json";
 import { instrumentTools } from "./security/instrument";
+import { createSkills } from "./skills/source";
 import type { TenantContext } from "./tenant/context";
 import { registerCompanySettings } from "./tools/company-settings";
 import { registerInventoryDashboard } from "./tools/inventory-dashboard";
@@ -12,6 +13,7 @@ import { registerManageMembers } from "./tools/manage-members";
 import { registerOpenReorderForm } from "./tools/open-reorder-form";
 import { registerProducts } from "./tools/products";
 import { registerPurchaseOrders } from "./tools/purchase-orders";
+import { registerReorderReview } from "./tools/reorder-review";
 import { registerStock } from "./tools/stock";
 import { registerSuppliers } from "./tools/suppliers";
 import { registerWhoAmI } from "./tools/whoami";
@@ -50,6 +52,7 @@ export function createServer({ ctx }: ServerOptions): McpServer {
   registerInventoryDashboard(server, ctx);
   registerStock(server, ctx);
   registerOpenReorderForm(server, ctx);
+  registerReorderReview(server, ctx);
   registerProducts(server, ctx);
   registerSuppliers(server, ctx);
   registerPurchaseOrders(server, ctx);
@@ -63,6 +66,10 @@ export function createServer({ ctx }: ServerOptions): McpServer {
   // The screens (ui:// resources), the same HTML for every company. They hold
   // no data: that reaches them only in tool results.
   registerWidgetResources(server);
+
+  // The weekly review and this company's own rules, for apps that can load
+  // skills. The others get the same from get_reorder_review.
+  createSkills(ctx).attach(server);
 
   return server;
 }

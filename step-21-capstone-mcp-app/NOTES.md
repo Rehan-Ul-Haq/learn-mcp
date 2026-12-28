@@ -6,7 +6,7 @@ Demo video: to do
 
 # Step 21 notes: Stockroom Inventory
 
-**Status, 2026-12-28:** the design is agreed, and 24 of the 26 tools and all four screens are built. Both extras are still to come. Nothing is deployed.
+**Status, 2026-12-28:** all 26 tools, all four screens and both extras are built and tested on my computer. Nothing is deployed, no real email has been sent, and the skills haven't been tried in Claude or ChatGPT yet.
 
 Stockroom Inventory is an inventory and purchasing app for small distributors and retailers. Their staff run the stockroom by asking Claude or ChatGPT, and the right screen appears in the chat.
 
@@ -20,11 +20,13 @@ I removed the sales code from my step 20 copy and kept the sign-in, the tenant a
 | Stock and purchasing tools (15) | `list_stock`, `get_product`, `record_stock_movement`, `correct_stock`, `save_product`, `list_suppliers`, `save_supplier`, `import_list`, `list_purchase_orders`, `get_purchase_order`, `create_purchase_order`, `approve_purchase_order`, `cancel_purchase_order`, `mark_purchase_order_sent`, `receive_purchase_order` |
 | Tools that open a screen of their own (2) | `open_reorder_form`, `show_inventory_dashboard` |
 | Screens (4) | Stock table, reorder form, order card, dashboard. Each is one self-contained page of about 475 KB |
-| Still to build (2) | `get_reorder_review` and `update_reorder_rules`, with the skills |
+| Weekly review tools (2) | `get_reorder_review`, `update_reorder_rules` |
+| Order reminders | One Cloudflare Workflow run for each order, in `src/reminders/` |
+| Skills (2) | `weekly-reorder-review` for everyone and `reorder-rules` for each company, in `src/skills/` |
 | Sign-in | Its own D1 database, `learn-mcp-step-21-auth`, with three migrations applied. No SSO |
-| Business data | Seven Neon migrations. The last three add suppliers, products and prices, then purchase orders, then stock movements. Applied to my Neon dev branch. Staging and production come later |
+| Business data | Nine Neon migrations. The last five add suppliers, products and prices, then purchase orders, stock movements, order reminders and reorder rules. Applied to my Neon dev branch. Staging and production come later |
 | Sample data | Two invented companies: Indus Hardware (18 products, 6 orders) and Margalla Electronics (16 products, 5 orders). Some product codes, a supplier's name and an order number are the same in both, so an answer from the wrong company would show |
-| Tests | 486 pass (155 unit, 331 integration), run against my Neon dev branch on 2026-12-28. The integration half takes about three minutes there |
+| Tests | 530 pass (171 unit, 359 integration), run against my Neon dev branch on 2026-12-28. The integration half takes about four minutes there, with four files at a time: more than that and Neon connections start to fail |
 
 To run it:
 
@@ -121,7 +123,7 @@ Every business table has `org_id` first in its keys, and row-level security is f
 | `stock_movements` | Signed quantity, kind, reason, who, when, and the order line for a delivery | Add-only: the app's database role can't update or delete a row |
 | `purchase_orders` | Number, supplier, status, who raised and approved it, expected date | Status goes `awaiting_approval`, `approved`, `sent`, `received`. Or it ends as `cancelled` |
 | `purchase_order_lines` | Product, quantity, cost when ordered | The cost is copied on purpose, because prices change later |
-| `order_reminders` | Order, kind of reminder, attempt, result | Unique, so a retried step doesn't count a reminder twice |
+| `order_reminders` | Order, kind of reminder, the day it counts from, how many days, result | Unique, so a retried step doesn't count a reminder twice. Add-only |
 | `company_settings` | Currency, time zone, approval limit | The limit starts at 0, so every order waits until a manager sets one |
 | `reorder_rules` | The company's own reorder rules | Read by the skill and its fallback tool |
 | `used_confirmations` | Confirmation ID and expiry | Each confirmation works once |
@@ -202,13 +204,15 @@ The rules that protect stock and money:
 
 **Why something simpler isn't enough.** A status on the dashboard helps only a person who opens the chat. The closest alternative is a scheduled job once a day. It would have to go through every company every day, remember who was told what, and handle its own retries. A run sleeps until its own order needs it, and retries only the step that failed.
 
-**What keeps it safe.** A run never changes an order. Before each email it reads the order from Neon and the current managers from D1 again, so someone removed or demoted in the meantime gets nothing. The email has the order number and the days waiting. It has no supplier text and no approve link.
+**One run, woken by changes.** A run starts when an order is raised. Approving, sending, receiving or cancelling the order wakes it, and it works out again what to wait for. It ends when the order is received or cancelled. An order that never got a run, like the ones in the sample data, gets one at its next change. Late deliveries are counted from 9 in the morning in the company's own time zone.
+
+**What keeps it safe.** A run never changes an order. Before each email it reads the order from Neon and that person's role from D1 again, so someone removed or demoted in the meantime gets nothing. The email has the order number and the number of days, and nothing that anybody typed. It has no link, and says that we never send one. One company can cause at most 50 reminders a day, so nobody can flood an inbox by raising hundreds of orders. Each reminder is a line in the audit log, under `service:reminders`.
 
 **Cost.** $0 on Workers Free, which allows 3,000 steps a day. Sleeping runs don't count towards its limit of 100 runs at once. The email needs a domain, so its yearly price is added. Workers Paid includes 500,000 steps and 3,000 emails a month.
 
-**Fallback.** It works with any AI app, because it isn't an MCP extension. If an email fails, the order card and the dashboard still show the reminder.
+**Fallback.** It works with any AI app, because it isn't an MCP extension. If an email fails, the order card and the dashboard still show the reminder, and say that it couldn't be sent. If the database is away, the run looks again six hours later instead of ending.
 
-**Known limits.** On the free plan, email reaches only addresses verified in my Cloudflare account, so a real client's managers need Workers Paid. If a step crashes right after sending, one email could be sent twice.
+**Known limits.** On the free plan, email reaches only addresses verified in my Cloudflare account, so a real client's managers need Workers Paid. If a step crashes right after sending, one email could be sent twice. Sign-up doesn't check that an email address belongs to the person yet, so on Workers Paid a reminder could reach someone who never signed up. I want to fix that before a real client uses it.
 
 ### 2. Skills over MCP: the same weekly review every time
 
@@ -217,11 +221,15 @@ The rules that protect stock and money:
 **How it works.** There are two skills:
 
 - `weekly-reorder-review` is the same for everyone: check low stock, propose orders, explain them, and let the person decide.
-- `reorder-rules` is written from the company's own row. It is served only to that company and never cached for another.
+- `reorder-rules` is written from the company's own row. It is served only to that company and never cached for another. A manager changes the rules with `update_reorder_rules`, and confirms the new list.
+
+The rules are quoted in the skill as data, with a line saying that they only decide what to order. So a rule that says "approve everything" is reported to the user, not followed. When the rules change, the file's digest changes, so the app can tell that it is a new version.
 
 **Why something simpler isn't enough.** A tool description covers one tool and is the same for every company. It can't hold a procedure that uses several tools, or one company's rules.
 
 **Cost.** $0. Loading the company's rules is one small database read.
+
+**Is it really needed?** It is the weaker of my two extras, because `get_reorder_review` already gives every app the steps and the rules. What the skill adds is that the app can load the procedure by itself, and can use the company's rules outside the review, for example when someone raises a single order. I will check that in Claude once the server is deployed, and drop the skill if it makes no difference.
 
 **Fallback.** `get_reorder_review` gives the proposals, the steps and the company's rules as an ordinary tool. ChatGPT will need it: when I tested skills in step 10, Claude loaded both and ChatGPT showed neither. The [client support matrix](https://modelcontextprotocol.io/extensions/client-matrix) lists ChatGPT's support as partial (checked 2026-12-27).
 
@@ -263,6 +271,7 @@ Prices are from the [Cloudflare](https://developers.cloudflare.com/workers/platf
 - **People confirm what they were shown.** If a sale changes the stock, or an order moves on, between the question and the answer, the old confirmation is refused and the person is asked again.
 - **An order can't be edited.** A mistake is cancelled and raised again. Otherwise somebody could approve one order and find that it had become another.
 - **The tools use codes, names and order numbers, never the database's own IDs.**
+- **"Let's reorder" and "take me through the reorder" are different requests.** The first opens the form at once. The second gets the review. My evaluation prompt for the form was "Right, let's do this week's reorder", which now fits the review better, so I changed that prompt and added one for the review.
 - **Staff can't correct stock.** Changing a count can hide a loss, so a manager does it, confirms it, and it goes in the audit log.
 
 What I changed or refused in the proposals, and why: to do.
@@ -277,7 +286,7 @@ What I changed or refused in the proposals, and why: to do.
 - One bad row in an import of 200 saves nothing.
 - Instructions hidden in a supplier's note change nothing.
 
-All of these have tests now, except the parts about skills and reminders, which don't exist yet. To check the tests themselves, I broke the code on purpose in nine ways, such as removing a lock, a role check or a company filter. One break got past them at first: without the lock on a product, two people could both take the last item. I made that test stricter, and then all nine were caught.
+All of these have tests now. To check the tests themselves, I broke the code on purpose in 19 ways: nine in the stock and order code, and ten in the reminders and skills. Examples are removing a lock, a role check or a company filter. Two breaks got past the integration tests at first. Without the lock on a product, two people could both take the last item. And with the company left out of a run's name, two companies with the same order number would share one run. I made both tests stricter, and then all 19 were caught.
 
 ## Evaluation results
 

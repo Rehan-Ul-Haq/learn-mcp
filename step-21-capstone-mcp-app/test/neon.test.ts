@@ -100,6 +100,8 @@ describe("the connector role has only the rights the tools need", () => {
       stock_movements: "select,insert", // the stock ledger only grows
       purchase_order_lines: "select,insert", // what was ordered never changes
       purchase_orders: "select,insert", // and UPDATE on its progress columns only (test/inventory-schema.test.ts)
+      order_reminders: "select,insert",
+      reorder_rules: "select,insert,update",
       schema_migrations: "", // the connector can't fake or erase the record
     });
   });

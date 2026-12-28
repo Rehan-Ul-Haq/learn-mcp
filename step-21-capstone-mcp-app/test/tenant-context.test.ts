@@ -21,6 +21,8 @@ const VALID_ARGUMENTS: Record<string, Record<string, unknown>> = {
   list_audit_log: {},
   list_stock: {},
   open_reorder_form: {},
+  get_reorder_review: {},
+  update_reorder_rules: { rules: ["Order on Mondays"] },
   show_inventory_dashboard: { parts: ["overview"] },
   get_product: { product: "HNG-075" },
   record_stock_movement: { kind: "sold", items: [{ product: "HNG-075", quantity: 1 }] },

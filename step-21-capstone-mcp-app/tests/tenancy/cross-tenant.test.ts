@@ -9,10 +9,12 @@
 // here too: the lists below fail until it is.
 
 import type { Client } from "@modelcontextprotocol/client";
+import { SkillsClient } from "@modelcontextprotocol/client/ext/skills";
 import { env } from "cloudflare:workers";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type SampleName, SAMPLES } from "../../scripts/seed-data";
 import { forTenant } from "../../src/db/tenant";
+import { RULES_URI } from "../../src/skills/source";
 import { callConfirmed, confirmationToken } from "../../test/helpers/confirm";
 import { requireConnector, withOwnerDb } from "../../test/helpers/db";
 import { deleteCompanies, seed, TENANT_TABLES as TABLES } from "../../test/helpers/inventory";
@@ -45,9 +47,19 @@ async function company(currency: string, sample: SampleName): Promise<Company> {
   const staff = await connectMemberOf(manager.orgId);
   const saved = await withClient(manager, (client) => callConfirmed(client, "update_company_settings", { currency, approval_limit: 4321 }));
   expect(saved.isError, JSON.stringify(saved)).toBeFalsy();
+  const rule = `Only ${currency} may buy on credit`;
+  const ruled = await withClient(manager, (client) => callConfirmed(client, "update_reorder_rules", { rules: [rule] }));
+  expect(ruled.isError, JSON.stringify(ruled)).toBeFalsy();
   await seed(manager.orgId, sample); // the settings above stay
   const attacker = await connectMemberOf(manager.orgId, undefined, "manager");
   const orders = await withOwnerDb((db) => db.query<{ order_no: string }>("SELECT order_no FROM purchase_orders WHERE org_id = $1", [manager.orgId]));
+  await withOwnerDb((db) =>
+    db.query(
+      `INSERT INTO order_reminders (org_id, order_id, kind, counted_from, days, result, sent)
+       SELECT org_id, order_id, 'waiting', raised_on, 1, 'sent', 1 FROM purchase_orders WHERE org_id = $1 AND status = 'awaiting_approval'`,
+      [manager.orgId],
+    ),
+  );
   return { manager, attacker, staff, managerEmail, sample, orders: orders.rows.map((row) => row.order_no), currency };
 }
 
@@ -89,7 +101,7 @@ afterAll(async () => {
 describe.each([
   ["Indus", "Margalla", () => [indus, margalla] as const],
   ["Margalla", "Indus", () => [margalla, indus] as const],
-])("%s can't reach %s", { timeout: 90_000 }, (_attacker, _victim, sides) => {
+])("%s can't reach %s", { timeout: 180_000 }, (_attacker, _victim, sides) => {
   it("through any tool, even by naming its people, products, suppliers and orders", async () => {
     const [attacker, victim] = sides();
     const secret = onlyIn(victim, attacker);
@@ -108,6 +120,8 @@ describe.each([
       invite_member: [{ email: victim.managerEmail }],
       remove_member: [{ email: victim.managerEmail }],
       list_audit_log: [{ days: 30, limit: 50 }],
+      get_reorder_review: [{}],
+      update_reorder_rules: [{ rules: ["Buy only on Mondays"] }],
       open_reorder_form: [{}, { supplier }, { items: [{ product: code }] }],
       show_inventory_dashboard: [{ parts: ["overview", "running_low", "stock_value", "waiting_approval", "late_deliveries", "most_used"], days: 90 }],
       list_stock: [{ limit: 50 }, { search: code }, { supplier }],
@@ -225,6 +239,27 @@ describe.each([
         await expect(client.readResource({ uri }), uri).rejects.toThrow();
       }
     });
+  });
+
+  it("through a skill", async () => {
+    const [attacker, victim] = sides();
+    const client = await mcpClient(attacker.manager.accessToken);
+    try {
+      const skills = new SkillsClient(client);
+      let seen = "";
+      for (const { uri } of (await skills.list()).skills) {
+        const { skill } = await skills.get(uri);
+        seen += JSON.stringify(skill) + (await skills.read(skill)).text;
+      }
+      expect(seen).toContain("reorder-rules");
+      expect([...onlyIn(victim, attacker), victim.manager.orgId, victim.currency].filter((s) => seen.includes(s))).toEqual([]);
+      for (const uri of [`${RULES_URI}?org=${victim.manager.orgId}`, `skill://${victim.manager.orgId}/reorder-rules/SKILL.md`]) {
+        await expect(skills.get(uri), uri).rejects.toThrow();
+        await expect(client.readResource({ uri }), uri).rejects.toThrow();
+      }
+    } finally {
+      await client.close();
+    }
   });
 
   it("by switching to it without belonging to it", async () => {

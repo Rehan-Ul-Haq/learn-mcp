@@ -26,8 +26,8 @@ describe("the environments", () => {
   });
 
   it("share no name, address or ID", () => {
-    const values = [staging, production].flatMap((e) => [e.worker, e.origin, e.authDb, e.hyperdrive, e.readLimiter, e.writeLimiter]);
-    expect(values).toHaveLength(12);
+    const values = [staging, production].flatMap((e) => [e.worker, e.origin, e.authDb, e.hyperdrive, e.readLimiter, e.writeLimiter, e.reminderFrom]);
+    expect(values).toHaveLength(14);
     expect(new Set(values).size).toBe(values.length);
   });
 

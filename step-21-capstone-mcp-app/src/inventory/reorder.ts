@@ -109,3 +109,66 @@ async function sellerOf(db: DbClient, orgId: string, suppliers: SupplierChoice[]
   );
   return suppliers.find((s) => s.id === rows[0]?.id);
 }
+
+// ---- The weekly review -----------------------------------------------------
+
+export const MAX_REVIEW_PRODUCTS = 100;
+
+export interface ReviewItem {
+  code: string;
+  name: string;
+  unit: string;
+  on_hand: number;
+  on_order: number;
+  reorder_point: number;
+  order: number;
+  cost: number;
+}
+export interface Review {
+  suppliers: { supplier: string; lead_time_days: number; items: ReviewItem[]; total: number; needs_approval: boolean }[];
+  no_supplier: { code: string; name: string; on_hand: number }[]; // low, but nobody's price is known
+  on_the_way: { code: string; name: string; on_hand: number; on_order: number }[]; // low, and already ordered
+  more: boolean;
+  currency: string;
+}
+
+// Everything that is low, sorted into what to order from whom, what is coming
+// already, and what can't be ordered yet.
+export async function reorderReview(db: DbClient, orgId: string): Promise<Review> {
+  const settings = await settingsIn(db, orgId);
+  type Low = Omit<ReviewItem, "order" | "cost"> & { suggested_quantity: number; unit_cost: number | null; supplier: string | null; supplier_id: string | null; lead_time_days: number | null };
+  const { rows } = await db.query<Low>(
+    `${STOCK_CTE}
+     SELECT stock.code, stock.name, stock.unit, stock.on_hand, stock.on_order, stock.reorder_point, stock.suggested_quantity,
+            stock.unit_cost, stock.supplier, s.supplier_id::text AS supplier_id, s.lead_time_days
+       FROM stock
+       LEFT JOIN suppliers AS s ON s.org_id = $1 AND s.name = stock.supplier
+      WHERE stock.state <> 'ok'
+      ORDER BY stock.state = 'out' DESC, stock.code LIMIT $2`,
+    [orgId, MAX_REVIEW_PRODUCTS + 1],
+  );
+  const low = rows.slice(0, MAX_REVIEW_PRODUCTS);
+
+  const suppliers = new Map<string, Review["suppliers"][number] & { id: string }>();
+  for (const { suggested_quantity: order, unit_cost, supplier, supplier_id, lead_time_days, ...item } of low) {
+    if (order === 0 || supplier === null || unit_cost === null) continue;
+    const group = suppliers.get(supplier) ?? { id: supplier_id!, supplier, lead_time_days: lead_time_days!, items: [], total: 0, needs_approval: false };
+    const cost = Math.round(unit_cost * order * 100) / 100;
+    group.items.push({ ...item, order, cost });
+    group.total = Math.round((group.total + cost) * 100) / 100;
+    suppliers.set(supplier, group);
+  }
+  const proposals: Review["suppliers"] = [];
+  for (const { id, ...group } of suppliers.values()) {
+    const upTo = await approvedAtOnceUpTo(db, orgId, id, settings);
+    proposals.push({ ...group, needs_approval: upTo <= 0 || group.total > upTo });
+  }
+  return {
+    // Whoever has something that ran out comes first, then the largest order.
+    suppliers: proposals.sort((a, b) => Number(b.items.some((i) => i.on_hand <= 0)) - Number(a.items.some((i) => i.on_hand <= 0)) || b.total - a.total),
+    no_supplier: low.filter((p) => p.suggested_quantity > 0 && p.supplier === null).map(({ code, name, on_hand }) => ({ code, name, on_hand })),
+    on_the_way: low.filter((p) => p.suggested_quantity === 0 && p.on_order > 0).map(({ code, name, on_hand, on_order }) => ({ code, name, on_hand, on_order })),
+    more: rows.length > MAX_REVIEW_PRODUCTS,
+    currency: settings.currency,
+  };
+}

@@ -92,6 +92,15 @@ export const purchaseOrder = z.object({
   cancelled_by: z.string().nullable(),
   cancelled_on: day,
   cancel_reason: z.string().nullable(),
+  reminders: z
+    .array(
+      z.object({
+        on: z.string().describe("YYYY-MM-DD"),
+        about: z.string().describe("What it was about, such as 'waiting 3 days for approval'."),
+        result: z.string().describe("What came of it, such as 'emailed 2 manager(s)'."),
+      }),
+    )
+    .describe("Reminder emails to the managers, oldest first."),
   next_step: z.string(),
 });
 export type PurchaseOrder = z.infer<typeof purchaseOrder>;

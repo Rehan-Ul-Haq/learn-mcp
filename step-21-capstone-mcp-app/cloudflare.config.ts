@@ -1,4 +1,4 @@
-import { bindings, defineConfig } from "cf/config";
+import { bindings, defineConfig, exports } from "cf/config";
 // The Worker's entry point. Importing it this way (instead of giving its path
 // as a string) lets `cf workers types` work out the Worker's exports.
 import * as entrypoint from "./src/index.ts" with { type: "cf-worker" };
@@ -30,6 +30,9 @@ interface Environment {
   // this Cloudflare account, or two servers would share one count.
   readLimiter: string;
   writeLimiter: string;
+  // Who the reminder emails come from. The address's domain needs Email Sending
+  // switched on in this Cloudflare account.
+  reminderFrom: string;
 }
 
 // The mode chooses the environment: `cf deploy --mode staging`, and so on (the
@@ -55,6 +58,7 @@ function environmentFor(mode: string | undefined): Environment {
         hyperdrive: "REPLACE_WITH_PRODUCTION_HYPERDRIVE_ID",
         readLimiter: "2111",
         writeLimiter: "2112",
+        reminderFrom: "REPLACE_WITH_PRODUCTION_SENDER",
       };
     }
     // Not created yet either: a staging deploy fails until these are real.
@@ -69,6 +73,7 @@ function environmentFor(mode: string | undefined): Environment {
         hyperdrive: "REPLACE_WITH_STAGING_HYPERDRIVE_ID",
         readLimiter: "2121",
         writeLimiter: "2122",
+        reminderFrom: "REPLACE_WITH_STAGING_SENDER",
       };
     }
     // Dev runs on my computer and is never deployed. Its D1 is a local copy,
@@ -85,6 +90,7 @@ function environmentFor(mode: string | undefined): Environment {
         hyperdrive: "00000000000000000000000000000021",
         readLimiter: "2131",
         writeLimiter: "2132",
+        reminderFrom: "reminders@stockroom.example", // nothing is sent from my computer
       };
     }
     default:
@@ -94,6 +100,7 @@ function environmentFor(mode: string | undefined): Environment {
 
 export default defineConfig(({ mode }) => {
   const environment = environmentFor(mode);
+  const orderReminders = `${environment.worker}-order-reminders`;
   return {
   // Steps 20 and 21 deploy to my fourth Cloudflare account: each of the first three
   // reached the free plan's limit of 10 Hyperdrive configs (at steps 10, 15
@@ -202,6 +209,20 @@ export default defineConfig(({ mode }) => {
       // approximate: they stop a script in a loop, and no rule depends on them.
       READ_LIMITER: bindings.rateLimit({ namespace: environment.readLimiter, simple: { limit: 120, period: 60 } }),
       WRITE_LIMITER: bindings.rateLimit({ namespace: environment.writeLimiter, simple: { limit: 20, period: 60 } }),
+
+      // One Workflow run per purchase order: it reminds the managers by email
+      // when an order waits too long (src/reminders/). The tools start a run with
+      // create() and wake it with get(id).sendEvent(). The class is declared
+      // under `exports` below, with the same name.
+      ORDER_REMINDERS: bindings.workflow({ name: orderReminders, worker: environment.worker, exportName: "OrderReminders" }),
+      // Cloudflare Email Service. This Worker can send from this one address
+      // only. On the free plan, email reaches only the addresses verified in this
+      // account. `cf dev` and the tests write the email to a local file.
+      EMAIL: bindings.sendEmail({ allowedSenderAddresses: [environment.reminderFrom] }),
+      REMINDER_FROM: bindings.text(environment.reminderFrom),
+    },
+    exports: {
+      OrderReminders: exports.workflow({ name: orderReminders }),
     },
   },
   };

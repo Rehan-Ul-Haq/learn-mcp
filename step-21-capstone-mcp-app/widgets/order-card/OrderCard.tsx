@@ -110,6 +110,7 @@ function History({ order }: { order: OrderOutput }) {
     order.approval === "within_limit" && "Approved automatically, within the company's limit",
     order.approval === "manager" && `Approved by ${order.approved_by} on ${formatDay(order.approved_on)}${order.own_approval ? ", who also raised it" : ""}`,
     order.sent_on && `Sent by ${order.sent_by} on ${formatDay(order.sent_on)}, delivery expected ${formatDay(order.expected_on)}`,
+    ...order.reminders.map((r) => `Reminder on ${formatDay(r.on)}, ${r.about}: ${r.result}`),
     order.received_on && `Received in full on ${formatDay(order.received_on)}`,
     order.cancelled_on && `Cancelled by ${order.cancelled_by} on ${formatDay(order.cancelled_on)}: ${order.cancel_reason}`,
   ].filter((fact) => typeof fact === "string");

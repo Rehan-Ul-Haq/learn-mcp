@@ -6,7 +6,8 @@ import { appToolScope, needs } from "../auth/scopes";
 import { forTenant } from "../db/tenant";
 import { approveOrder, cancelOrder, createOrder, listOrders, markSent, readOrder, receiveOrder, STATUS_WORDS, type Step } from "../inventory/orders";
 import type { DbClient } from "../db/client";
-import { decodeCursor, encodeCursor, type Outcome } from "../inventory/shared";
+import { decodeCursor, done, encodeCursor, type Outcome } from "../inventory/shared";
+import { orderChanged, startReminders } from "../reminders/start";
 import { databaseErrorResult, money, problemResult, textTable } from "../results";
 import { CONFIRMATION_NOTE, confirmAction, confirmationArgument } from "../security/confirm";
 import { markUntrusted, quoted } from "../security/untrusted";
@@ -121,7 +122,8 @@ export function registerPurchaseOrders(server: McpServer, ctx: TenantContext): v
         "this only when they have given the supplier, products and quantities and told you to go ahead, or when this app shows no form. The server takes the prices " +
         "from the supplier's price list and decides whether a manager must approve; you can't set either. An order within the " +
         "company's limit is approved at once. Each call raises a new order, so don't repeat one that worked, and never split an order " +
-        "to stay under the limit: the day's orders to a supplier are added up. An order can't be edited later, only cancelled.",
+        "to stay under the limit: the day's orders to a supplier are added up. An order can't be edited later, only cancelled. If it is left " +
+        "waiting, unsent or late, the managers are reminded by email.",
       inputSchema: z.strictObject({
         supplier: fields.supplier,
         items: items("How many units to order. At least the supplier's minimum."),
@@ -132,12 +134,16 @@ export function registerPurchaseOrders(server: McpServer, ctx: TenantContext): v
       _meta: ORDER_CARD,
     },
     ({ supplier, items: asked, notes }) =>
-      saveAndShow(ctx, async (db) => {
-        const created = await createOrder(db, ctx, { supplier, items: asked, notes });
-        if (!created.ok) return created;
-        const order = await readOrder(db, ctx.orgId, created.value.order_no);
-        return order.ok ? { ok: true, value: { order: order.value, headline: `Raised ${order.value.order_no}.` } } : order;
-      }),
+      saveAndShow(
+        ctx,
+        async (db) => {
+          const created = await createOrder(db, ctx, { supplier, items: asked, notes });
+          if (!created.ok) return created;
+          const order = await readOrder(db, ctx.orgId, created.value.order_no);
+          return order.ok ? done({ order: order.value, headline: `Raised ${order.value.order_no}.` }) : order;
+        },
+        async ({ order }) => ((await startReminders(ctx, order.order_no)) ? "" : " Reminder emails for it couldn't be set up, so keep an eye on it."),
+      ),
   );
 
   registerAppTool(
@@ -298,24 +304,42 @@ export function registerPurchaseOrders(server: McpServer, ctx: TenantContext): v
 
 // ---- Helpers ---------------------------------------------------------------
 
+interface Saved {
+  order: PurchaseOrder;
+  headline: string;
+  changed?: boolean;
+}
+
 // Saves, then reads the order back in the same transaction, so the answer shows
-// what was really saved.
-async function saveAndShow(ctx: TenantContext, work: (db: DbClient) => Promise<Outcome<{ order: PurchaseOrder; headline: string }>>): Promise<CallToolResult> {
+// what was really saved. `after` runs once that is committed, never before: a
+// reminder must not start for an order that was rolled back. What it returns is
+// added to the headline.
+async function saveAndShow(ctx: TenantContext, work: (db: DbClient) => Promise<Outcome<Saved>>, after: (saved: Saved) => Promise<string>): Promise<CallToolResult> {
   try {
     const saved = await forTenant(ctx, work, { write: true });
-    return saved.ok ? await orderResult(ctx, saved.value.order, saved.value.headline) : problemResult(saved.problem);
+    if (!saved.ok) return problemResult(saved.problem);
+    const added = await after(saved.value);
+    return await orderResult(ctx, saved.value.order, saved.value.headline + added);
   } catch (error) {
     return databaseErrorResult(error);
   }
 }
 
 function step(ctx: TenantContext, orderNo: string, act: (db: DbClient) => Promise<Step>, did: string, already: string): Promise<CallToolResult> {
-  return saveAndShow(ctx, async (db) => {
-    const result = await act(db);
-    if (!result.ok) return result;
-    const order = await readOrder(db, ctx.orgId, orderNo);
-    return order.ok ? { ok: true, value: { order: order.value, headline: result.value.changed ? did : `${already} Nothing was changed.` } } : order;
-  });
+  return saveAndShow(
+    ctx,
+    async (db) => {
+      const result = await act(db);
+      if (!result.ok) return result;
+      const order = await readOrder(db, ctx.orgId, orderNo);
+      const { changed } = result.value;
+      return order.ok ? done({ order: order.value, headline: changed ? did : `${already} Nothing was changed.`, changed }) : order;
+    },
+    async ({ changed }) => {
+      if (changed) await orderChanged(ctx, orderNo);
+      return "";
+    },
+  );
 }
 
 // The order in one sentence, for the person who confirms.

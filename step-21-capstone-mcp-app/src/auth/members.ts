@@ -44,6 +44,23 @@ export function personIn(names: Map<string, string>, userId: string): string {
   return names.get(userId) || "someone who has left";
 }
 
+// The company's managers, for work that has to tell them something. The first
+// ones to join, and no more than ten.
+export async function managersOf(orgId: string): Promise<string[]> {
+  const { results } = await env.AUTH_DB.prepare("SELECT userId FROM member WHERE organizationId = ? AND role = 'manager' ORDER BY createdAt, id LIMIT 10")
+    .bind(orgId)
+    .all<{ userId: string }>();
+  return results.map((row) => row.userId);
+}
+
+// One manager's address, or null if they no longer are one. Read right before
+// writing to them, so a removal or demotion counts at once.
+export async function managerEmail(orgId: string, userId: string): Promise<string | null> {
+  return env.AUTH_DB.prepare("SELECT u.email FROM member m JOIN user u ON u.id = m.userId WHERE m.organizationId = ? AND m.userId = ? AND m.role = 'manager'")
+    .bind(orgId, userId)
+    .first<string>("email");
+}
+
 export async function companyName(orgId: string): Promise<string> {
   return (await env.AUTH_DB.prepare("SELECT name FROM organization WHERE id = ?").bind(orgId).first<string>("name")) ?? "";
 }

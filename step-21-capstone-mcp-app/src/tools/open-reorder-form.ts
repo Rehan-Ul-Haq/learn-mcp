@@ -26,8 +26,8 @@ export function registerOpenReorderForm(server: McpServer, ctx: TenantContext): 
       description:
         "Show a form for ordering from a supplier. It starts with the products that need reordering and how many to order, at that " +
         "supplier's prices and minimums; the user changes what they like and presses Save. Use this whenever the user wants to " +
-        "reorder, restock, order more or raise a purchase order: 'let's reorder', 'order hinges from Lahore Steel', 'what should we " +
-        "buy this week?'. Pass only what they said. With no supplier it opens the one with the most to reorder, and the user can " +
+        "reorder, restock, order more or raise a purchase order: 'let's reorder', 'order hinges from Lahore Steel', 'we need more " +
+        "paint'. For the weekly review, or advice on what to buy and why, start with get_reorder_review. Pass only what they said. With no supplier it opens the one with the most to reorder, and the user can " +
         "switch. Opening it saves nothing, so there is no need to ask first. Use list_stock instead when they only want to see what " +
         "is low, and get_purchase_order for an order that exists already. Only if this app shows no form, agree the details in the " +
         "chat and use create_purchase_order.",

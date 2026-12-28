@@ -354,6 +354,11 @@ export async function readOrder(db: DbClient, orgId: string, orderNo: string): P
     [orgId, order.id],
   );
 
+  const reminders = await db.query<{ at: Date; kind: "waiting" | "unsent" | "late"; days: number; result: string; sent: number }>(
+    `SELECT reminded_at AS at, kind, days, result, sent FROM order_reminders WHERE org_id = $1 AND order_id = $2 ORDER BY reminded_at`,
+    [orgId, order.id],
+  );
+
   const today = dayIn(settings.time_zone);
   const day = (at: Date | null) => (at === null ? null : dayIn(settings.time_zone, at));
   const late = order.status === "sent" && order.expected_on !== null && order.expected_on < today;
@@ -378,9 +383,25 @@ export async function readOrder(db: DbClient, orgId: string, orderNo: string): P
     cancelled_by: order.cancelled_by,
     cancelled_on: day(order.cancelled_at),
     cancel_reason: order.cancel_reason,
+    reminders: reminders.rows.map(({ at, kind, days, result, sent }) => ({
+      on: dayIn(settings.time_zone, at),
+      about: REMINDED_ABOUT[kind](days),
+      result: result === "sent" ? `emailed ${sent} manager(s)` : result === "partly" ? `emailed ${sent} manager(s), but not all of them` : REMINDER_FAILED[result],
+    })),
     next_step: nextStep(order, today, late, lines.rows.some((line) => line.received > 0)),
   });
 }
+
+const REMINDED_ABOUT = {
+  waiting: (days: number) => `waiting ${days} day(s) for approval`,
+  unsent: (days: number) => `approved ${days} day(s) ago but not sent`,
+  late: (days: number) => `${days} day(s) late`,
+};
+const REMINDER_FAILED: Record<string, string> = {
+  failed: "the email couldn't be sent",
+  nobody: "there was no manager to email",
+  over_limit: "not emailed, because the company had too many reminders that day",
+};
 
 function nextStep(order: Header, today: string, late: boolean, some: boolean): string {
   switch (order.status) {

@@ -54,6 +54,9 @@ const PAGES: Record<string, (request: Request) => Promise<Response>> = {
 // this file to learn the Worker's exports, and the Env type is worked out
 // from cloudflare.config.ts. Left to infer the return type, TypeScript would
 // have to read Env to type this file and read this file to type Env.
+// The Workflow's class (cloudflare.config.ts, `exports`).
+export { OrderReminders } from "./reminders/workflow";
+
 export default {
   async fetch(request, env, ctx): Promise<Response> {
     const { pathname } = new URL(request.url);
