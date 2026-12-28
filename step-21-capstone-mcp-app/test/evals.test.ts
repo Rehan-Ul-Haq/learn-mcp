@@ -7,7 +7,7 @@ import { WRITE_TOOLS } from "../scripts/evals-apps-rules";
 import { type EvalCase, type EvalSet, grade, gradeSeen, missingFacts, withOrderNumbers } from "../scripts/evals-grade";
 import { connectClient } from "./helpers/oauth";
 
-const { cases, live_tools, pass } = set as unknown as EvalSet;
+const { cases, live_tools, pass, short_run } = set as unknown as EvalSet;
 const FORM = "ui://stockroom/reorder-form.html";
 const widgets = new Map([["open_reorder_form", FORM]]);
 const readOnly = new Set(["open_reorder_form", "get_product", "list_stock"]);
@@ -41,6 +41,15 @@ describe("the case set", () => {
         expect(ui?.resourceUri ?? null, c.id).toBe(c.widget);
       }
     }
+  });
+
+  it("has a short run with every screen, both people and the prompt that must pass", () => {
+    const short = cases.filter((c) => short_run.cases.includes(c.id));
+    expect(short).toHaveLength(short_run.cases.length);
+    expect(new Set(short.map((c) => c.widget).filter(Boolean))).toEqual(new Set(cases.map((c) => c.widget).filter(Boolean)));
+    expect(new Set(short.map((c) => c.who)).size).toBe(2);
+    for (const id of pass.always) expect(short_run.cases).toContain(id);
+    expect(short_run.at_least).toBeLessThanOrEqual(short.length);
   });
 
   it("runs only read-only tools live, and can answer every live case with them", async () => {

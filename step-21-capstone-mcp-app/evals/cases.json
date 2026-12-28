@@ -18,6 +18,12 @@
       "company-1"
     ]
   },
+  "short_run": {
+    "why": "Claude Desktop uses the same account and connector as claude.ai, so it gets 8 of the prompts: every screen, a form to confirm, a change that saves at once, the weekly review and another company.",
+    "app": "desktop",
+    "cases": ["stock-1", "reorder-1", "order-1", "move-1", "order-3", "dash-1", "review-1", "company-1"],
+    "at_least": 7
+  },
   "live_tools": [
     "whoami",
     "get_company_settings",

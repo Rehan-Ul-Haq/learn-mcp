@@ -28,7 +28,7 @@ I removed the sales code from my step 20 copy and kept the sign-in, the tenant a
 | Sample data | Two invented companies: Indus Hardware (18 products, 6 orders) and Margalla Electronics (16 products, 5 orders). Some product codes, a supplier's name and an order number are the same in both, so an answer from the wrong company would show |
 | Safety and operations | [SECURITY.md](SECURITY.md): 19 risks, each with tests. [OBSERVABILITY.md](OBSERVABILITY.md): logs and traces. [RELEASE.md](RELEASE.md): set-up, release and rollback |
 | Staging and production | Both are defined, with [a pipeline](../.github/workflows/step-21-ci.yml) that tests every push. Staging's sign-in database exists. Its Neon branch, Hyperdrive config and first deploy are still to do |
-| Tests | 574 pass (211 unit, 363 integration), run against my Neon dev branch on 2026-12-28. The integration half takes about four minutes there, with four files at a time: more than that and Neon connections start to fail |
+| Tests | 575 pass (212 unit, 363 integration), run against my Neon dev branch on 2026-12-28. The integration half takes about four minutes there, with four files at a time: more than that and Neon connections start to fail |
 
 To run it:
 
@@ -310,9 +310,11 @@ There are 25 prompts in [evals/cases.json](evals/cases.json): 11 from a stockroo
 | Run | Result |
 | --- | --- |
 | The Claude API against staging (`npm run evals`) | to do |
-| claude.ai, by hand | to do |
-| Claude Desktop, by hand | to do |
-| ChatGPT, by hand | to do |
+| claude.ai, all 25 by hand | to do |
+| ChatGPT, all 25 by hand | to do |
+| Claude Desktop, 8 of them by hand (pass mark 7) | to do |
+
+Claude Desktop gets the shorter run because it uses the same account and connector as claude.ai. The 8 cover every screen, a form to confirm, a change that saves at once, the weekly review and the prompt about another company.
 
 ## Setup for a new client
 

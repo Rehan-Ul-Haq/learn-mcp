@@ -23,6 +23,7 @@ export interface EvalCase {
 export interface EvalSet {
   seeded_on: Record<string, string>; // for each environment, YYYY-MM-DD
   pass: { at_least: number; always: string[] };
+  short_run: { app: string; cases: string[]; at_least: number }; // one app gets only these
   live_tools: string[];
   cases: EvalCase[];
 }
