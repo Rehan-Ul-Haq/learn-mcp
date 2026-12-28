@@ -1,9 +1,9 @@
-// The evals' and the oracle's sign-in to a deployed server: production,
-// or staging with `-- --env staging` once there is one.
+// The evals' and the oracle's sign-in to a deployed server: staging, or
+// production with `-- --env production`.
 //
 //   npm run evals:sign-in     once: opens the server's own sign-in page in your
-//                             browser. Sign in as your test user and approve.
-//   npm run oracle:sign-in    the same for the second test user (Omar), for
+//                             browser. Sign in as Indus's manager and approve.
+//   npm run oracle:sign-in    the same for the other test company (Margalla), for
 //                             npm run oracle. Opens a private Chrome window,
 //                             so the first user's sign-in isn't reused.
 //
@@ -28,17 +28,17 @@ export const MCP_URL = `${SERVER}/mcp`;
 const OAUTH = `${SERVER}/api/auth/oauth2`;
 // One git-ignored file for each test user in each environment: a sign-in to
 // one server means nothing to the other.
-export type TestUser = "sara" | "omar";
-// Sara and Omar sign up separately in each environment, so their companies
+export type TestUser = "indus" | "margalla";
+// People sign up separately in each environment, so the two test companies
 // have different IDs in each. (IDs aren't secrets: they open nothing.)
 const COMPANIES: Record<Deployed, Record<TestUser, string>> = {
-  staging: { sara: "REPLACE_WITH_STAGING_SARA", omar: "REPLACE_WITH_STAGING_OMAR" },
-  production: { sara: "REPLACE_WITH_PRODUCTION_SARA", omar: "REPLACE_WITH_PRODUCTION_OMAR" },
+  staging: { indus: "REPLACE_WITH_STAGING_INDUS", margalla: "REPLACE_WITH_STAGING_MARGALLA" },
+  production: { indus: "REPLACE_WITH_PRODUCTION_INDUS", margalla: "REPLACE_WITH_PRODUCTION_MARGALLA" },
 };
 export const COMPANY = COMPANIES[ENVIRONMENT];
 const COMMAND: Record<TestUser, string> = {
-  sara: `npm run evals:sign-in -- --env ${ENVIRONMENT}`,
-  omar: `npm run oracle:sign-in -- --env ${ENVIRONMENT}`,
+  indus: `npm run evals:sign-in -- --env ${ENVIRONMENT}`,
+  margalla: `npm run oracle:sign-in -- --env ${ENVIRONMENT}`,
 };
 const fileOf = (user: TestUser) => join(import.meta.dirname, "..", `.dev.vars.evals-${ENVIRONMENT}-${user}`);
 const WAIT_MINUTES = 15;
@@ -48,13 +48,13 @@ interface Saved {
   refresh_token: string;
 }
 
-export async function accessToken(user: TestUser = "sara"): Promise<string> {
+export async function accessToken(user: TestUser = "indus"): Promise<string> {
   // In CI there is no saved sign-in: the evals' own user signs in with the
   // password in the step-21-staging environment's secrets.
   const { EVALS_EMAIL, EVALS_PASSWORD } = process.env;
   if (EVALS_EMAIL && EVALS_PASSWORD) {
-    if (ENVIRONMENT !== "staging" || user !== "sara") throw new Error("The CI sign-in is for staging, in Sara's company, only.");
-    return signInForCi(SERVER, { email: EVALS_EMAIL, password: EVALS_PASSWORD, company: COMPANY.sara });
+    if (ENVIRONMENT !== "staging" || user !== "indus") throw new Error("The CI sign-in is for staging, in Indus's company, only.");
+    return signInForCi(SERVER, { email: EVALS_EMAIL, password: EVALS_PASSWORD, company: COMPANY.indus });
   }
   let saved: Saved;
   try {
@@ -107,13 +107,13 @@ async function signIn(user: TestUser): Promise<void> {
       code_challenge_method: "S256",
       resource: MCP_URL,
     }).toString();
-    const where = user === "omar" ? "in a private window" : "in the browser";
+    const where = user === "margalla" ? "in a private window" : "in the browser";
     console.log(`Sign in to ${ENVIRONMENT} as ${user} ${where}. If no page opened, open this yourself ${where}:\n${page}\n`);
-    const privately = user === "omar" ? ["-na", "Google Chrome", "--args", "--incognito"] : [];
+    const privately = user === "margalla" ? ["-na", "Google Chrome", "--args", "--incognito"] : [];
     if (process.platform === "darwin") execFile("open", [...privately, page.toString()], () => {});
 
     await exchange(user, client_id, { grant_type: "authorization_code", code: await code, redirect_uri: redirect, code_verifier: verifier });
-    console.log(`✓ Signed in as ${user}, read-only. Now run: npm run ${user === "omar" ? "oracle" : "evals"} -- --env ${ENVIRONMENT}`);
+    console.log(`✓ Signed in as ${user}, read-only. Now run: npm run ${user === "margalla" ? "oracle" : "evals"} -- --env ${ENVIRONMENT}`);
   } finally {
     clearTimeout(timer);
     listener.close();
@@ -137,7 +137,7 @@ async function exchange(user: TestUser, clientId: string, grant: Record<string, 
 }
 
 if (import.meta.main) {
-  signIn(process.argv[2] === "omar" ? "omar" : "sara").catch((error: unknown) => {
+  signIn(process.argv[2] === "margalla" ? "margalla" : "indus").catch((error: unknown) => {
     console.error(`✗ ${error instanceof Error ? error.message : String(error)}`);
     process.exitCode = 1;
   });

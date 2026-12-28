@@ -62,7 +62,7 @@ function environmentFor(mode: string | undefined): Environment {
         reminderFrom: null,
       };
     }
-    // Not created yet either: a staging deploy fails until these are real.
+    // A deploy fails until every placeholder here is real too.
     case "staging": {
       const worker = "learn-mcp-step-21-staging";
       const domain = null;
@@ -70,7 +70,7 @@ function environmentFor(mode: string | undefined): Environment {
         worker,
         domain,
         origin: originOf(worker, domain),
-        authDb: "REPLACE_WITH_STAGING_D1_ID",
+        authDb: "c22f1a65-fa5d-4b94-a9f3-c557dbeeca4b",
         hyperdrive: "REPLACE_WITH_STAGING_HYPERDRIVE_ID",
         readLimiter: "2121",
         writeLimiter: "2122",

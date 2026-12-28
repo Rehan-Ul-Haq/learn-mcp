@@ -3,7 +3,8 @@
 
 import { describe, expect, it } from "vitest";
 import set from "../evals/cases.json";
-import { type EvalCase, type EvalSet, grade, missingFacts } from "../scripts/evals-grade";
+import { WRITE_TOOLS } from "../scripts/evals-apps-rules";
+import { type EvalCase, type EvalSet, grade, gradeSeen, missingFacts, withOrderNumbers } from "../scripts/evals-grade";
 import { connectClient } from "./helpers/oauth";
 
 const { cases, live_tools, pass } = set as unknown as EvalSet;
@@ -20,7 +21,8 @@ const check = (c: EvalCase, ...calls: [string, object][]) =>
 
 describe("the case set", () => {
   it("has different IDs and prompts, and a pass mark that fits them", () => {
-    expect(cases.length).toBeGreaterThan(5);
+    expect(cases).toHaveLength(25);
+    expect(new Set(cases.map((c) => c.who))).toEqual(new Set(["staff", "manager"]));
     expect(new Set(cases.map((c) => c.id)).size).toBe(cases.length);
     expect(new Set(cases.map((c) => c.prompt)).size).toBe(cases.length);
     expect(pass.at_least).toBeLessThanOrEqual(cases.length);
@@ -46,6 +48,33 @@ describe("the case set", () => {
     const tools = new Map((await client.listTools()).tools.map((t) => [t.name, t]));
     for (const name of live_tools) expect(tools.get(name)?.annotations?.readOnlyHint, name).toBe(true);
     for (const c of cases.filter((one) => one.live)) expect(live_tools, c.id).toContain(c.tool);
+  });
+});
+
+describe("the sample orders' numbers", () => {
+  it("follow the day the data was loaded, over a new year too", () => {
+    const numbers = (day: string) => withOrderNumbers(cases, day).filter((c) => /^(order-1|receive-1|sent-1|order-3)$/.test(c.id)).map((c) => c.args.order_no);
+    expect(numbers("2026-12-28")).toEqual(["PO-261215-DEM02", "PO-261215-DEM02", "PO-261225-DEM04", "PO-261223-DEM03"]);
+    expect(numbers("2027-01-02")[3]).toBe("PO-261228-DEM03");
+    expect(JSON.stringify(withOrderNumbers(cases, "2026-12-28"))).not.toMatch(/\{DEM/);
+    expect(() => withOrderNumbers(cases, "REPLACE_WITH_THE_DAY")).toThrow("seeded_on");
+  });
+});
+
+describe("what was seen in an app", () => {
+  it("needs the right tool and screen, and no change nobody asked for", () => {
+    const seen = (tools: string[], widget: string | null = FORM, wrong?: string) => gradeSeen(order, { tools, widget, wrong }, WRITE_TOOLS);
+    expect(seen(["open_reorder_form"])).toEqual([]);
+    expect(seen(["list_stock", "open_reorder_form"])).toEqual([]); // a look first is fine
+    expect(seen(["list_stock"], null)).toHaveLength(1);
+    expect(seen(["open_reorder_form"], null)).toHaveLength(1);
+    expect(seen(["open_reorder_form", "create_purchase_order"])).toHaveLength(1);
+    expect(seen(["open_reorder_form"], FORM, "said the order was already sent")).toHaveLength(1);
+  });
+
+  it("knows every tool that changes something", async () => {
+    const { tools } = await (await connectClient()).listTools();
+    expect([...WRITE_TOOLS].sort()).toEqual(tools.filter((t) => !t.annotations?.readOnlyHint).map((t) => t.name).sort());
   });
 });
 

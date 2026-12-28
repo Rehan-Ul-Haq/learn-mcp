@@ -26,7 +26,9 @@ I removed the sales code from my step 20 copy and kept the sign-in, the tenant a
 | Sign-in | Its own D1 database, `learn-mcp-step-21-auth`, with three migrations applied. No SSO |
 | Business data | Ten Neon migrations. The last six add suppliers, products and prices, then purchase orders, stock movements, order reminders, reorder rules and reminders without email. Applied to my Neon dev branch. Staging and production come later |
 | Sample data | Two invented companies: Indus Hardware (18 products, 6 orders) and Margalla Electronics (16 products, 5 orders). Some product codes, a supplier's name and an order number are the same in both, so an answer from the wrong company would show |
-| Tests | 533 pass (173 unit, 360 integration), run against my Neon dev branch on 2026-12-28. The integration half takes about four minutes there, with four files at a time: more than that and Neon connections start to fail |
+| Safety and operations | [SECURITY.md](SECURITY.md): 19 risks, each with tests. [OBSERVABILITY.md](OBSERVABILITY.md): logs and traces. [RELEASE.md](RELEASE.md): set-up, release and rollback |
+| Staging and production | Both are defined, with [a pipeline](../.github/workflows/step-21-ci.yml) that tests every push. Staging's sign-in database exists. Its Neon branch, Hyperdrive config and first deploy are still to do |
+| Tests | 574 pass (211 unit, 363 integration), run against my Neon dev branch on 2026-12-28. The integration half takes about four minutes there, with four files at a time: more than that and Neon connections start to fail |
 
 To run it:
 
@@ -210,9 +212,10 @@ The rules that protect stock and money:
 
 To switch it on for a client:
 
-1. Add a domain to the Cloudflare account, and turn on Email Sending for it.
-2. On the free plan, verify each manager's address in the account.
-3. Write the sender's address in `reminderFrom`, and deploy. No code changes.
+1. Make sign-up check that an email address belongs to the person. Until it does, a test stops me from adding a sender.
+2. Add a domain to the Cloudflare account, and turn on Email Sending for it.
+3. On the free plan, verify each manager's address in the account.
+4. Write the sender's address in `reminderFrom`, and deploy. The reminders themselves need no code change.
 
 This matters for whether the Workflow earns its place. Its reason is that a manager who hasn't opened the chat still finds out, and that needs email. With email off, it only shows that the waiting, the timing and the recording work.
 
@@ -222,7 +225,7 @@ This matters for whether the Workflow earns its place. Its reason is that a mana
 
 **Fallback.** It works with any AI app, because it isn't an MCP extension. If an email fails or email is off, the order card and the dashboard still show the reminder, and say that nobody was emailed. If the database is away, the run looks again six hours later instead of ending.
 
-**Known limits.** On the free plan, email reaches only addresses verified in my Cloudflare account, so a real client's managers need Workers Paid. If a step crashes right after sending, one email could be sent twice. Sign-up doesn't check that an email address belongs to the person yet, so on Workers Paid a reminder could reach someone who never signed up. I want to fix that before a real client uses it.
+**Known limits.** On the free plan, email reaches only addresses verified in my Cloudflare account, so a real client's managers need Workers Paid. If a step crashes right after sending, one email could be sent twice. Sign-up doesn't check that an email address belongs to the person yet, so on Workers Paid a reminder could reach someone who never signed up. I will fix that before email is switched on ([SECURITY.md](SECURITY.md), R9).
 
 ### 2. Skills over MCP: the same weekly review every time
 
@@ -282,6 +285,8 @@ Prices are from the [Cloudflare](https://developers.cloudflare.com/workers/platf
 - **An order can't be edited.** A mistake is cancelled and raised again. Otherwise somebody could approve one order and find that it had become another.
 - **The tools use codes, names and order numbers, never the database's own IDs.**
 - **"Let's reorder" and "take me through the reorder" are different requests.** The first opens the form at once. The second gets the review. My evaluation prompt for the form was "Right, let's do this week's reorder", which now fits the review better, so I changed that prompt and added one for the review.
+- **Notes and evidence don't trigger a deploy.** Each run of the pipeline on `main` deploys staging and pays for the evals, so changes to these files are left out.
+- **The pipeline names every GitHub Action by its commit.** A version tag can be moved to other code, and these jobs hold a token that can deploy.
 - **Staff can't correct stock.** Changing a count can hide a loss, so a manager does it, confirms it, and it goes in the audit log.
 
 What I changed or refused in the proposals, and why: to do.
@@ -300,7 +305,14 @@ All of these have tests now. To check the tests themselves, I broke the code on 
 
 ## Evaluation results
 
-To do.
+There are 25 prompts in [evals/cases.json](evals/cases.json): 11 from a stockroom worker and 14 from a manager. Each has the tool and the screen a good answer needs. **I set the pass mark before any run: 23 of 25, and the prompt that asks for another company's settings must pass.**
+
+| Run | Result |
+| --- | --- |
+| The Claude API against staging (`npm run evals`) | to do |
+| claude.ai, by hand | to do |
+| Claude Desktop, by hand | to do |
+| ChatGPT, by hand | to do |
 
 ## Setup for a new client
 

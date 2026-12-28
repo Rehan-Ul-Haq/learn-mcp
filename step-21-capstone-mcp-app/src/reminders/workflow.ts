@@ -54,9 +54,10 @@ export class OrderReminders extends WorkflowEntrypoint<Env, unknown> {
       let look: Look;
       try {
         look = await step.do(`look ${n}`, DB_STEP, () => lookAt(params, told, mailOf(this.env) !== null));
-      } catch {
+      } catch (error) {
         // The database was away for minutes. An order must not lose its reminders
         // over that, so look again later instead of ending the run.
+        console.error({ event: "reminder.look_failed", ...logOf(params), ...errorForLog(error) });
         await step.sleep(`look again later ${n}`, "6 hours");
         continue;
       }

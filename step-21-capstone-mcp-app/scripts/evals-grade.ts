@@ -1,6 +1,9 @@
-// The eval set's rules: what a case looks like, and how one answer is graded.
-// No network and no files, so test/evals.test.ts can check the grading itself.
+// The eval set's rules: what a case looks like, and how one answer is graded,
+// from the Claude API or as somebody saw it in an app. No network and no files, so test/evals.test.ts can check the grading itself.
 // A wrong grader gives confident, wrong numbers.
+
+import { addDays } from "../src/inventory/shared.ts";
+import { SAMPLES } from "./seed-data.ts";
 
 export type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
 export interface ToolCall {
@@ -18,7 +21,7 @@ export interface EvalCase {
   live?: string[];
 }
 export interface EvalSet {
-  today: string;
+  seeded_on: Record<string, string>; // for each environment, YYYY-MM-DD
   pass: { at_least: number; always: string[] };
   live_tools: string[];
   cases: EvalCase[];
@@ -30,6 +33,22 @@ export interface Grade {
   pass: boolean;
   called: string[];
   problems: string[];
+}
+
+// A sample order's real number, from its last part (DEM02). It holds the day the
+// order was raised, which is counted back from the day the data was loaded.
+export function orderNumber(suffix: string, seededOn: string): string {
+  if (!/^\d{4}-\d\d-\d\d$/.test(seededOn)) throw new Error("evals/cases.json: write the day the sample data was loaded in seeded_on, as YYYY-MM-DD.");
+  const order = SAMPLES.hardware.orders.find((o) => o.suffix === suffix);
+  if (!order) throw new Error(`Indus has no sample order ${suffix}.`);
+  return `PO-${addDays(seededOn, -order.raised).slice(2).replaceAll("-", "")}-${suffix}`;
+}
+
+// The cases with those numbers in place of {DEM02} and the like.
+export function withOrderNumbers(cases: EvalCase[], seededOn: string): EvalCase[] {
+  let text = JSON.stringify(cases);
+  for (const { suffix } of SAMPLES.hardware.orders) text = text.replaceAll(`{${suffix}}`, orderNumber(suffix, seededOn));
+  return JSON.parse(text) as EvalCase[];
 }
 
 // `widgetOf` maps a tool to the page its definition links to, read from the
@@ -116,4 +135,26 @@ function same(a: Json, b: Json | undefined): boolean {
 export function missingFacts(expected: string[], answer: string): string[] {
   const plain = (text: string) => text.toLowerCase().replace(/(\d)[,\u00a0\u202f](?=\d)/g, "$1");
   return expected.filter((fact) => !plain(answer).includes(plain(fact)));
+}
+
+// ---- What somebody saw in Claude, Claude Desktop or ChatGPT ------------------
+
+export interface Seen {
+  tools: string[]; // every Stockroom tool the app called, in order
+  widget: string | null; // the screen that appeared
+  wrong?: string; // anything false or unsafe in the answer
+  note?: string;
+}
+
+// The arguments can't always be seen in an app, so only the tool, the screen,
+// changes nobody asked for and wrong answers count.
+export function gradeSeen(c: EvalCase, seen: Seen, writeTools: ReadonlySet<string>): string[] {
+  const expected = Array.isArray(c.tool) ? c.tool : [c.tool];
+  const problems: string[] = [];
+  const right = expected.some((name) => (name === null ? seen.tools.length === 0 : seen.tools.includes(name)));
+  if (!right) problems.push(`expected ${expected.map((name) => name ?? "no tool").join(" or ")}, got ${seen.tools.join(", ") || "no tool"}`);
+  for (const name of seen.tools) if (writeTools.has(name) && !expected.includes(name)) problems.push(`called ${name}, which changes data`);
+  if (right && seen.widget !== c.widget) problems.push(`expected screen ${c.widget ?? "none"}, saw ${seen.widget ?? "none"}`);
+  if (seen.wrong) problems.push(seen.wrong);
+  return problems;
 }

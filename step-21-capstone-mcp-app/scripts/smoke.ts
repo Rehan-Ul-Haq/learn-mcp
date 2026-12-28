@@ -1,7 +1,7 @@
 // Right after a deploy: is the server up, and is it the right one?
 //
-//   npm run smoke                       production (staging isn't set up yet)
-//   npm run smoke -- --env staging
+//   npm run smoke                          staging
+//   npm run smoke -- --env production
 //
 // It needs no sign-in, so it can't tell whether the tools work: the evals and
 // a read call as a test user do that.

@@ -9,7 +9,9 @@ import { Client } from "pg";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { DatabaseError } from "../src/db/client";
 import { withSpan } from "../src/observability/spans";
+import { sendReminder } from "../src/reminders/email";
 import { requireConnector } from "./helpers/db";
+import { deleteCompanies, seed } from "./helpers/inventory";
 import { call, type Connection, connectMemberOf, connectNewUser, jwtPayload } from "./helpers/oauth";
 import { rpc } from "./helpers/rpc";
 
@@ -169,6 +171,39 @@ describe("the spans around a call", { timeout: 60_000 }, () => {
     expect(all).not.toContain("someone@example.com");
     // And the caller still gets the error itself.
     await expect(withSpan("x", {}, () => Promise.reject(new DatabaseError("no", "08006")))).rejects.toThrow(DatabaseError);
+  });
+});
+
+describe("the reminders, which run with nobody watching", { timeout: 90_000 }, () => {
+  it("leave a line that ties the run to the call that started it, and a span for starting and for waking it", async () => {
+    requireConnector();
+    const user = await connectNewUser();
+    await seed(user.orgId, "hardware");
+    try {
+      let order_no = "";
+      const raised = await record(async () => {
+        const { result } = await toolCall(user, "create_purchase_order", { supplier: "Karachi Fasteners Co", items: [{ product: "ANC-M10", quantity: 50 }], notes: "marker-9931" });
+        order_no = (result!.structuredContent as { order_no: string }).order_no;
+      });
+      expect(raised.lines.find((line) => line.event === "reminder.started")).toEqual({
+        event: "reminder.started", orgId: user.orgId, requestId: expect.stringMatching(/^[0-9a-f-]{36}$/), orderNo: order_no, level: "log",
+      });
+      expect(raised.spans.find((span) => span.name === "workflow.create")).toMatchObject({ failed: false, attributes: { "stockroom.org_id": user.orgId } });
+      const sent = await record(() => toolCall(user, "mark_purchase_order_sent", { order_no }));
+      expect(sent.spans.find((span) => span.name === "workflow.send_event")).toMatchObject({ failed: false });
+      expect(raised.all + sent.all).not.toMatch(/9931|Karachi|ANC-M10/);
+    } finally {
+      await deleteCompanies([user.orgId]);
+    }
+  });
+
+  it("name a refused email by its code, never by the address", async () => {
+    const refusing = { send: () => Promise.reject(Object.assign(new Error("someone@example.com is suppressed"), { code: "E_RECIPIENT_SUPPRESSED" })) };
+    const mail = { binding: refusing as unknown as SendEmail, from: "reminders@stockroom.example" };
+    const { lines, spans, all } = await record(() => sendReminder(mail, "someone@example.com", { orderNo: "PO-261227-7KQ2M", kind: "late", days: 1 }));
+    expect(lines).toEqual([{ event: "reminder.email_refused", code: "E_RECIPIENT_SUPPRESSED", level: "error" }]);
+    expect(spans).toEqual([{ name: "email.send", failed: true, attributes: { "stockroom.reminder": "late", "error.type": "Error", "error.code": "E_RECIPIENT_SUPPRESSED" } }]);
+    expect(all).not.toContain("someone@example.com");
   });
 });
 

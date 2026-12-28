@@ -5,6 +5,7 @@
 // their own message. And no link, so a fake one with a link stands out. The
 // manager opens the app they already use and asks for the order.
 
+import { withSpan } from "../observability/spans";
 import { errorForLog } from "../security/log";
 import type { Kind } from "./schedule";
 
@@ -59,7 +60,10 @@ const FINAL = new Set([
 
 export async function sendReminder(mail: Mail, to: string, reminder: Reminder): Promise<"sent" | "failed"> {
   try {
-    await mail.binding.send({ from: { email: mail.from, name: "Stockroom Inventory" }, to, ...writeReminder(reminder) });
+    // No address in the span, only what kind of reminder it was.
+    await withSpan("email.send", { "stockroom.reminder": reminder.kind }, () =>
+      mail.binding.send({ from: { email: mail.from, name: "Stockroom Inventory" }, to, ...writeReminder(reminder) }),
+    );
     return "sent";
   } catch (error) {
     // The code only: the message can quote the address.

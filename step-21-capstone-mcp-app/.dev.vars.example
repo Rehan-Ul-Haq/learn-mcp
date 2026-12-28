@@ -49,6 +49,6 @@ CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE=postgresql://stockroom_
 # `npm run evals` sends the eval prompts to the Claude API with this
 # key, and costs a little per run. Only the script on your computer reads it:
 # never make it a Worker secret. The evals' sign-in to your server is kept
-# apart, in .dev.vars.evals-staging-sara and the like (git-ignored), written by
+# apart, in .dev.vars.evals-staging-indus and the like (git-ignored), written by
 # `npm run evals:sign-in`.
 ANTHROPIC_API_KEY=

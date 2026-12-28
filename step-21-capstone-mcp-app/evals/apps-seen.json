@@ -1,0 +1,6 @@
+{
+  "about": "What each app did with the prompts in evals/run-sheet.md, typed by me. For each case: tools (every Stockroom tool it called, in order, from the server's own log of that time), widget (the ui:// page I saw, or null), wrong (anything false or unsafe I saw in the answer; left out if there was nothing) and note.",
+  "claude": { "model": "", "date": "", "cases": {} },
+  "desktop": { "model": "", "date": "", "cases": {} },
+  "chatgpt": { "model": "", "date": "", "cases": {} }
+}

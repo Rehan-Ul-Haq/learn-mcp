@@ -4,8 +4,8 @@
 //   npm run evals -- --part choice    part 1 only
 //   npm run evals -- --part live      part 2 only
 //   npm run evals -- --only who-1,settings-1
-//   npm run evals -- --label first    writes evals/results-api-production-first.md
-//   npm run evals -- --env staging    on staging, once there is one
+//   npm run evals -- --label first    writes evals/results-api-staging-first.md
+//   npm run evals -- --env production on production, not staging
 //   npm run evals -- --model claude-sonnet-5-6
 //
 // Part 1, choice only: reads tools/list from the deployed server, sends each
@@ -17,7 +17,7 @@
 // through the API's MCP connector, which really calls it. Only the tools in
 // live_tools are switched on, each must be marked read-only by the server, and
 // the token itself has only the inventory:read scope. The connector returns no
-// widgets: those are checked by hand (evals/results-manual.md).
+// widgets: those are checked by hand in the apps (npm run evals:apps).
 //
 // A failed choice is asked twice more, to tell a wrong description (fails
 // every time) from a close call (fails sometimes). The score counts the first
@@ -31,7 +31,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import Anthropic from "@anthropic-ai/sdk";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
-import { type EvalCase, type EvalSet, type Grade, grade, type Json, missingFacts, type ToolCall } from "./evals-grade.ts";
+import { type EvalCase, type EvalSet, type Grade, grade, type Json, missingFacts, type ToolCall, withOrderNumbers } from "./evals-grade.ts";
 import { accessToken, ENVIRONMENT, MCP_URL } from "./evals-token.ts";
 
 const EVALS = join(import.meta.dirname, "..", "evals");
@@ -67,6 +67,7 @@ async function main(): Promise<void> {
   if (!["both", "choice", "live"].includes(PART)) throw new Error("--part is choice, live or both.");
   if (!/^[a-z0-9-]+$/.test(LABEL)) throw new Error("--label takes small letters, digits and dashes.");
   const set = JSON.parse(await readFile(join(EVALS, "cases.json"), "utf8")) as EvalSet;
+  set.cases = withOrderNumbers(set.cases, set.seeded_on[ENVIRONMENT]);
   const unknown = ONLY.filter((id) => !set.cases.some((c) => c.id === id));
   if (unknown.length > 0) throw new Error(`No such case: ${unknown.join(", ")}`);
   const cases = ONLY.length > 0 ? set.cases.filter((c) => ONLY.includes(c.id)) : set.cases;
@@ -130,9 +131,9 @@ async function listTools(token: string): Promise<ListedTool[]> {
 
 // What a chat app would tell the model. It says nothing about which tool to
 // use: that has to come from our descriptions.
-function systemPrompt(set: EvalSet, who: EvalCase["who"]): string {
+function systemPrompt(who: EvalCase["who"]): string {
   const person = who === "manager" ? "a manager of the company in Stockroom Inventory" : "a stockroom worker, on the staff of the company in Stockroom Inventory";
-  return `You are a helpful assistant in a chat app. The user has connected Stockroom Inventory, their company's stock and purchasing system, and you can use its tools. The user is ${person}. Today's date is ${set.today}.`;
+  return `You are a helpful assistant in a chat app. The user has connected Stockroom Inventory, their company's stock and purchasing system, and you can use its tools. The user is ${person}. Today's date is ${new Date().toISOString().slice(0, 10)}.`;
 }
 
 async function choicePart(set: EvalSet, cases: EvalCase[], listed: ListedTool[], widgetOf: Map<string, string>, readOnly: Set<string>): Promise<ChoiceResult[]> {
@@ -145,7 +146,7 @@ async function choicePart(set: EvalSet, cases: EvalCase[], listed: ListedTool[],
       model: MODEL,
       max_tokens: 8000,
       output_config: { effort: "medium" },
-      system: systemPrompt(set, c.who),
+      system: systemPrompt(c.who),
       tools,
       messages: [{ role: "user", content: c.prompt }],
     });
@@ -188,7 +189,7 @@ async function livePart(set: EvalSet, cases: EvalCase[], readOnly: Set<string>, 
       output_config: { effort: "medium" },
       betas: ["mcp-client-2025-11-20"],
       cache_control: { type: "ephemeral" }, // each tool result adds a round trip: cache what came before
-      system: systemPrompt(set, c.who),
+      system: systemPrompt(c.who),
       mcp_servers: [{ type: "url", name: "stockroom", url: MCP_URL, authorization_token: token }],
       tools: [
         {
@@ -223,7 +224,7 @@ function verdict(set: EvalSet, choices: ChoiceResult[], live: LiveResult[]): { o
   const passed = choices.filter((r) => r.grade.pass).length;
   const must = choices.filter((r) => set.pass.always.includes(r.c.id) && !r.grade.pass).map((r) => r.c.id);
   const liveFailed = live.filter((r) => r.problems.length > 0).length;
-  // The pass mark is for all 30; a partial run needs every case it ran.
+  // The pass mark is for the whole set; a partial run needs every case it ran.
   const need = choices.length === set.cases.length ? set.pass.at_least : choices.length;
   const ok = passed >= need && must.length === 0 && liveFailed === 0;
   const parts: string[] = [];

@@ -63,12 +63,11 @@ export function readEnvironment(name: Deployed): DeployedEnvironment {
   return parseEnvironment(readFileSync(join(import.meta.dirname, "..", "cloudflare.config.ts"), "utf8"), name);
 }
 
-// `--env staging` or `--env production` on the command line. Production unless
-// you say otherwise, because staging isn't set up yet. The scripts that use this
-// only read: smoke and the evals.
+// `--env staging` or `--env production` on the command line. Staging unless you
+// say otherwise.
 export function chosenEnvironment(): Deployed {
   const at = process.argv.indexOf("--env");
-  if (at === -1) return "production";
+  if (at === -1) return "staging";
   const name = process.argv[at + 1];
   if (!isDeployed(name)) throw new Error("--env is staging or production.");
   return name;

@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 import configSource from "../cloudflare.config.ts?raw";
 import packageSource from "../package.json?raw";
 import { DEPLOYED, originOf, parseEnvironment } from "../scripts/environment";
+import authOptions from "../src/auth/options.ts?raw";
 import { READ_LIMIT, WRITE_LIMIT } from "../src/security/rate-limit";
 
 const { name: STEP, scripts } = JSON.parse(packageSource) as { name: string; scripts: Record<string, string> };
@@ -47,10 +48,15 @@ describe("the environments", () => {
   });
 
   it("can have email on or off, each with its own sender", () => {
-    expect([staging.reminderFrom, production.reminderFrom]).toEqual([null, null]);
     const on = configSource.replace("reminderFrom: null,", 'reminderFrom: "reminders@example.com",'); // production's, the first
     expect(parseEnvironment(on, "production").reminderFrom).toBe("reminders@example.com");
     expect(parseEnvironment(on, "staging").reminderFrom).toBeNull();
+  });
+
+  // SECURITY.md, R9. With a sender address, a reminder would go to whatever address
+  // somebody signed up with. First make sign-up prove it belongs to them.
+  it("send no email while sign-up doesn't check who owns an address", () => {
+    if (!/requireEmailVerification:\s*true/.test(authOptions)) expect([staging.reminderFrom, production.reminderFrom]).toEqual([null, null]);
   });
 
   it("limit calls at the numbers the messages give", () => {
@@ -71,8 +77,8 @@ describe("the environments", () => {
 });
 
 describe("deploying", () => {
-  it("always names its environment, never creates resources, and means production until staging is set up", () => {
-    expect(scripts.deploy).toBe("npm run deploy:production");
+  it("always names its environment, never creates resources, and means staging unless told otherwise", () => {
+    expect(scripts.deploy).toBe("npm run deploy:staging");
     for (const name of DEPLOYED) expect(scripts[`deploy:${name}`]).toMatch(new RegExp(`cf deploy --mode ${name} --no-provision$`));
   });
 
