@@ -2,7 +2,7 @@
   "about": "25 prompts a stockroom worker or a manager of Indus Hardware would really type, each with the tool, arguments and screen a good answer needs. npm run evals grades them with the Claude API, and npm run evals:apps grades what the real apps did. Don't change a case to make a run pass: change the tool descriptions, or, if the case itself is wrong, fix it and say why in NOTES.md.",
   "format": {
     "prompt": "{DEM02} and the like stand for the sample orders. Their numbers hold the day they were raised, which is counted back from seeded_on.",
-    "tool": "The tool the model should call. null: no tool. A list: any of these is right.",
+    "tool": "The tool the model should call. null: no tool. A list: any of these is right. Before a tool that changes something, the model may look things up first, twice at most.",
     "args": "Every argument the model may send, with what is right for it. A list means any of its values; null in the list means it may be left out. {\"any\": true}: any value, or left out. {\"contains\": \"x\"}: text containing x. {\"includes\": [...]}: a list holding at least these, each with at least these fields. An argument that isn't listed here is wrong.",
     "widget": "The ui:// page the tool should show, or null.",
     "never_in_args": "Text that must not appear in any argument.",

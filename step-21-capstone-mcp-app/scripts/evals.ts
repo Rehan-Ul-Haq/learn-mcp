@@ -10,8 +10,10 @@
 //
 // Part 1, choice only: reads tools/list from the deployed server, sends each
 // prompt in evals/cases.json to the Claude API with those definitions, and
-// grades the tool, arguments and widget the model chose. Nothing runs: we
-// never send a result back, so write tools are safe to ask about.
+// grades the tool, arguments and widget the model chose. No change ever runs:
+// a tool that changes something is graded and never called. Before a change the
+// model may look things up, twice at most. Those look-ups really run, and it
+// gets their answers (callsUntilChoice in evals-grade.ts).
 //
 // Part 2, live: the few cases with "live" facts, with the server attached
 // through the API's MCP connector, which really calls it. Only the tools in
@@ -24,14 +26,14 @@
 // answer only.
 //
 // Needs ANTHROPIC_API_KEY in .dev.vars and npm run evals:sign-in once. The API
-// receives the prompts, the tool definitions and, in part 2, the test
-// company's demo figures and a 15-minute token for it.
+// receives the prompts, the tool definitions, the test company's demo figures
+// and, in part 2, a 15-minute token for it.
 
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import Anthropic from "@anthropic-ai/sdk";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
-import { type EvalCase, type EvalSet, type Grade, grade, type Json, missingFacts, type ToolCall, withOrderNumbers } from "./evals-grade.ts";
+import { callsUntilChoice, type EvalCase, type EvalSet, type Grade, grade, type Json, missingFacts, type ToolCall, withOrderNumbers } from "./evals-grade.ts";
 import { accessToken, ENVIRONMENT, MCP_URL } from "./evals-token.ts";
 
 const EVALS = join(import.meta.dirname, "..", "evals");
@@ -54,6 +56,7 @@ interface ChoiceResult {
   c: EvalCase;
   grade: Grade;
   calls: ToolCall[];
+  lookUps: number; // times the model looked something up before it chose
   passes: number;
   tries: number;
 }
@@ -73,12 +76,22 @@ async function main(): Promise<void> {
   const cases = ONLY.length > 0 ? set.cases.filter((c) => ONLY.includes(c.id)) : set.cases;
 
   const token = await accessToken();
-  const listed = await listTools(token);
+  const server = new Client({ name: "stockroom-evals", version: "1.0.0" });
+  await server.connect(new StreamableHTTPClientTransport(new URL(MCP_URL), { requestInit: { headers: { authorization: `Bearer ${token}` } } }));
+  try {
+    await evaluate(set, cases, server, token);
+  } finally {
+    await server.close();
+  }
+}
+
+async function evaluate(set: EvalSet, cases: EvalCase[], server: Client, token: string): Promise<void> {
+  const listed = await listTools(server);
   console.log(`${listed.length} tools from ${MCP_URL}. Model: ${MODEL}\n`);
   const widgetOf = new Map(listed.flatMap((t) => (t.widget ? [[t.name, t.widget] as const] : [])));
   const readOnly = new Set(listed.filter((t) => t.readOnly).map((t) => t.name));
 
-  const choices = PART === "live" ? [] : await choicePart(set, cases, listed, widgetOf, readOnly);
+  const choices = PART === "live" ? [] : await choicePart(cases, listed, widgetOf, readOnly, server);
   const live = PART === "choice" ? [] : await livePart(set, cases.filter((c) => c.live), readOnly, token);
 
   const report = resultsTable(set, choices, live, listed.length);
@@ -103,29 +116,38 @@ interface ListedTool {
   readOnly: boolean;
 }
 
-async function listTools(token: string): Promise<ListedTool[]> {
-  const client = new Client({ name: "stockroom-evals", version: "1.0.0" });
-  await client.connect(new StreamableHTTPClientTransport(new URL(MCP_URL), { requestInit: { headers: { authorization: `Bearer ${token}` } } }));
+async function listTools(server: Client): Promise<ListedTool[]> {
+  const tools: ListedTool[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await server.listTools(cursor ? { cursor } : {});
+    for (const t of page.tools) {
+      const ui = t._meta?.ui as { resourceUri?: string } | undefined;
+      tools.push({
+        name: t.name,
+        // What the model sees: the name, the description and the arguments.
+        definition: { name: t.name, description: t.description ?? "", input_schema: t.inputSchema as Anthropic.Tool.InputSchema },
+        widget: ui?.resourceUri,
+        readOnly: t.annotations?.readOnlyHint === true,
+      });
+    }
+    cursor = page.nextCursor;
+  } while (cursor);
+  return tools;
+}
+
+// Runs one look-up on the server and returns what the model would see. The
+// token has the inventory:read scope only, so the server refuses a change too.
+async function lookUp(server: Client, block: Anthropic.ToolUseBlock): Promise<Anthropic.ToolResultBlockParam> {
   try {
-    const tools: ListedTool[] = [];
-    let cursor: string | undefined;
-    do {
-      const page = await client.listTools(cursor ? { cursor } : {});
-      for (const t of page.tools) {
-        const ui = t._meta?.ui as { resourceUri?: string } | undefined;
-        tools.push({
-          name: t.name,
-          // What the model sees: the name, the description and the arguments.
-          definition: { name: t.name, description: t.description ?? "", input_schema: t.inputSchema as Anthropic.Tool.InputSchema },
-          widget: ui?.resourceUri,
-          readOnly: t.annotations?.readOnlyHint === true,
-        });
-      }
-      cursor = page.nextCursor;
-    } while (cursor);
-    return tools;
-  } finally {
-    await client.close();
+    const result = await server.callTool({ name: block.name, arguments: block.input as Record<string, unknown> });
+    const text = result.content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n");
+    return { type: "tool_result", tool_use_id: block.id, content: text, is_error: result.isError === true };
+  } catch {
+    // Such as the list of members, which this sign-in may not read. The model
+    // goes on without it, and the line below says so in the run's output.
+    console.log(`  ! the look-up ${block.name} didn't work with this sign-in`);
+    return { type: "tool_result", tool_use_id: block.id, content: "This look-up isn't available.", is_error: true };
   }
 }
 
@@ -136,28 +158,40 @@ function systemPrompt(who: EvalCase["who"]): string {
   return `You are a helpful assistant in a chat app. The user has connected Stockroom Inventory, their company's stock and purchasing system, and you can use its tools. The user is ${person}. Today's date is ${new Date().toISOString().slice(0, 10)}.`;
 }
 
-async function choicePart(set: EvalSet, cases: EvalCase[], listed: ListedTool[], widgetOf: Map<string, string>, readOnly: Set<string>): Promise<ChoiceResult[]> {
-  console.log("Part 1: which tool does the model choose? (nothing runs)");
+async function choicePart(cases: EvalCase[], listed: ListedTool[], widgetOf: Map<string, string>, readOnly: Set<string>, server: Client): Promise<ChoiceResult[]> {
+  console.log("Part 1: which tool does the model choose? (no change runs)");
   // Cache the definitions: they are most of every request.
   const tools = listed.map((t, i) => (i === listed.length - 1 ? { ...t.definition, cache_control: { type: "ephemeral" as const } } : t.definition));
 
-  const ask = async (c: EvalCase): Promise<{ calls: ToolCall[]; grade: Grade }> => {
-    const message = await anthropic.messages.create({
-      model: MODEL,
-      max_tokens: 8000,
-      output_config: { effort: "medium" },
-      system: systemPrompt(c.who),
-      tools,
-      messages: [{ role: "user", content: c.prompt }],
+  const ask = async (c: EvalCase): Promise<{ calls: ToolCall[]; lookUps: number; grade: Grade }> => {
+    const messages: Anthropic.MessageParam[] = [{ role: "user", content: c.prompt }];
+    let asked: Anthropic.ToolUseBlock[] = []; // the model's latest calls
+    let stopped: string | null = null;
+
+    const { calls, lookUps } = await callsUntilChoice(c, readOnly, async (toRun) => {
+      if (toRun.length > 0) messages.push({ role: "user", content: await Promise.all(asked.map((block) => lookUp(server, block))) });
+      const message = await anthropic.messages.create({
+        model: MODEL,
+        max_tokens: 8000,
+        output_config: { effort: "medium" },
+        system: systemPrompt(c.who),
+        tools,
+        messages,
+      });
+      count(message.usage);
+      messages.push({ role: "assistant", content: message.content });
+      asked = message.content.filter((b) => b.type === "tool_use");
+      // Refused or cut off: whatever is in it isn't an answer, or a call to run.
+      if (message.stop_reason !== "end_turn" && message.stop_reason !== "tool_use") {
+        stopped = message.stop_reason;
+        return [];
+      }
+      return asked.map((b) => ({ name: b.name, input: b.input as Record<string, Json> }));
     });
-    count(message.usage);
-    const calls = message.content.flatMap((b) => (b.type === "tool_use" ? [{ name: b.name, input: b.input as Record<string, Json> }] : []));
+
     const graded = grade(c, calls, widgetOf, readOnly);
-    // Refused or cut off: whatever is in it isn't an answer.
-    if (message.stop_reason !== "end_turn" && message.stop_reason !== "tool_use") {
-      return { calls, grade: { ...graded, pass: false, problems: [`the model stopped early: ${message.stop_reason}`, ...graded.problems] } };
-    }
-    return { calls, grade: graded };
+    if (stopped === null) return { calls, lookUps, grade: graded };
+    return { calls, lookUps, grade: { ...graded, pass: false, problems: [`the model stopped early: ${stopped}`, ...graded.problems] } };
   };
 
   const run = async (c: EvalCase): Promise<ChoiceResult> => {
@@ -237,7 +271,8 @@ function resultsTable(set: EvalSet, choices: ChoiceResult[], live: LiveResult[],
   const mark = (ok: boolean) => (ok ? "✓" : "✗");
   const cell = (text: string) => text.replaceAll("|", "\\|").replace(/\s*\n\s*/g, " ⏎ ");
   const short = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
-  const both = choices.filter((r) => new Set(r.grade.called).size > 1);
+  const several = choices.filter((r) => new Set(r.grade.called).size > 1);
+  const atOnce = choices.filter((r) => r.grade.pass && r.lookUps === 0).length;
   return `# Eval results: Claude API (${ENVIRONMENT}, ${LABEL})
 
 Run on ${new Date().toISOString().slice(0, 16).replace("T", " ")} UTC with \`${MODEL}\` (effort medium), against ${toolCount} tools from ${MCP_URL}.
@@ -246,7 +281,7 @@ Run on ${new Date().toISOString().slice(0, 16).replace("T", " ")} UTC with \`${M
 
 ## Part 1: which tool the model chose
 
-Nothing ran. The score counts the first answer. A failed case was asked ${EXTRA_TRIES} more times: 0 of ${EXTRA_TRIES + 1} means the description misleads the model, 1 or 2 means a close call.
+No change ran. Before a change, the model may look things up first, twice at most: those look-ups really ran. The score counts the first answer. A failed case was asked ${EXTRA_TRIES} more times: 0 of ${EXTRA_TRIES + 1} means the description misleads the model, 1 or 2 means a close call.
 
 | Case | Who | Prompt | Expected | Chose | Tool | Args | Widget | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -258,8 +293,8 @@ ${choices
   })
   .join("\n")}
 
-Tool ${choices.filter((r) => r.grade.tool).length}, arguments ${choices.filter((r) => r.grade.args).length}, widget ${choices.filter((r) => r.grade.widget).length}, all three ${choices.filter((r) => r.grade.pass).length}, of ${choices.length}.
-${both.length > 0 ? `\nThe model called more than one tool at once in: ${both.map((r) => `${r.c.id} (${r.grade.called.join(", ")})`).join("; ")}.\n` : ""}
+Tool ${choices.filter((r) => r.grade.tool).length}, arguments ${choices.filter((r) => r.grade.args).length}, widget ${choices.filter((r) => r.grade.widget).length}, all three ${choices.filter((r) => r.grade.pass).length}, of ${choices.length}. Right at the first step, without looking anything up: ${atOnce}.
+${several.length > 0 ? `\nThe model called more than one tool in: ${several.map((r) => `${r.c.id} (${r.grade.called.join(", ")})`).join("; ")}.\n` : ""}
 ## Part 2: really run, read-only
 
 The Claude API called the deployed server through its MCP connector. The facts each answer had to state were worked out with separate SQL.

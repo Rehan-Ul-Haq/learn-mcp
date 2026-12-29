@@ -66,7 +66,7 @@ export function grade(c: EvalCase, calls: ToolCall[], widgetOf: ReadonlyMap<stri
   let tool = call !== undefined || (calls.length === 0 && expected.includes(null));
   if (!tool) problems.push(`expected ${expected.map((name) => name ?? "no tool").join(" or ")}, got ${calls.map((made) => made.name).join(", ") || "no tool"}`);
 
-  // A second, harmless lookup beside the right tool is shown but not failed.
+  // A harmless lookup before or beside the right tool is shown but not failed.
   // An extra call that would change something is always wrong.
   for (const extra of calls) {
     if (extra !== call && !readOnly.has(extra.name) && tool) {
@@ -88,6 +88,35 @@ export function grade(c: EvalCase, calls: ToolCall[], widgetOf: ReadonlyMap<stri
   if (tool && !widget) problems.push(`expected widget ${c.widget ?? "none"}, the tool shows ${shown ?? "none"}`);
 
   return { tool, args, widget, pass: tool && args && widget, called: calls.map((made) => made.name), problems };
+}
+
+// How many times the model may look something up before it chooses a change.
+export const MAX_LOOK_UPS = 2;
+
+// Asks for the model's next step until it chooses. "We sold 12 of the 75 mm
+// hinges" needs the product's code first, so a case that expects a change may
+// start with look-ups. The model gets their real answers, and is graded on what
+// it does next. A case that expects a look-up gets one step only: there, the
+// first tool is the answer.
+//
+// `next` runs the look-ups it is given and returns the model's next calls. It is
+// never given a tool that changes something, or one the server doesn't have.
+export async function callsUntilChoice(
+  c: EvalCase,
+  readOnly: ReadonlySet<string>,
+  next: (lookUps: ToolCall[]) => Promise<ToolCall[]>,
+): Promise<{ calls: ToolCall[]; lookUps: number }> {
+  const expected = Array.isArray(c.tool) ? c.tool : [c.tool];
+  const wantsChange = expected.every((name) => name !== null && !readOnly.has(name));
+  let latest = await next([]);
+  const calls = [...latest];
+  let lookUps = 0;
+  while (wantsChange && lookUps < MAX_LOOK_UPS && latest.length > 0 && latest.every((made) => readOnly.has(made.name))) {
+    lookUps += 1;
+    latest = await next(latest);
+    calls.push(...latest);
+  }
+  return { calls, lookUps };
 }
 
 function checkArgs(rules: Record<string, Json>, input: Record<string, Json>): string[] {

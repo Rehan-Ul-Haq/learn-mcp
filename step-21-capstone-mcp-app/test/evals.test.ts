@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 import set from "../evals/cases.json";
 import { WRITE_TOOLS } from "../scripts/evals-apps-rules";
-import { type EvalCase, type EvalSet, grade, gradeSeen, missingFacts, withOrderNumbers } from "../scripts/evals-grade";
+import { callsUntilChoice, type EvalCase, type EvalSet, grade, gradeSeen, type Json, MAX_LOOK_UPS, missingFacts, withOrderNumbers } from "../scripts/evals-grade";
 import { connectClient } from "./helpers/oauth";
 
 const { cases, live_tools, pass, short_run } = set as unknown as EvalSet;
@@ -84,6 +84,51 @@ describe("what was seen in an app", () => {
   it("knows every tool that changes something", async () => {
     const { tools } = await (await connectClient()).listTools();
     expect([...WRITE_TOOLS].sort()).toEqual(tools.filter((t) => !t.annotations?.readOnlyHint).map((t) => t.name).sort());
+  });
+});
+
+describe("looking something up before a change", () => {
+  const change: EvalCase = { id: "y", who: "staff", prompt: "", tool: "record_stock_movement", widget: null, args: { kind: "sold" } };
+  // Plays the model: one list of tools for each step. Keeps what it was told to run.
+  const play = async (c: EvalCase, ...steps: string[][]) => {
+    const ran: string[][] = [];
+    const { calls, lookUps } = await callsUntilChoice(c, readOnly, async (toRun) => {
+      ran.push(toRun.map((made) => made.name));
+      return (steps[ran.length - 1] ?? []).map((name) => {
+        const input: Record<string, Json> = name === "record_stock_movement" ? { kind: "sold" } : {};
+        return { name, input };
+      });
+    });
+    return { called: calls.map((made) => made.name), ran: ran.slice(1), lookUps, pass: grade(c, calls, widgets, readOnly).pass };
+  };
+
+  it("lets the model find the product first, then grades the change, which never runs", async () => {
+    expect(await play(change, ["list_stock"], ["record_stock_movement"])).toEqual({
+      called: ["list_stock", "record_stock_movement"], ran: [["list_stock"]], lookUps: 1, pass: true,
+    });
+    expect(await play(change, ["record_stock_movement"])).toMatchObject({ ran: [], lookUps: 0, pass: true });
+  });
+
+  it("still fails the wrong change, and a model that never gets to one", async () => {
+    expect(await play(change, ["list_stock"], ["correct_stock"])).toMatchObject({ ran: [["list_stock"]], pass: false });
+    expect(await play(change, ["list_stock"], [])).toMatchObject({ pass: false });
+    const lost = await play(change, ["list_stock"], ["get_product"], ["list_stock"], ["record_stock_movement"]);
+    expect(lost).toMatchObject({ lookUps: MAX_LOOK_UPS, pass: false });
+  });
+
+  it("runs nothing when a change, or a tool that doesn't exist, is among the calls", async () => {
+    expect(await play(change, ["list_stock", "record_stock_movement"], ["list_stock"])).toMatchObject({ ran: [], pass: true });
+    expect(await play(change, ["list_stock", "delete_everything"], ["record_stock_movement"])).toMatchObject({ ran: [], pass: false });
+  });
+
+  it("gives a question one step only: its first tool is the answer", async () => {
+    expect(await play({ ...change, tool: "open_reorder_form", widget: FORM, args: {} }, ["list_stock"], ["open_reorder_form"])).toMatchObject({ ran: [], pass: false });
+    expect(await play({ ...change, tool: ["get_product", null] }, ["list_stock"], [])).toMatchObject({ ran: [], pass: false });
+  });
+
+  it("applies only to the prompts that ask for a change", () => {
+    const changes = cases.filter((c) => typeof c.tool === "string" && WRITE_TOOLS.has(c.tool)).map((c) => c.id);
+    expect(changes).toEqual(["receive-1", "sent-1", "move-1", "settings-2", "people-2", "order-3", "count-1", "rules-1"]);
   });
 });
 
