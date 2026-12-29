@@ -12,55 +12,75 @@
 | May I use the name of the person and the business? This repo is public | |
 | May I record the sound, for my own notes? | |
 
+## What I tell them first
+
+I send this before the day, and say it again at the start:
+
+> I'm building a tool that helps small shops keep track of their stock and order from their suppliers. Before I finish it, I want to learn how you do this today. I'm not selling anything today, and you don't need to know anything about computers. There are no right answers: "we just remember it" is a good answer. Please tell me what really happens in your shop, also when it goes wrong. It takes 30 minutes.
+
+**Who is who, if they ask.** Stockroom is the software company I build for. It is made up, for my course. **The person I interview is a shop that would use the tool.** So I ask about their shop, not about Stockroom.
+
 ## How I ask
 
-- **Ask about the last time, not about "usually".** "Tell me about the last order you sent" gets facts. "Do you often order late?" gets a guess.
-- **Don't show or describe the app before minute 25.** After that, they are polite about it.
-- **Write their own words**, in the language they used, with a translation. Not my summary.
-- **After an answer, wait.** The next sentence is often the useful one. Then ask "What happened next?"
+- **I say what the talk is for, but not what the app can do, until question 18.** Otherwise they tell me what they think I want to hear.
+- **I ask about the last time, not about "usually".** That gets facts instead of guesses.
+- **If a question isn't clear, I read the line under it.** I don't suggest an answer.
+- **I write their own words**, in the language they used, with a translation. Not my summary.
+- **After an answer, I wait.** Then I ask "What happened next?"
 - No figures or names that they don't want in public.
 
 ## The questions
 
 The questions in **bold** are the ones to keep if time is short.
 
-### 1. How it works today (0 to 8 minutes)
+### 1. Your stock today (0 to 8 minutes)
 
-1. **Show me how you find out how many you have of one product. Pick one you sold this week.**
-2. What do you sell, and roughly how many different products? Do any come in metres, kilos or boxes, or have an expiry date?
-3. Where is the stock kept: one place, or more?
-4. **Who writes down what comes in and goes out, and when? What happens if they forget?**
-5. When did you last count the shelves? How far off was the record?
-
-Their words:
-
-### 2. Buying (8 to 17 minutes)
-
-6. **Tell me about the last order you sent to a supplier. How did you decide what to buy, and how many?**
-7. If somebody else had done it that day, would they have ordered the same things?
-8. **Who has to say yes before an order goes out? Is there an amount below which nobody asks?**
-9. Does that person also place orders? Who checks those?
-10. Something is ordered, but nobody has said yes to it yet. Do you count it as coming?
-11. How does the order reach the supplier: WhatsApp, a call, an email?
+1. **Pick one thing you sold this week. How would you find out how many you have left?**
+   *I mean: do you look at the shelf, in a notebook, in a file, or ask somebody? Please show me.*
+2. What do you sell, and about how many different products?
+   *Is anything sold by the metre or by weight? Does anything have an expiry date?*
+3. Where do you keep your goods?
+   *One room, or also a second shop or a store somewhere else?*
+4. **When goods come in or go out, who writes it down, and when?**
+   *What happens when nobody writes it down?*
+5. When did you last count everything on the shelves?
+   *Was the count the same as what you had written down?*
 
 Their words:
 
-### 3. When it goes wrong (17 to 23 minutes)
+### 2. Buying from suppliers (8 to 17 minutes)
 
-12. **Tell me about the last time you ran out of something a customer wanted. What did it cost you?**
-13. **Tell me about the last delivery that came late. How did you find out, and when?**
-14. When did an order last wait for a yes? For how long? How would you have liked to be told?
-15. Is there a list or a spreadsheet you would have to bring along? How many rows?
+6. **Tell me about the last time you ordered goods from a supplier. How did you decide what to buy, and how many?**
+   *Please start at the beginning: what made you think "I have to order"?*
+7. If somebody else in the shop had ordered that day, would they have bought the same?
+8. **Before an order goes out, does anybody have to say yes to it?**
+   *Who? Also for a small order? From what amount?*
+9. When that person orders something, does anybody check it?
+10. Say your worker wants to order 50 pieces, and you haven't said yes yet. When you think about your stock, do you already count those 50 as coming?
+11. How do you send the order to the supplier?
+    *By phone, WhatsApp, email, or do you go there?*
 
 Their words:
 
-### 4. The product (23 to 30 minutes)
+### 3. When something went wrong (17 to 23 minutes)
 
-16. Do you or your staff use ChatGPT or Claude? On a phone or a computer?
-17. What should a new worker never be able to do or see?
-18. **Now I say in one sentence what the app does: "You ask about your stock in ChatGPT or Claude, and it shows you what is low and helps you order it." Then: what would it have to do, before you would trust it with your stock?**
-19. **Give me five things you would try yourself, to see whether it works. What would you type, and what should come back?**
-20. What do you pay for now to do this, in money or in hours a week?
+12. **When did a customer last want something that you had run out of? What happened?**
+13. **When did goods from a supplier last come late? How did you notice?**
+14. Did an order ever have to wait because the person who says yes was busy? How long?
+    *How would you have liked to be reminded?*
+15. Do you keep a list of your products somewhere, in a file or a notebook? About how many lines?
+
+Their words:
+
+### 4. The tool (23 to 30 minutes)
+
+16. Do you or your workers use ChatGPT or Claude? On a phone or a computer? The free one, or a paid plan? Which?
+17. Is there anything a new worker should not be able to see or do?
+18. **Now I tell you what the tool does: you ask about your stock in ChatGPT or Claude, in your own words, and it shows you what is running low and helps you order it. What would it have to do right, before you would trust it with your shop?**
+19. **Imagine that you have it in front of you. What are five things you would ask it or do with it, to see whether it works?**
+    *For each one: what would you type, and what answer would you expect?*
+20. What does keeping track of stock cost you today?
+    *Money for a program, or hours each week.*
 21. May I come back and let you try it, for about 20 minutes? When?
 
 Their words:

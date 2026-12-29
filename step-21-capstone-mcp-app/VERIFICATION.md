@@ -1,6 +1,6 @@
 # Verification: Stockroom Inventory
 
-> **Draft. This is not evidence yet.** Levels 3 and 4 need the staging server, which isn't deployed. I fill in the date, the commit and each result when it has really run.
+> **Draft. This is not evidence yet.** Staging is live, but levels 3 and 4 haven't run on it. I fill in the date, the commit and each result when it has really run.
 
 - **Commit:** to do
 - **Server:** staging, `https://learn-mcp-step-21-staging.mmrhaq.workers.dev/mcp`

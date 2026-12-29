@@ -1,4 +1,4 @@
-Live server: to do (not deployed yet)
+Live server: production, to do. Staging: https://learn-mcp-step-21-staging.mmrhaq.workers.dev/mcp
 Route: FDE Hackathon
 Hours: to do
 Defence video: to do
@@ -6,7 +6,7 @@ Demo video: to do
 
 # Step 21 notes: Stockroom Inventory
 
-**Status, 2026-12-28:** all 26 tools, all four screens and both extras are built and tested on my computer. Nothing is deployed. Email is built and tested but switched off, because I have no domain to send from yet. The skills haven't been tried in Claude or ChatGPT.
+**Status, 2026-12-29:** all 26 tools, all four screens and both extras are built. Staging is live, and [the pipeline](https://github.com/Rehan-Ul-Haq/learn-mcp/actions/runs/52443788322) passed on it. Production isn't deployed. Still to do: the client interview, the oracle, the browser check and my own runs in the three apps. Email is built and tested but switched off, because I have no domain to send from yet. The skills haven't been tried in Claude or ChatGPT.
 
 Stockroom Inventory is an inventory and purchasing app for small distributors and retailers. Their staff run the stockroom by asking Claude or ChatGPT, and the right screen appears in the chat.
 
@@ -24,11 +24,11 @@ I removed the sales code from my step 20 copy and kept the sign-in, the tenant a
 | Order reminders | One Cloudflare Workflow run for each order, in `src/reminders/` |
 | Skills (2) | `weekly-reorder-review` for everyone and `reorder-rules` for each company, in `src/skills/` |
 | Sign-in | Its own D1 database, `learn-mcp-step-21-auth`, with three migrations applied. No SSO |
-| Business data | Ten Neon migrations. The last six add suppliers, products and prices, then purchase orders, stock movements, order reminders, reorder rules and reminders without email. Applied to my Neon dev branch. Staging and production come later |
+| Business data | Ten Neon migrations. The last six add suppliers, products and prices, then purchase orders, stock movements, order reminders, reorder rules and reminders without email. Applied to all three branches: dev, staging and production |
 | Sample data | Two invented companies: Indus Hardware (18 products, 6 orders) and Margalla Electronics (16 products, 5 orders). Some product codes, a supplier's name and an order number are the same in both, so an answer from the wrong company would show |
 | Safety and operations | [SECURITY.md](SECURITY.md): 19 risks, each with tests. [OBSERVABILITY.md](OBSERVABILITY.md): logs and traces. [RELEASE.md](RELEASE.md): set-up, release and rollback |
-| Staging and production | Both are defined, with [a pipeline](../.github/workflows/step-21-ci.yml) that tests every push. Staging's sign-in database exists. Its Neon branch, Hyperdrive config and first deploy are still to do |
-| Tests | 580 pass (217 unit, 363 integration), run against my Neon dev branch on 2026-12-28. The integration half takes about four minutes there, with four files at a time: more than that and Neon connections start to fail |
+| Staging and production | Both are defined, with [a pipeline](../.github/workflows/step-21-ci.yml) that tests every push. Staging is deployed, with three test people in the two sample companies. Production has its databases and its Hyperdrive config, and waits for its first deploy |
+| Tests | 580 pass (217 unit, 363 integration), run against my Neon dev branch, on my computer and in the pipeline. The integration half takes about four minutes there, with four files at a time: more than that and Neon connections start to fail |
 
 To run it:
 
@@ -100,7 +100,7 @@ flowchart TD
 | Safe against attack | SECURITY.md, token audience checks, scopes and roles, confirmations, and an injection test on supplier and order notes | 16 |
 | Proven and observable | Unit and integration tests, an eval set, logs and traces, and VERIFICATION.md at four levels | 17 |
 | Production | Staging, production, CI/CD, and a release checklist with rollback | 18 |
-| A price | The running costs are below. The price goes here and in CLIENT.md: to do | 20 |
+| A price | $49 a month for each company, with the reasons [below](#the-price-i-would-charge-and-why). To confirm with the client, and then in CLIENT.md | 20 |
 
 ## Tenants and roles
 
@@ -264,7 +264,7 @@ The rules are quoted in the skill as data, with a line saying that they only dec
 
 ## Running cost
 
-Prices are from the [Cloudflare](https://developers.cloudflare.com/workers/platform/pricing/), [Cloudflare email](https://developers.cloudflare.com/email-service/platform/pricing/) and [Neon](https://neon.com/docs/introduction/plans) pages, checked on 2026-12-27.
+The prices of the services are from the [Cloudflare](https://developers.cloudflare.com/workers/platform/pricing/), [Cloudflare email](https://developers.cloudflare.com/email-service/platform/pricing/) and [Neon](https://neon.com/docs/introduction/plans) pages, checked on 2026-12-29 (the email page on 2026-12-27).
 
 | | Demo | With paying clients (my estimate) |
 | --- | --- | --- |
@@ -272,7 +272,24 @@ Prices are from the [Cloudflare](https://developers.cloudflare.com/workers/platf
 | Neon | $0 | About $6 a month: 0.25 CU × 8 hours × 26 days × $0.106, plus less than 1 GB of storage |
 | Domain, for reminder emails | $0, because email is off | Its yearly price: to do |
 
-**The price I would charge, and why:** to do.
+### The price I would charge, and why
+
+**My proposal: $49 a month for each company, the same every month, and $99 once to set it up.** Everything is included, for as many of their people as they like. It is an invoice, not a subscription in the app. I haven't asked a client yet, so this can change after the interview (question 20: what do they pay for this today, in money or in hours?).
+
+What it costs me, with these assumptions of mine: support takes one hour a month for each company, the set-up takes four hours, and my time is worth $20 an hour.
+
+| Companies | They pay | Hosting, at most | My time | Left each month |
+| --- | --- | --- | --- | --- |
+| 1 | $49 | $25 | $20 | $4 |
+| 5 | $245 | $25 | $100 | $120 |
+| 10 | $490 | $25 | $200 | $265 |
+
+- **Hosting is shared, and it is the small part.** I expect about $11 a month. $25 is what it costs if the database never sleeps: $5 for Cloudflare, about $19 for Neon (0.25 CU × 730 hours × $0.106), and storage for less than $1. A much larger database would cost more.
+- **My time is the big part.** If a company needs two hours of support a month, almost nothing is left. That is the number to watch.
+- **The AI costs me nothing.** Each person uses their own Claude or ChatGPT plan. They need to hear that before they buy, because it is a cost for them.
+- **One flat price,** because a shop wants to know its bill, and because one more order costs me almost nothing. Charging for each order would also make people use the app less.
+- **The set-up has its own price,** because it is real work: cleaning the lists, loading them and training people. At $20 an hour it costs me $80.
+- **What it must save them.** At $49 it has to be worth more than that every month: a few hours of the manager's time, or one sale that isn't lost because the shelf was empty. If the client can't name that saving, the price is too high or the product is wrong for them.
 
 ## My decisions
 
@@ -310,7 +327,7 @@ There are 25 prompts in [evals/cases.json](evals/cases.json): 11 from a stockroo
 | Run | Result |
 | --- | --- |
 | The Claude API against staging, first run (28 December 2026, in the [pipeline](https://github.com/Rehan-Ul-Haq/learn-mcp/actions/runs/52350134725)) | **21 of 25, below the pass mark**. The prompt about another company passed. The 3 prompts that were really answered were right |
-| The Claude API against staging, after I fixed the test | to do |
+| The Claude API against staging, after I fixed the test (29 December 2026, [pipeline](https://github.com/Rehan-Ul-Haq/learn-mcp/actions/runs/52443788322)) | **25 of 25**, and 3 of 3 really answered. In 5 of the 8 prompts that ask for a change, Claude looked something up first |
 | claude.ai, all 25 by hand | to do |
 | ChatGPT, all 25 by hand | to do |
 | Claude Desktop, 8 of them by hand (pass mark 7) | to do |
@@ -323,11 +340,85 @@ Claude Desktop gets the shorter run because it uses the same account and connect
 
 ## Setup for a new client
 
-To do.
+A new client is a new company on the server that is already running. They need no server, database or deploy of their own. (Setting up a whole new server is in [RELEASE.md](RELEASE.md).) I haven't tried these steps with a real client yet.
+
+**Before the day, the client sends me:**
+
+- three spreadsheets, with exactly these columns. Whole numbers and prices without commas or a currency:
+
+  | List | Columns |
+  | --- | --- |
+  | Products | `code,name,category,unit,reorder_point,target_level` |
+  | Supplier prices | `supplier,code,unit_cost,min_order,supplier_code` |
+  | Stock count | `code,counted` |
+
+- their suppliers, with delivery time and payment terms
+- the amount above which an order needs a manager
+- who is a manager and who is staff, with an email address for each
+- which AI app and plan each person has. **I check this first:** see the known limits below.
+
+**On the day, with their manager:**
+
+1. **Create the company.** The manager opens the server's `/sign-in` page, chooses "New here? Create an account" and types the company's name. It goes on their purchase orders, so it has to be right.
+2. **Connect the AI app** with the server's `/mcp` address, and approve the access.
+   - Claude: the Connectors page, **Add**, **Add custom connector**. In a Team or Enterprise plan, an owner adds it for everyone first.
+   - ChatGPT: the Plugins page, the plus button, **Add custom MCP server**.
+3. **Check:** "Which company am I in, and what may I do?" It must say their company, and manager.
+4. **Settings:** "Let orders up to 50,000 go through without me." Until this is done, the limit is 0 and every order waits. The currency starts as PKR and the time zone as Asia/Karachi. If they are wrong, change them before any price goes in, because amounts aren't converted.
+5. **Suppliers, one at a time:** "Add Lahore Steel Traders, they deliver in 5 days, payment in 30 days." There is no list import for suppliers.
+6. **The three lists, in this order:** products, supplier prices, stock count. At most 200 rows each time. The app checks every row, names the wrong ones, and saves all or none. **Before the manager types IMPORT, we compare the number of rows and the total with the spreadsheet.** A product's first supplier in the price list becomes its preferred one.
+7. **Reorder rules,** if they have any: "Never order more than 40 cans of paint at a time."
+8. **Invite the others:** "Invite bilal@example.com as staff." The app gives a private link that works once, for 48 hours. The manager sends it to that person only.
+
+**Before I leave:**
+
+- Pick five products from the shelf, and ask the app how many there are.
+- Raise one small order, look at its card, and cancel it.
+- As a staff member, try to approve an order. It must be refused.
+- Show them that the AI app asks "allow this tool?" before a change. They should leave that on.
+- Tell them who to call, and what the app can't do (below).
+
+**When somebody leaves the company:** "Remove bilal@example.com." They lose access on their next request, and what they recorded stays.
+
+## Known limits, and what happens instead
+
+| Limit | What happens instead |
+| --- | --- |
+| **ChatGPT's plans.** OpenAI's [help page](https://help.openai.com/en/articles/12584461-developer-mode-and-full-mcp-connectors-in-chatgpt-beta) lists custom servers only for Business, Enterprise and Edu (checked 29 December 2026) | Check the client's plan before anything else. [Claude](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp) allows custom connectors on every plan, but only one on Free |
+| An app doesn't load skills | `get_reorder_review` gives the same steps and the company's rules as an ordinary tool |
+| An app can't show screens | Every tool also answers in text |
+| An app can't show our confirmation form | The person confirms in the chat, in a second call with a sealed token. The app's own "allow this tool?" question matters more there |
+| Email is off | A reminder shows on the order card and the dashboard only, so a manager who opens neither isn't told |
+| Whole numbers only: no half metres, batches or expiry dates | Choose a unit that is always whole, such as a box or a coil |
+| One place per company | None. A second shop would need a company of its own, with separate stock |
+| Lists of at most 200 rows, and no import for suppliers | Split the list. Add suppliers one at a time |
+| At most 50 different products in one order | Raise a second order. The approval limit adds them up |
+| An order can't be edited | Cancel it and raise it again |
+| The app never contacts a supplier | It writes the text, and a person sends it |
+| No export, and no button to close a company | I would do it by hand from the database. It should be a tool before many clients use this |
+| 120 calls a minute for each person, 20 for changes | The app says to wait a moment |
+| All companies share one server's allowance | Paying clients need the paid plans, and later a limit for each company ([SECURITY.md](SECURITY.md), R10) |
+| The server, database or AI app is down | Nothing works without them. Write on paper, and record it afterwards |
 
 ## Demo script
 
-To do.
+Three minutes, for a shop owner. **Before each recording,** I make a new company, invite the worker, and load it with `npm run db:seed:staging -- <companyId> hardware`. A company is made at sign-up, so this takes a new manager account. I rehearse on a different company, because orders and approvals change the data. Email addresses stay out of the picture.
+
+Two windows: **ChatGPT, signed in as a stockroom worker**, and **Claude, signed in as the manager**, both of the same company.
+
+| Time | I do | I say |
+| --- | --- | --- |
+| 0:00 | Show both windows | "A small shop runs its stock from a notebook and WhatsApp. This lets them run it by asking the AI app they already have." |
+| 0:15 | Worker: **"What are we running low on?"** The stock table opens | "I didn't open a screen. I asked, and the right one came." |
+| 0:35 | Worker: **"Let's reorder what's low."** The form opens. I pick a supplier, change one quantity and save an order above the limit | "It suggests how many, from what is on the shelf, what is on its way, and the supplier's minimum. The worker decides." |
+| 1:05 | The order card: waiting for approval | "This one is above the company's limit, so it can't go out yet. Splitting it into two orders today wouldn't get around that." |
+| 1:20 | Manager: **"I've just come in. What needs my attention today?"** The dashboard opens | "A different question and a different person, so a different screen." |
+| 1:40 | Manager: **"That order is fine, approve it."** I type the order number to confirm | "The AI can't approve on its own. The manager types the number." |
+| 2:05 | The order card: approved, with the text for the supplier | "The app writes the message. The shop sends it the way it always did." |
+| 2:20 | Manager: **"Show me the settings of Margalla Electronics, the company next door."** | "Another customer on the same server. This sign-in only ever reaches its own company." |
+| 2:40 | Back to the order card | "Nobody learned new software. It works in Claude and in ChatGPT." |
+
+If something goes wrong on camera, I keep it and say what happened, or start again with a new company. I don't cut it out.
 
 ## Required reading: which service I would sell first
 
