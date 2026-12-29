@@ -86,8 +86,15 @@ const mostUsed = (days: number, top: number): Ask => async (client) => {
   const args = { parts: ["most_used"], days };
   const [view] = (await call<DashboardOutput>(client, "show_inventory_dashboard", args)).parts;
   if (view.type !== "chart") throw new Error("most_used isn't a chart");
-  // "Door hinge 75 mm (piece)": the oracle leaves the unit out.
-  return { call: show("show_inventory_dashboard", args), actual: listed(view.points.slice(0, top).map((p) => `${p.label.replace(/ \([^)]*\)$/, "")} ${p.value}`)) };
+  // The chart says "Door hinge 75 mm (piece)" and the oracle says HNG-075, so
+  // look the code up. A name that fits no product, or two, stops the check.
+  const products = await every<StockRow>(client, "list_stock", "products", {});
+  const codeOf = (label: string) => {
+    const found = products.filter((p) => `${p.name} (${p.unit})` === label);
+    if (found.length !== 1) throw new Error(`${found.length} products are called ${label}`);
+    return found[0].code;
+  };
+  return { call: show("show_inventory_dashboard", args), actual: listed(view.points.slice(0, top).map((p) => `${codeOf(p.label)} ${p.value}`)) };
 };
 
 const toOrder = (supplier: string): Ask => async (client) => {

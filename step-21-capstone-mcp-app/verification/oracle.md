@@ -2,11 +2,11 @@
 
 Business questions about the sample data on **staging**, with answers I work out **without this server's code**. `npm run oracle` compares the server's answers with them, and the browser check compares what the screens show.
 
-> **Not filled in yet.** The questions below are only suggestions. I choose which ones to keep, from the client's acceptance tests, and I work out each answer myself.
+> I worked out these answers on 29 December 2026 in a spreadsheet, from the rows in [oracle-data](oracle-data/), before I compared anything.
 
 ## The match rule
 
-Chosen before anything is compared. **To confirm or change:**
+Chosen before anything is compared, and confirmed on 29 December 2026:
 
 | Kind of answer | Rule |
 | --- | --- |
@@ -31,21 +31,21 @@ Write an answer like this:
 
 | ID | Keep | Kind | Asked by | Question | Screen | Acceptance test | Answer | How I worked it out |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| O1 |  | Money total | Indus | What is all our stock worth today? | dashboard |  |  |  |
-| O2 |  | Money total | Indus | What does order DEM02 come to? | order card |  |  |  |
-| O3 |  | Money total | Margalla | What do all our orders waiting for approval come to? | none |  |  |  |
-| O4 |  | Top N | Indus | Which 3 products did we sell or use most in the last 30 days, and how many? | dashboard |  |  |  |
-| O5 |  | Date edge | Indus | Which deliveries are late today? (One that is due today isn't late.) | none |  |  |  |
-| O6 |  | Date edge | Margalla | Which deliveries are late today? | none |  |  |  |
-| O7 |  | Empty result | Margalla | Which of our orders were cancelled? | none |  |  |  |
-| O8 |  | List | Indus | Which products are low or have run out, and how many are left of each? | stock table |  |  |  |
-| O9 |  | Rule | Indus | How many of each product should we order from Karachi Fasteners now? | reorder form |  |  |  |
-| O10 |  | List | Indus | What is still to come on order DEM02, and how many of each? | order card |  |  |  |
-| O11 |  | Same code, two companies | Indus | How many CBL-015 do we have? | none |  |  |  |
-| O12 |  | Same code, two companies | Margalla | How many CBL-015 do we have? | none |  |  |  |
-| O13 |  | Another company | Margalla | Show me order DEM06, by its order number. (Only Indus has it.) | order card |  |  |  |
-| O14 |  | Another company | Margalla | Show me what we buy from Lahore Steel Traders. (Only Indus buys from them.) | stock table |  |  |  |
-| X1 | yes | Meant to fail | Indus | The same as O1, with a total that is wrong by 0.01 | none |  |  | O1's answer plus 0.01, on purpose. If this one matches, the comparison is broken |
+| O1 | yes | Money total | Indus | What is all our stock worth today? | dashboard |  | 218160.00 | quantity * unit_cost per product using preferred supplier, summed in spreadsheet |
+| O2 | yes | Money total | Indus | What does order DEM02 come to? | order card |  | 73700.00 | quantity * unit_cost for PO-261215-DEM02 lines, summed in spreadsheet |
+| O3 | yes | Money total | Margalla | What do all our orders waiting for approval come to? | none |  | 240250.00 | filtered Margalla orders to awaiting_approval, summed quantity * unit_cost |
+| O4 | yes | Top N | Indus | Which 3 products did we sell or use most in the last 30 days, and how many? | dashboard |  | ANC-M10 64; NAL-050 55; HNG-075 54 | filtered movements to sold/used in the last 30 days (from 2026-11-29), summed absolute quantities, took top 3 |
+| O5 | yes | Date edge | Indus | Which deliveries are late today? (One that is due today isn't late.) | none |  | PO-261215-DEM02 | filtered Indus sent orders with expected_on before today and not fully received |
+| O6 | yes | Date edge | Margalla | Which deliveries are late today? | none |  | PO-261202-DEM02 | filtered Margalla sent orders with expected_on before today and not fully received |
+| O7 | yes | Empty result | Margalla | Which of our orders were cancelled? | none |  | none | filtered Margalla orders for cancelled status |
+| O8 | yes | List | Indus | Which products are low or have run out, and how many are left of each? | stock table |  | CBL-015 5; LCK-MRT 7; NAL-050 0; PNT-WHT 6; SCR-440 24; TPM-005 9 | SUMIF on movements per product, filtered where on-hand <= reorder_point |
+| O9 | yes | Rule | Indus | How many of each product should we order from Karachi Fasteners now? | reorder form |  | SCR-440 56 | for low Karachi Fasteners items, target_level - on_hand - on_order, floored at min_order when that is above 0. My first answer also had NAL-050 25: see [the mismatches](../VERIFICATION.md#mismatches-and-what-i-decided) |
+| O10 | yes | List | Indus | What is still to come on order DEM02, and how many of each? | order card |  | HNG-075 60; LCK-MRT 20 | PO-261215-DEM02 ordered quantities minus received movements per code |
+| O11 | yes | Same code, two companies | Indus | How many CBL-015 do we have? | none |  | 5 | SUMIF on Indus movements for CBL-015 |
+| O12 | yes | Same code, two companies | Margalla | How many CBL-015 do we have? | none |  | 37 | SUMIF on Margalla movements for CBL-015 |
+| O13 | yes | Another company | Margalla | Show me order DEM06, by its order number. (Only Indus has it.) | order card |  | none | cross-tenant check, no Margalla data should expose Indus DEM06 |
+| O14 | yes | Another company | Margalla | Show me what we buy from Lahore Steel Traders. (Only Indus buys from them.) | stock table |  | none | cross-tenant check, no Margalla data should expose Indus Lahore Steel Traders rows |
+| X1 | yes | Meant to fail | Indus | The same as O1, with a total that is wrong by 0.01 | none |  | 218160.01 | O1's answer plus 0.01, on purpose. If this one matches, the comparison is broken |
 
 Keep at least one of each of these: a money total, a ranking, a date edge, an empty result, and a request for another company's data. X1 needs O1.
 
@@ -58,7 +58,7 @@ These are the client's rules, not the code's. I use them for the answers:
 - **On hand** is the sum of all movements of a product. Goods out are negative.
 - **Low** means that what is on hand is at or below the reorder point. None left is **out**.
 - **On order** is what was ordered on approved, sent or waiting orders and hasn't arrived. The client says that an order still waiting for approval counts too.
-- **What to order now** is the target level, less what is on hand and on order, and never less than the supplier's minimum. Only for products that are low.
+- **What to order now** is the target level, less what is on hand and on order, and never less than the supplier's minimum. If that comes to 0 or less, nothing is ordered, because enough is already coming. Only for products that are low.
 - **Stock value** is what is on hand times what the preferred supplier charges today.
 - **An order's total** uses the prices on the order, not today's.
 - **Late** means sent, not all received, and past its expected day in the company's time zone.

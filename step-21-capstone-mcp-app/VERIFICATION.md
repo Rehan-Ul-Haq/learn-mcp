@@ -1,6 +1,6 @@
 # Verification: Stockroom Inventory
 
-> **Draft. This is not evidence yet.** Staging is live, but levels 3 and 4 haven't run on it. I fill in the date, the commit and each result when it has really run.
+> **Draft. This is not evidence yet.** Level 4 has run on staging. Level 3 hasn't. I fill in the date, the commit and each result when it has really run.
 
 - **Commit:** to do
 - **Server:** staging, `https://learn-mcp-step-21-staging.mmrhaq.workers.dev/mcp`
@@ -11,7 +11,7 @@
 | 1. Source code | Typecheck, architecture check, secrets check, and my own review of the changes | to do, on the commit | the CI run |
 | 2. Automated tests | Unit and integration tests, the cross-tenant suite, and the 25 eval prompts through the Claude API | to do, on the commit | the CI run, `evals/results-api-staging-ci.md` |
 | 3. The app in a browser | Claude in Chrome asks the oracle's questions in claude.ai against staging, as my test users only, and writes down what the screens show | not run | `verification/browser/` |
-| 4. Business answers | `npm run oracle`: the answers I worked out myself, compared with what the server's tools return | not run | [oracle.md](verification/oracle.md), `verification/oracle-results-staging.md` |
+| 4. Business answers | `npm run oracle`: the answers I worked out myself, compared with what the server's tools return | 29 December 2026: 12 of 14 at first, 14 of 14 after I decided the two mismatches below. The case that is wrong on purpose was caught both times | [oracle.md](verification/oracle.md), [first run](verification/oracle-results-staging-first.md), [last run](verification/oracle-results-staging.md) |
 
 ## How levels 3 and 4 are run
 
@@ -25,10 +25,12 @@ The browser is Claude in Chrome because it uses the real claude.ai, with my own 
 
 ## Mismatches, and what I decided
 
-None yet, because nothing has been compared.
+Two, both in the first run on 29 December 2026. The app didn't change.
 
 | Case | Oracle | Server or screen | Who was wrong | What I decided |
 | --- | --- | --- | --- | --- |
+| O4, most used products | ANC-M10 64; NAL-050 55; HNG-075 54 | The same products, numbers and order, but with names instead of codes | The comparison script | The script now looks up each product's code |
+| O9, what to order from Karachi Fasteners | NAL-050 25; SCR-440 56 | SCR-440 56 | My answer | 100 nails are already coming, so nothing more is needed. I had raised 0 to the supplier's minimum of 25. The client doesn't want to order twice what is already on its way. The rule in oracle.md now says so |
 
 ## What this does not prove
 

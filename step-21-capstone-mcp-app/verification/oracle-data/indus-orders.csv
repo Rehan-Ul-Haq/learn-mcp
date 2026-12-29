@@ -1,0 +1,13 @@
+order_no,supplier,status,raised_on,expected_on,code,quantity,unit_cost
+PO-261124-DEM01,Karachi Fasteners Co,received,2026-11-24,2026-11-27,SCR-440,30,300.00
+PO-261124-DEM01,Karachi Fasteners Co,received,2026-11-24,2026-11-27,BLT-M8,10,650.00
+PO-261210-DEM06,Saddar Wholesale,cancelled,2026-12-10,,GLV-WRK,200,390.00
+PO-261215-DEM02,Lahore Steel Traders,sent,2026-12-15,2026-12-21,HNG-075,100,85.00
+PO-261215-DEM02,Lahore Steel Traders,sent,2026-12-15,2026-12-21,LCK-MRT,20,2450.00
+PO-261215-DEM02,Lahore Steel Traders,sent,2026-12-15,2026-12-21,HDL-SS,12,1350.00
+PO-261223-DEM03,Saddar Wholesale,awaiting_approval,2026-12-23,,CBL-015,20,7800.00
+PO-261223-DEM03,Saddar Wholesale,awaiting_approval,2026-12-23,,TAPE-01,60,65.00
+PO-261225-DEM04,Punjab Tools and Paint,approved,2026-12-25,,PNT-WHT,32,2850.00
+PO-261225-DEM04,Punjab Tools and Paint,approved,2026-12-25,,BRS-050,24,180.00
+PO-261226-DEM05,Karachi Fasteners Co,sent,2026-12-26,2026-12-30,NAL-050,100,290.00
+PO-261226-DEM05,Karachi Fasteners Co,sent,2026-12-26,2026-12-30,SCR-650,20,410.00

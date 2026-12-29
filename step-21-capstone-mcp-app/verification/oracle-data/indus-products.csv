@@ -1,0 +1,19 @@
+code,name,unit,reorder_point,target_level,preferred_supplier
+ANC-M10,Anchor bolt M10,piece,50,200,Karachi Fasteners Co
+BAT-AA,"AA battery, pack of 4",pack,20,60,Saddar Wholesale
+BLT-M8,Hex bolt M8 x 50,box,15,50,Karachi Fasteners Co
+BRS-050,Paint brush 50 mm,piece,20,60,Punjab Tools and Paint
+CBL-015,"Electric wire 1.5 mm, 90 m coil",coil,8,25,Saddar Wholesale
+GLV-WRK,"Work gloves, leather",pair,15,45,Saddar Wholesale
+HDL-SS,"Door handle, stainless steel",pair,12,40,Lahore Steel Traders
+HMR-CLW,Claw hammer 16 oz,piece,6,20,Punjab Tools and Paint
+HNG-075,Door hinge 75 mm,piece,40,150,Lahore Steel Traders
+HNG-100,Door hinge 100 mm,piece,40,120,Lahore Steel Traders
+LCK-MRT,Mortise lock set,set,10,30,Lahore Steel Traders
+NAL-050,Wire nail 50 mm,kg,30,100,Karachi Fasteners Co
+PNT-WHT,"Emulsion paint, white, 4 litre",can,12,40,Punjab Tools and Paint
+SAW-HND,Hand saw 18 inch,piece,5,15,Punjab Tools and Paint
+SCR-440,Wood screw 4 x 40 mm,box,25,80,Karachi Fasteners Co
+SCR-650,Wood screw 6 x 50 mm,box,25,80,Karachi Fasteners Co
+TAPE-01,"Insulation tape, black",roll,30,100,Saddar Wholesale
+TPM-005,Measuring tape 5 m,piece,10,36,Punjab Tools and Paint

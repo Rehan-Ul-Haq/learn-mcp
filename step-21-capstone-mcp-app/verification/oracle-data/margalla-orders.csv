@@ -1,0 +1,10 @@
+order_no,supplier,status,raised_on,expected_on,code,quantity,unit_cost
+PO-261124-DEM01,Hall Road Components,received,2026-11-24,2026-11-29,SLD-WIR,20,510.00
+PO-261124-DEM01,Hall Road Components,received,2026-11-24,2026-11-29,TAPE-01,10,230.00
+PO-261202-DEM02,Shenzhen Direct Imports,sent,2026-12-02,2026-12-24,CBL-015,200,310.00
+PO-261202-DEM02,Shenzhen Direct Imports,sent,2026-12-02,2026-12-24,BRD-UNO,30,1850.00
+PO-261202-DEM02,Shenzhen Direct Imports,sent,2026-12-02,2026-12-24,SPK-BT,20,2900.00
+PO-261224-DEM05,Islamabad Power Supplies,sent,2026-12-24,2026-12-30,BAT-AA,200,190.00
+PO-261226-DEM03,Islamabad Power Supplies,awaiting_approval,2026-12-26,,UPS-650,12,14500.00
+PO-261226-DEM03,Islamabad Power Supplies,awaiting_approval,2026-12-26,,PSU-019,25,2650.00
+PO-261227-DEM04,Hall Road Components,approved,2026-12-27,,CAP-KIT,30,760.00

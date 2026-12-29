@@ -1,0 +1,22 @@
+supplier,code,unit_cost,min_order
+Karachi Fasteners Co,ANC-M10,45.00,50
+Karachi Fasteners Co,BLT-M8,680.00,5
+Karachi Fasteners Co,NAL-050,290.00,25
+Karachi Fasteners Co,SCR-440,320.00,10
+Karachi Fasteners Co,SCR-650,410.00,10
+Lahore Steel Traders,HDL-SS,1350.00,4
+Lahore Steel Traders,HNG-075,85.00,20
+Lahore Steel Traders,HNG-100,120.00,20
+Lahore Steel Traders,LCK-MRT,2450.00,5
+Punjab Tools and Paint,BRS-050,180.00,12
+Punjab Tools and Paint,HMR-CLW,950.00,2
+Punjab Tools and Paint,LCK-MRT,2600.00,1
+Punjab Tools and Paint,PNT-WHT,2850.00,4
+Punjab Tools and Paint,SAW-HND,1150.00,3
+Punjab Tools and Paint,TPM-005,420.00,12
+Saddar Wholesale,BAT-AA,260.00,10
+Saddar Wholesale,CBL-015,7800.00,1
+Saddar Wholesale,GLV-WRK,390.00,5
+Saddar Wholesale,HNG-075,98.00,1
+Saddar Wholesale,SCR-440,350.00,5
+Saddar Wholesale,TAPE-01,65.00,20
