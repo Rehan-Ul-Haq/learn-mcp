@@ -89,15 +89,15 @@ The set-up is about four hours of my time, or $80. The full reasoning is in [NOT
 
 ## The trial
 
-He typed his five tests into a small shop with goods like his and invented numbers, following [this sheet](verification/client-trial.md).
+He ran his five tests himself, in a small shop with goods like his and invented numbers. I gave him [this sheet](verification/client-trial.md), and he copied the prompts from it and pasted them in.
 
 | | |
 | --- | --- |
-| Date, and who was there | 29 December 2026, from 5:24 to 5:36 pm. Who was there: to do |
+| Date, and who was there | 29 December 2026, from 5:24 to 5:36 pm. The owner and his worker |
 | What he liked | How the stock record is kept, and that an order is made without so much counting and checking the register |
 | What confused him | Nothing, he said |
 | What he asked for | A sales dashboard: how much he sold, his revenue and his profit |
-| What he said about the price | $49 is too much. He would pay $15 a month, and only once the sales dashboard is there |
+| What he said about the price | $49 is too much. He would pay $15 a month, and only once the sales dashboard is there. I keep the price at $49, because at $15 I would lose money on a shop that needs an hour of my time a month |
 | What I changed afterwards | The reorder form. It now says when this supplier has more to reorder than the form shows, and a button adds it. The app's instructions also say that a product mentioned earlier in the chat isn't part of a new order. The sales dashboard waits for a later version: the app doesn't know the selling prices, so it can't work out revenue or profit |
 
 ## His five acceptance tests

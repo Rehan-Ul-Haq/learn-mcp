@@ -1,9 +1,9 @@
 Live server: https://learn-mcp-step-21.mmrhaq.workers.dev/mcp
 Staging: https://learn-mcp-step-21-staging.mmrhaq.workers.dev/mcp
 Route: FDE Hackathon
-Hours: to do
-Defence video: to do
-Demo video: to do
+Hours: 10
+Defence video: not done yet
+Demo video: not done yet
 
 # Step 21 notes: Stockroom Inventory
 
@@ -273,11 +273,11 @@ The prices of the services are from the [Cloudflare](https://developers.cloudfla
 | --- | --- | --- |
 | Cloudflare | $0 | $5 a month, for all companies together |
 | Neon | $0 | About $6 a month: 0.25 CU × 8 hours × 26 days × $0.106, plus less than 1 GB of storage |
-| Domain, for reminder emails | $0, because email is off | Its yearly price: to do |
+| Domain, for reminder emails | $0, because email is off | Its yearly price, once I buy one |
 
 ### The price I would charge, and why
 
-**My proposal: $49 a month for each company, the same every month, and $99 once to set it up.** Everything is included, for as many of their people as they like. It is an invoice, not a subscription in the app. The owner I interviewed pays for no program today, and spends five to six hours a week on his stock. At the trial he said $49 is too much. He would pay $15, and only once the app has a sales dashboard. At $15 I would lose money on every shop that needs an hour of my time a month.
+**My proposal: $49 a month for each company, the same every month, and $99 once to set it up.** Everything is included, for as many of their people as they like. It is an invoice, not a subscription in the app. The owner I interviewed pays for no program today, and spends five to six hours a week on his stock. At the trial he said $49 is too much. He would pay $15, and only once the app has a sales dashboard. At $15 I would lose money on every shop that needs an hour of my time a month, so I keep the price at $49.
 
 What it costs me, with these assumptions of mine: support takes one hour a month for each company, the set-up takes four hours, and my time is worth $20 an hour.
 
@@ -310,7 +310,10 @@ What it costs me, with these assumptions of mine: support takes one hour a month
 - **The pipeline names every GitHub Action by its commit.** A version tag can be moved to other code, and these jobs hold a token that can deploy.
 - **Staff can't correct stock.** Changing a count can hide a loss, so a manager does it, confirms it, and it goes in the audit log.
 
-What I changed or refused in the proposals, and why: to do.
+What I changed or refused in the proposals, and why:
+
+- **I changed the reorder form after the client's trial.** It had left out two products that were low, without naming them.
+- **I refused a sales dashboard for this version,** although the client asked for it. The app doesn't know the selling prices, so it can't show revenue or profit.
 
 ## What the tests must prove
 
@@ -442,14 +445,16 @@ If something goes wrong on camera, I keep it and say what happened, or start aga
 
 ## Required reading: which service I would sell first
 
-To do.
+Too many people still spend months making another small app or dashboard and hoping customers will pay a monthly fee for it. Actually, most business owners around the world do not want another software tool to learn and manage. They just want their work finished on time, checked properly, and handed over with no headache. Take monthly bookkeeping for an online store as a simple example. Instead of giving the owner an accounting software and leaving them to do the entries, an AI-native firm runs its own AI workers to match the bank records and prepare the monthly close. After that, a qualified accountant checks everything and signs off on it. That way, you are not competing with cheap apps anymore, you are doing the real job for them. This is also why charging by the hour makes no sense, because if AI helps you finish faster, you should not earn less money for it. To make this work long term, you have to focus on one repeatable service, keep every client's data completely separate, and take real responsibility for the final result. AI can prepare drafts very cheaply now, but no client trusts a prompt to take the blame for a mistake or a data leak. Your real advantage is your working method, your records, and the human who stands behind the final report.
+
+I would sell inventory management first, to small shop owners, at $20 for each shop.
 
 ## Practice
 
-Practice: to do
+Practice: not done yet
 
 ## Reflection
 
-- What I learned:
-- What was hard, and how I got past it:
-- What I will learn next on my own:
+- What I learned: I learned to turn a problem into a solution.
+- What was hard, and how I got past it: The hard part was contacting a real client, finding him, and scheduling a time with him. It was difficult to get an appointment because he was very busy in his shop. I got past it by showing him the value: that this would ease his workload. So he agreed to give me time.
+- What I will learn next on my own: I will create a product. I will find a problem and then design a solution, the same way we did in this bootcamp.

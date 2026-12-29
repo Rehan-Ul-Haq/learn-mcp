@@ -50,5 +50,5 @@ His answers:
 
 ## Afterwards
 
-- Date, how long it took, and who was there: 29 December 2026, 5:24 to 5:36 pm. Who was there: to do
+- Date, how long it took, and who was there: 29 December 2026, 5:24 to 5:36 pm. The owner and his worker. He copied the prompts from this sheet and pasted them in himself
 - What I will change, and what I won't, and why: The reorder form. It now says when this supplier has more to reorder than the form shows, and a button adds it. The app's instructions also say that a product mentioned earlier in the chat isn't part of a new order. The sales dashboard waits for a later version: the app doesn't know the selling prices, so it can't work out revenue or profit.
