@@ -19,8 +19,7 @@
     ]
   },
   "short_run": {
-    "why": "Claude Desktop uses the same account and connector as claude.ai, so it gets 8 of the prompts: every screen, a form to confirm, a change that saves at once, the weekly review and another company.",
-    "app": "desktop",
+    "why": "All 25 are asked through the Claude API. These 8 are typed by hand in claude.ai, ChatGPT and Claude Desktop, to see what the API can't show: every screen, a form to confirm, a change that saves at once, the weekly review and another company.",
     "cases": ["stock-1", "reorder-1", "order-1", "move-1", "order-3", "dash-1", "review-1", "company-1"],
     "at_least": 7
   },

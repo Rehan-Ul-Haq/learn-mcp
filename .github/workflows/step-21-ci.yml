@@ -46,6 +46,7 @@ on:
       - "!step-21-capstone-mcp-app/verification/**"
       - "!step-21-capstone-mcp-app/evals/results-*"
       - "!step-21-capstone-mcp-app/evals/apps-seen.json"
+      - "!step-21-capstone-mcp-app/evals/run-sheet.md"
       - "!step-21-capstone-mcp-app/**.png"
       - ".github/workflows/step-21-ci.yml"
   workflow_dispatch:

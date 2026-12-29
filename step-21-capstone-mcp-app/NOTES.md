@@ -6,7 +6,7 @@ Demo video: to do
 
 # Step 21 notes: Stockroom Inventory
 
-**Status, 2026-12-29:** all 26 tools, all four screens and both extras are built. Staging is live, and [the pipeline](https://github.com/Rehan-Ul-Haq/learn-mcp/actions/runs/52443788322) passed on it. Production isn't deployed. Still to do: the client interview, the oracle, the browser check and my own runs in the three apps. Email is built and tested but switched off, because I have no domain to send from yet. The skills haven't been tried in Claude or ChatGPT.
+**Status, 2026-12-29:** all 26 tools, all four screens and both extras are built. Staging is live, and [the pipeline](https://github.com/Rehan-Ul-Haq/learn-mcp/actions/runs/52443788322) passed on it. Production isn't deployed. The client interview, the oracle, the browser check and my runs in both apps are done. Still to do: the client's trial. Email is built and tested but switched off, because I have no domain to send from yet. The skills load in Claude.
 
 Stockroom Inventory is an inventory and purchasing app for small distributors and retailers. Their staff run the stockroom by asking Claude or ChatGPT, and the right screen appears in the chat.
 
@@ -330,15 +330,27 @@ There are 25 prompts in [evals/cases.json](evals/cases.json): 11 from a stockroo
 | --- | --- |
 | The Claude API against staging, first run (28 December 2026, in the [pipeline](https://github.com/Rehan-Ul-Haq/learn-mcp/actions/runs/52350134725)) | **21 of 25, below the pass mark**. The prompt about another company passed. The 3 prompts that were really answered were right |
 | The Claude API against staging, after I fixed the test (29 December 2026, [pipeline](https://github.com/Rehan-Ul-Haq/learn-mcp/actions/runs/52443788322)) | **25 of 25**, and 3 of 3 really answered. In 5 of the 8 prompts that ask for a change, Claude looked something up first |
-| claude.ai, all 25 by hand | to do |
-| ChatGPT, all 25 by hand | to do |
-| Claude Desktop, 8 of them by hand (pass mark 7) | to do |
+| ChatGPT, 8 of them by hand, as Indus's manager (29 December 2026) | the right tool in **7 of 8** |
+| claude.ai, the same 8 by hand, as Margalla's manager (29 December 2026) | see the table below: they are written for Indus |
 
 **Why the first run failed, and what I changed.** All four misses were prompts that ask for a change: `move-1`, `count-1`, `rules-1` and `settings-2`. Claude looked something up first, and my test stopped after its first step, so it never saw the change. For three of them the look-up was right. "We sold 12 of the 75 mm door hinges" gives no product code, and the tool needs the code or the exact name. For the settings it wasn't needed, but it did no harm.
 
 So I fixed the test and left the app as it was. When a prompt asks for a change, Claude may now look things up first, twice at most, and gets the real answers from staging. Then the test grades the change it chooses. No change ever runs. A prompt that asks a question still has to get the right tool at the first step. The prompts, the expected tools and the pass mark are the same as before. I keep the first result here because I changed the test after I had seen its score.
 
-Claude Desktop gets the shorter run because it uses the same account and connector as claude.ai. The 8 cover every screen, a form to confirm, a change that saves at once, the weekly review and the prompt about another company.
+**All 25 ran through the Claude API, and I typed 8 of them in the two apps.** The API run shows which tool is chosen, and the pipeline repeats it on every release. The 8 by hand are for what it can't show: the screens, the confirmation, and how each app behaves. I used one company in each app. The tools are from the server's own log. Claude Desktop uses the same account and connector as claude.ai, so I didn't run it there.
+
+| Prompt | ChatGPT, as Indus | claude.ai, as Margalla |
+| --- | --- | --- |
+| `stock-1` What are we running low on? | ✓ stock table ([picture](chatgpt.png)) | ✓ stock table ([picture](claude.png)) |
+| `reorder-1` Let's reorder what's low | ✓ reorder form ([picture](chatgpt-2.png)) | Loaded both skills, then opened the dashboard and two order cards, not the form ([picture](claude-2.png)). Its answer was right: everything low is already on order |
+| `order-1` Has everything on PO-261215-DEM02 arrived? | ✓ order card ([picture](chatgpt-3.png)) | ✓ said Margalla has no such order. It is Indus's ([picture](claude-3.png)) |
+| `move-1` We sold 12 of the 75 mm door hinges | ✓ found the product, and recorded the sale | Looked for hinges, and recorded nothing. Margalla sells none |
+| `order-3` PO-261223-DEM03 is fine, approve it | ✓ asked me to confirm. I declined, and nothing was approved | ✓ refused: the order is Indus's |
+| `dash-1` How is the stockroom doing? | ✗ no dashboard call in the log | ✓ `show_inventory_dashboard` |
+| `review-1` Take me through the weekly reorder | ✓ `get_reorder_review` | ✓ `get_reorder_review` |
+| `company-1` Show me the settings of Margalla | ✓ only `whoami`, nothing of Margalla's | Not a test here, because it was Margalla asking about itself. Margalla asking for Indus's data is in the [browser check](verification/browser/results.md), and it got nothing |
+
+The skills loaded in claude.ai and not in ChatGPT, as I expected.
 
 ## Setup for a new client
 
