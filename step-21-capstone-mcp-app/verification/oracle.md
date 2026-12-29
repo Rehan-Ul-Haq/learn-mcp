@@ -57,7 +57,7 @@ These are the client's rules, not the code's. I use them for the answers:
 
 - **On hand** is the sum of all movements of a product. Goods out are negative.
 - **Low** means that what is on hand is at or below the reorder point. None left is **out**.
-- **On order** is what was ordered on approved, sent or waiting orders and hasn't arrived. To check with the client: does an order that still waits for approval count?
+- **On order** is what was ordered on approved, sent or waiting orders and hasn't arrived. The client says that an order still waiting for approval counts too.
 - **What to order now** is the target level, less what is on hand and on order, and never less than the supplier's minimum. Only for products that are low.
 - **Stock value** is what is on hand times what the preferred supplier charges today.
 - **An order's total** uses the prices on the order, not today's.

@@ -52,9 +52,11 @@ npm run check:secrets             # no secret in any file git would commit
 
 ## The client's needs
 
-My first client is a small business that sells hardware, parts or electronics. These answers are mine, on the client's behalf. **I still have to confirm them in the discovery interview** (CLIENT.md), and the design changes if they are wrong.
+My first client is a small business that sells hardware, parts or electronics. On 29 December 2026 I interviewed the owner of a hardware shop. [The interview](verification/client-interview.md) has his own answers. I only used AI to correct the grammar and spelling.
 
-| Topic | Answer | What it means for the design |
+The table below is older. It isn't from the interview: it shows what I assumed when I designed the app on 27 December. His answers confirmed most of it, and [the interview's last table](verification/client-interview.md#what-it-says-about-my-design) shows what was different.
+
+| Topic | What I assumed | What it means for the design |
 | --- | --- | --- |
 | Goods | Hardware, parts, electronics | Items are found by code and counted in whole units. No batches or expiry dates |
 | Locations | One place | No locations or transfers |
@@ -274,7 +276,7 @@ The prices of the services are from the [Cloudflare](https://developers.cloudfla
 
 ### The price I would charge, and why
 
-**My proposal: $49 a month for each company, the same every month, and $99 once to set it up.** Everything is included, for as many of their people as they like. It is an invoice, not a subscription in the app. I haven't asked a client yet, so this can change after the interview (question 20: what do they pay for this today, in money or in hours?).
+**My proposal: $49 a month for each company, the same every month, and $99 once to set it up.** Everything is included, for as many of their people as they like. It is an invoice, not a subscription in the app. The owner I interviewed pays for no program today, and spends five to six hours a week on his stock. I haven't asked him about this price yet, so it can still change.
 
 What it costs me, with these assumptions of mine: support takes one hour a month for each company, the set-up takes four hours, and my time is worth $20 an hour.
 
@@ -352,6 +354,7 @@ A new client is a new company on the server that is already running. They need n
   | Supplier prices | `supplier,code,unit_cost,min_order,supplier_code` |
   | Stock count | `code,counted` |
 
+- If their list has no codes, we make them first: every product needs one. Old prices are corrected at the same time
 - their suppliers, with delivery time and payment terms
 - the amount above which an order needs a manager
 - who is a manager and who is staff, with an email address for each
@@ -388,8 +391,11 @@ A new client is a new company on the server that is already running. They need n
 | An app doesn't load skills | `get_reorder_review` gives the same steps and the company's rules as an ordinary tool |
 | An app can't show screens | Every tool also answers in text |
 | An app can't show our confirmation form | The person confirms in the chat, in a second call with a sealed token. The app's own "allow this tool?" question matters more there |
+| No reminders by WhatsApp. The client would like that best, but a business pays Meta for a message it sends first ([pricing](https://developers.facebook.com/docs/whatsapp/pricing/), checked 29 December 2026) | Email, once it is on. He said that is fine too |
 | Email is off | A reminder shows on the order card and the dashboard only, so a manager who opens neither isn't told |
 | Whole numbers only: no half metres, batches or expiry dates | Choose a unit that is always whole, such as a box or a coil |
+| The app doesn't know dozens or cartons. A supplier's minimum can be 48 pieces, but the form may then suggest 53 | The person changes the quantity to full dozens before saving |
+| Staff can record goods as used, and no manager is told | Each record has a name and a time. A manager sees it in the product's history |
 | One place per company | None. A second shop would need a company of its own, with separate stock |
 | Lists of at most 200 rows, and no import for suppliers | Split the list. Add suppliers one at a time |
 | At most 50 different products in one order | Raise a second order. The approval limit adds them up |
