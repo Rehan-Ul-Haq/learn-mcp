@@ -7,7 +7,7 @@ Demo video: not done yet
 
 # Step 21 notes: Stockroom Inventory
 
-**Status, 2026-12-29:** all 26 tools, all four screens and both extras are built. Production and staging are live, and [the pipeline](https://github.com/Rehan-Ul-Haq/learn-mcp/actions/runs/52443788322) passed on this version of the app. The client interview, the oracle, the browser check and my runs in both apps are done, and the client has tried it: [his five tests passed](CLIENT.md#the-trial). Email is built and tested but switched off, because I have no domain to send from yet. The skills load in Claude.
+**Status, 2026-12-29:** all 26 tools, all four screens and both extras are built. Production and staging are live, and [the pipeline](https://github.com/Rehan-Ul-Haq/learn-mcp/actions/runs/52529413219) passed on this version of the app. The client interview, the oracle, the browser check and my runs in both apps are done, and the client has tried it: [his five tests passed](CLIENT.md#the-trial). Email is built and tested but switched off, because I have no domain to send from yet. The skills load in Claude.
 
 Stockroom Inventory is an inventory and purchasing app for small distributors and retailers. Their staff run the stockroom by asking Claude or ChatGPT, and the right screen appears in the chat.
 
@@ -335,6 +335,7 @@ There are 25 prompts in [evals/cases.json](evals/cases.json): 11 from a stockroo
 | --- | --- |
 | The Claude API against staging, first run (28 December 2026, in the [pipeline](https://github.com/Rehan-Ul-Haq/learn-mcp/actions/runs/52350134725)) | **21 of 25, below the pass mark**. The prompt about another company passed. The 3 prompts that were really answered were right |
 | The Claude API against staging, after I fixed the test (29 December 2026, [pipeline](https://github.com/Rehan-Ul-Haq/learn-mcp/actions/runs/52443788322)) | **25 of 25**, and 3 of 3 really answered. In 5 of the 8 prompts that ask for a change, Claude looked something up first |
+| The Claude API against staging, with the changed reorder form (29 December 2026, [pipeline](https://github.com/Rehan-Ul-Haq/learn-mcp/actions/runs/52529413219)) | **25 of 25**, and 3 of 3 really answered |
 | ChatGPT, 8 of them by hand, as Indus's manager (29 December 2026) | the right tool in **7 of 8** |
 | claude.ai, the same 8 by hand, as Margalla's manager (29 December 2026) | see the table below: they are written for Indus |
 
@@ -447,7 +448,7 @@ If something goes wrong on camera, I keep it and say what happened, or start aga
 
 Too many people still spend months making another small app or dashboard and hoping customers will pay a monthly fee for it. Actually, most business owners around the world do not want another software tool to learn and manage. They just want their work finished on time, checked properly, and handed over with no headache. Take monthly bookkeeping for an online store as a simple example. Instead of giving the owner an accounting software and leaving them to do the entries, an AI-native firm runs its own AI workers to match the bank records and prepare the monthly close. After that, a qualified accountant checks everything and signs off on it. That way, you are not competing with cheap apps anymore, you are doing the real job for them. This is also why charging by the hour makes no sense, because if AI helps you finish faster, you should not earn less money for it. To make this work long term, you have to focus on one repeatable service, keep every client's data completely separate, and take real responsibility for the final result. AI can prepare drafts very cheaply now, but no client trusts a prompt to take the blame for a mistake or a data leak. Your real advantage is your working method, your records, and the human who stands behind the final report.
 
-I would sell inventory management first, to small shop owners, at $20 for each shop.
+I would sell inventory management first, to small shop owners, at $20 a month for each shop. $20 is my starting price for very small shops that need almost no help from me. $49 is the price with an hour of my support each month.
 
 ## Practice
 
