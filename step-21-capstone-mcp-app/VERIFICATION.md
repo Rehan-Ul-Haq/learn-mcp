@@ -1,6 +1,6 @@
 # Verification: Stockroom Inventory
 
-> **Draft. This is not evidence yet.** Level 4 has run on staging. Level 3 hasn't. I fill in the date, the commit and each result when it has really run.
+> **Draft. This is not evidence yet.** Levels 3 and 4 have run on staging. I fill in the date, the commit and each result when it has really run.
 
 - **Commit:** to do
 - **Server:** staging, `https://learn-mcp-step-21-staging.mmrhaq.workers.dev/mcp`
@@ -10,7 +10,7 @@
 | --- | --- | --- | --- |
 | 1. Source code | Typecheck, architecture check, secrets check, and my own review of the changes | to do, on the commit | the CI run |
 | 2. Automated tests | Unit and integration tests, the cross-tenant suite, and the 25 eval prompts through the Claude API | to do, on the commit | the CI run, `evals/results-api-staging-ci.md` |
-| 3. The app in a browser | Claude in Chrome asks the oracle's questions in claude.ai against staging, as my test users only, and writes down what the screens show | not run | `verification/browser/` |
+| 3. The app in a browser | Claude in Chrome asks the oracle's questions against staging, as my test users only, and writes down what the screens show: Margalla's in claude.ai, Indus's in ChatGPT | 29 December 2026: 14 of 14 match, and all four screens appeared | [results and pictures](verification/browser/results.md) |
 | 4. Business answers | `npm run oracle`: the answers I worked out myself, compared with what the server's tools return | 29 December 2026: 12 of 14 at first, 14 of 14 after I decided the two mismatches below. The case that is wrong on purpose was caught both times | [oracle.md](verification/oracle.md), [first run](verification/oracle-results-staging-first.md), [last run](verification/oracle-results-staging.md) |
 
 ## How levels 3 and 4 are run
@@ -21,7 +21,7 @@
 4. Claude in Chrome asks the same questions. **I sign in myself. Claude never types a password.** It records the figures, any console error and a screenshot, not an opinion.
 5. **No code changes until I have read every mismatch.** Each one gets a line below, whoever was wrong.
 
-The browser is Claude in Chrome because it uses the real claude.ai, with my own sign-in, the way a customer would. Its weak spot: it may miss an error inside a screen's own frame. The 17 screen scenarios (`npm run widgets:preview`) cover that part on my computer.
+The browser is Claude in Chrome because it uses the real claude.ai and ChatGPT, with my own sign-in, the way a customer would. Its weak spot: it may miss an error inside a screen's own frame. The 17 screen scenarios (`npm run widgets:preview`) cover that part on my computer.
 
 ## Mismatches, and what I decided
 

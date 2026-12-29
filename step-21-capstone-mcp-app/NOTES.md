@@ -387,7 +387,7 @@ A new client is a new company on the server that is already running. They need n
 
 | Limit | What happens instead |
 | --- | --- |
-| **ChatGPT's plans.** OpenAI's [help page](https://help.openai.com/en/articles/12584461-developer-mode-and-full-mcp-connectors-in-chatgpt-beta) lists custom servers only for Business, Enterprise and Edu (checked 29 December 2026) | Check the client's plan before anything else. [Claude](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp) allows custom connectors on every plan, but only one on Free |
+| **ChatGPT's plans.** OpenAI's [help page](https://help.openai.com/en/articles/12584461-developer-mode-and-full-mcp-connectors-in-chatgpt-beta) lists custom servers only for Business, Enterprise and Edu (checked 29 December 2026). It worked on my own Plus plan the same day, but that could change | Check the client's plan before anything else. [Claude](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp) allows custom connectors on every plan, but only one on Free |
 | An app doesn't load skills | `get_reorder_review` gives the same steps and the company's rules as an ordinary tool |
 | An app can't show screens | Every tool also answers in text |
 | An app can't show our confirmation form | The person confirms in the chat, in a second call with a sealed token. The app's own "allow this tool?" question matters more there |
