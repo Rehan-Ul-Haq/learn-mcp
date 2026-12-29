@@ -148,6 +148,11 @@ export const reorderFormOutput = z.object({
 });
 export type ReorderFormOutput = z.infer<typeof reorderFormOutput>;
 
+// What this supplier's order leaves out although it needs ordering. The form and
+// the text both say so: an app may open the form for one product only.
+export const leftOut = (products: ReorderProduct[], lines: { code: string }[]): ReorderProduct[] =>
+  products.filter((p) => p.suggested_quantity > 0 && !lines.some((line) => line.code === p.code));
+
 // ---- Dashboard -------------------------------------------------------------
 // The model names the parts; the server fills in every title and figure.
 

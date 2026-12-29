@@ -5,17 +5,20 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { seedCompany } from "../scripts/seed-company";
 import { SAMPLES } from "../scripts/seed-data";
 import { forTenant } from "../src/db/tenant";
+import { listOrders } from "../src/inventory/orders";
+import { reorderReview } from "../src/inventory/reorder";
 import { requireConnector, withOwnerDb } from "./helpers/db";
 import { deleteCompanies, newActor, seed } from "./helpers/inventory";
 
 const indus = newActor();
 const margalla = newActor();
+const shop = newActor();
 
 beforeAll(async () => {
   requireConnector();
-  await Promise.all([seed(indus.orgId, "hardware"), seed(margalla.orgId, "electronics")]);
+  await Promise.all([seed(indus.orgId, "hardware"), seed(margalla.orgId, "electronics"), seed(shop.orgId, "trial")]);
 }, 60_000);
-afterAll(() => deleteCompanies([indus.orgId, margalla.orgId]));
+afterAll(() => deleteCompanies([indus.orgId, margalla.orgId, shop.orgId]));
 
 // Runs one statement as the owner, whom no policy stops, and always undoes it.
 const asOwner = (sql: string, params: unknown[] = []) =>
@@ -113,6 +116,15 @@ describe("the sample companies", () => {
       const approval = (order as { approval?: string }).approval;
       expect(approval === "within_limit", `${order.suffix}: ${total}`).toBe(total <= sample.settings.approval_limit);
     }
+  });
+
+  it("the trial shop gives what verification/client-trial.md says", async () => {
+    const [review, late] = await forTenant(shop, async (db) => [await reorderReview(db, shop.orgId), await listOrders(db, shop.orgId, { status: "late", limit: 10 })]);
+    expect(review.suppliers).toMatchObject([
+      { supplier: "Gujranwala Door Fittings", needs_approval: true, total: 54_960, items: [{ code: "HNG-4", on_hand: 14, order: 82 }, { code: "LCK-D", on_hand: 3, order: 17 }, { code: "TB-6", on_hand: 48, order: 72 }] },
+    ]);
+    expect(review.on_the_way).toMatchObject([{ code: "DSC-4", on_hand: 0, on_order: 100 }, { code: "HDL-D", on_hand: 4, on_order: 20 }]);
+    expect(late.rows).toMatchObject([{ supplier: "Gujranwala Door Fittings", units_ordered: 20, units_received: 0 }]); // the one due today isn't late
   });
 
   it("are never added to a company that already has stock", async () => {

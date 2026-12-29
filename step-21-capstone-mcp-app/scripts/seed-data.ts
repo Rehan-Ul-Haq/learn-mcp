@@ -1,5 +1,5 @@
-// Two invented companies, for demos and tests. No real person, supplier or
-// price. Days are counted back from the day the seed runs, so "late" is always
+// Two invented companies, for demos and tests, and a small one for the client's
+// trial. No real person, supplier or price. Days are counted back from the day the seed runs, so "late" is always
 // late and the demo never goes out of date.
 //
 // They overlap on purpose: both have CBL-015, BAT-AA and TAPE-01, a supplier
@@ -165,5 +165,42 @@ const electronics: Sample = {
   ],
 };
 
-export const SAMPLES = { hardware, electronics } as const;
+// For the client's trial (verification/client-trial.md): the kinds of goods he
+// talked about, with invented numbers. Load it on the morning of the trial,
+// because one delivery is due that day and must not be late yet.
+const trial: Sample = {
+  company: "Trial Hardware Shop",
+  settings: { currency: "PKR", time_zone: "Asia/Karachi", approval_limit: 30_000 },
+  suppliers: [
+    { name: "Gujranwala Door Fittings", email: "orders@gujranwalafittings.example", phone: "055-5550301", lead_time_days: 7, payment_terms: "30 days" },
+    { name: "Rawalpindi Tools", email: "sales@pinditools.example", phone: "051-5550302", lead_time_days: 1, payment_terms: "Cash on delivery" },
+    { name: "Potohar Paint and Nails", email: "desk@potoharpaint.example", phone: "051-5550303", lead_time_days: 3, payment_terms: "15 days" },
+  ],
+  products: [
+    { code: "TB-6", name: "Tower bolt 6 inch", category: "Door fittings", unit: "piece", reorder_point: 50, target_level: 120, opening: 120, prices: [["Gujranwala Door Fittings", 95, 48]] },
+    { code: "HNG-4", name: "Door hinge 4 inch", category: "Door fittings", unit: "piece", reorder_point: 24, target_level: 96, opening: 90, prices: [["Gujranwala Door Fittings", 110, 24]] },
+    { code: "LCK-D", name: "Door lock set", category: "Door fittings", unit: "set", reorder_point: 5, target_level: 20, opening: 20, prices: [["Gujranwala Door Fittings", 2300, 4]] },
+    { code: "HDL-D", name: "Door handle", category: "Door fittings", unit: "pair", reorder_point: 10, target_level: 24, opening: 24, prices: [["Gujranwala Door Fittings", 1400, 6]] },
+    { code: "DSC-4", name: "Grinder disc 4 inch", category: "Tools", unit: "piece", reorder_point: 25, target_level: 100, opening: 100, prices: [["Rawalpindi Tools", 85, 25]] },
+    { code: "HMR-16", name: "Claw hammer 16 oz", category: "Tools", unit: "piece", reorder_point: 4, target_level: 12, opening: 12, prices: [["Rawalpindi Tools", 900, 2]] },
+    { code: "NAL-2", name: "Wire nail 2 inch", category: "Fasteners", unit: "kg", reorder_point: 20, target_level: 80, opening: 80, prices: [["Potohar Paint and Nails", 300, 25]] },
+    { code: "SCR-15", name: "Wood screw 1.5 inch", category: "Fasteners", unit: "box", reorder_point: 10, target_level: 40, opening: 40, prices: [["Potohar Paint and Nails", 340, 10]] },
+    { code: "PNT-W", name: "White paint, 4 litre", category: "Paint", unit: "can", reorder_point: 6, target_level: 24, opening: 24, prices: [["Potohar Paint and Nails", 2800, 4]] },
+    { code: "WIR-15", name: "Electric wire 1.5 mm, 90 m", category: "Electrical", unit: "coil", reorder_point: 3, target_level: 10, opening: 9, prices: [["Rawalpindi Tools", 7600, 1]] },
+  ],
+  movements: [
+    ["TB-6", "sold", 48, 25], ["TB-6", "sold", 24, 6],
+    ["HNG-4", "sold", 48, 30], ["HNG-4", "sold", 28, 9],
+    ["LCK-D", "sold", 9, 28], ["LCK-D", "sold", 8, 7],
+    ["HDL-D", "sold", 12, 26], ["HDL-D", "sold", 8, 13],
+    ["DSC-4", "sold", 60, 20], ["DSC-4", "sold", 40, 4],
+    ["HMR-16", "sold", 3, 15], ["NAL-2", "sold", 35, 12], ["SCR-15", "sold", 14, 10], ["PNT-W", "sold", 10, 8], ["WIR-15", "sold", 3, 18],
+  ],
+  orders: [
+    { suffix: "DEM01", supplier: "Gujranwala Door Fittings", raised: 11, approval: "within_limit", sent: 11, expected: 4, lines: [["HDL-D", 20]] }, // late, nothing here yet
+    { suffix: "DEM02", supplier: "Rawalpindi Tools", raised: 1, approval: "within_limit", sent: 1, expected: 0, lines: [["DSC-4", 100]] }, // due today, so not late
+  ],
+};
+
+export const SAMPLES = { hardware, electronics, trial } as const;
 export type SampleName = keyof typeof SAMPLES;

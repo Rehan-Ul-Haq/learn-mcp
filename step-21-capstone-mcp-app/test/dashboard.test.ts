@@ -106,6 +106,13 @@ describe("the reorder form", { timeout: 60_000 }, () => {
     expect(form).toMatchObject({ supplier: "Lahore Steel Traders", lines: [{ code: "LCK-MRT", quantity: 8 }, { code: "HNG-100", quantity: 20 }] });
   });
 
+  it("says what else needs ordering when it opens for one product only", async () => {
+    const one = await open({ supplier: "Karachi Fasteners Co", items: [{ product: "NAL-050" }] });
+    expect(one.lines.map((l) => l.code)).toEqual(["NAL-050"]);
+    expect(formText(one)).toMatch(/also to reorder from .*: 56 of SCR-440 .*Tell the user/);
+    expect(formText(await open({ supplier: "Karachi Fasteners Co" }))).not.toContain("Not in this order"); // it has everything
+  });
+
   it("finds who sells the products when no supplier was named", async () => {
     expect((await open({ items: [{ product: "paint brush" }, { product: "claw hammer" }] })).supplier).toBe("Punjab Tools and Paint");
     // Two suppliers sell hinge 75; Lahore Steel is the preferred one.

@@ -4,6 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { formatMonth, formatMonthShort, formatMoney } from "../widgets/shared/format";
+import { leftOut, type ReorderProduct } from "../src/widgets/contracts";
 import { problemsWith, startingLines, totalOf } from "../widgets/reorder-form/lines";
 import { pageState } from "../widgets/stock-table/pages";
 import { parseResult, resultText, type ToolResult } from "../widgets/shared/result";
@@ -77,6 +78,13 @@ describe("the reorder form: what stops it from being saved", () => {
   it("starts with the server's lines, as text to edit", () => {
     expect(startingLines({ lines: [{ code: "A", quantity: 5 }] } as Parameters<typeof startingLines>[0])).toEqual([{ code: "A", quantity: "5" }]);
   });
+});
+
+it("the reorder form: what the order leaves out although it needs ordering", () => {
+  const product = (code: string, suggested_quantity: number) => ({ code, suggested_quantity }) as ReorderProduct;
+  const products = [product("BOLT", 80), product("HINGE", 82), product("LOCK", 17), product("PAINT", 0)];
+  expect(leftOut(products, [{ code: "BOLT" }]).map((p) => p.code)).toEqual(["HINGE", "LOCK"]);
+  expect(leftOut(products, products)).toEqual([]);
 });
 
 describe("the stock table: which page it is on", () => {

@@ -2,6 +2,7 @@
 //
 //   npm run db:seed -- <companyId> hardware
 //   npm run db:seed -- <companyId> electronics
+//   npm run db:seed -- <companyId> trial         for the client's trial
 //   npm run db:seed:staging and db:seed:production do the same there
 //
 // Create the company first by signing in. The whoami tool shows its companyId.

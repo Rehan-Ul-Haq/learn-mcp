@@ -1,4 +1,5 @@
-Live server: production, to do. Staging: https://learn-mcp-step-21-staging.mmrhaq.workers.dev/mcp
+Live server: https://learn-mcp-step-21.mmrhaq.workers.dev/mcp
+Staging: https://learn-mcp-step-21-staging.mmrhaq.workers.dev/mcp
 Route: FDE Hackathon
 Hours: to do
 Defence video: to do
@@ -6,7 +7,7 @@ Demo video: to do
 
 # Step 21 notes: Stockroom Inventory
 
-**Status, 2026-12-29:** all 26 tools, all four screens and both extras are built. Staging is live, and [the pipeline](https://github.com/Rehan-Ul-Haq/learn-mcp/actions/runs/52443788322) passed on it. Production isn't deployed. The client interview, the oracle, the browser check and my runs in both apps are done. Still to do: the client's trial. Email is built and tested but switched off, because I have no domain to send from yet. The skills load in Claude.
+**Status, 2026-12-29:** all 26 tools, all four screens and both extras are built. Production and staging are live, and [the pipeline](https://github.com/Rehan-Ul-Haq/learn-mcp/actions/runs/52443788322) passed on this version of the app. The client interview, the oracle, the browser check and my runs in both apps are done, and the client has tried it: [his five tests passed](CLIENT.md#the-trial). Email is built and tested but switched off, because I have no domain to send from yet. The skills load in Claude.
 
 Stockroom Inventory is an inventory and purchasing app for small distributors and retailers. Their staff run the stockroom by asking Claude or ChatGPT, and the right screen appears in the chat.
 
@@ -27,8 +28,8 @@ I removed the sales code from my step 20 copy and kept the sign-in, the tenant a
 | Business data | Ten Neon migrations. The last six add suppliers, products and prices, then purchase orders, stock movements, order reminders, reorder rules and reminders without email. Applied to all three branches: dev, staging and production |
 | Sample data | Two invented companies: Indus Hardware (18 products, 6 orders) and Margalla Electronics (16 products, 5 orders). Some product codes, a supplier's name and an order number are the same in both, so an answer from the wrong company would show |
 | Safety and operations | [SECURITY.md](SECURITY.md): 19 risks, each with tests. [OBSERVABILITY.md](OBSERVABILITY.md): logs and traces. [RELEASE.md](RELEASE.md): set-up, release and rollback |
-| Staging and production | Both are defined, with [a pipeline](../.github/workflows/step-21-ci.yml) that tests every push. Staging is deployed, with three test people in the two sample companies. Production has its databases and its Hyperdrive config, and waits for its first deploy |
-| Tests | 580 pass (217 unit, 363 integration), run against my Neon dev branch, on my computer and in the pipeline. The integration half takes about four minutes there, with four files at a time: more than that and Neon connections start to fail |
+| Staging and production | Both are defined, with [a pipeline](../.github/workflows/step-21-ci.yml) that tests every push. Staging is deployed, with three test people in the two sample companies. Production is live too, on databases of its own, with nobody signed up yet |
+| Tests | 584 pass (218 unit, 366 integration), run against my Neon dev branch, on my computer and in the pipeline. The integration half takes about four minutes there, with four files at a time: more than that and Neon connections start to fail |
 
 To run it:
 
@@ -102,7 +103,7 @@ flowchart TD
 | Safe against attack | SECURITY.md, token audience checks, scopes and roles, confirmations, and an injection test on supplier and order notes | 16 |
 | Proven and observable | Unit and integration tests, an eval set, logs and traces, and VERIFICATION.md at four levels | 17 |
 | Production | Staging, production, CI/CD, and a release checklist with rollback | 18 |
-| A price | $49 a month for each company, with the reasons [below](#the-price-i-would-charge-and-why). To confirm with the client, and then in CLIENT.md | 20 |
+| A price | $49 a month for each company, with the reasons [below](#the-price-i-would-charge-and-why). The client said it is too much ([his answer](CLIENT.md#the-trial)) | 20 |
 
 ## Tenants and roles
 
@@ -276,7 +277,7 @@ The prices of the services are from the [Cloudflare](https://developers.cloudfla
 
 ### The price I would charge, and why
 
-**My proposal: $49 a month for each company, the same every month, and $99 once to set it up.** Everything is included, for as many of their people as they like. It is an invoice, not a subscription in the app. The owner I interviewed pays for no program today, and spends five to six hours a week on his stock. I haven't asked him about this price yet, so it can still change.
+**My proposal: $49 a month for each company, the same every month, and $99 once to set it up.** Everything is included, for as many of their people as they like. It is an invoice, not a subscription in the app. The owner I interviewed pays for no program today, and spends five to six hours a week on his stock. At the trial he said $49 is too much. He would pay $15, and only once the app has a sales dashboard. At $15 I would lose money on every shop that needs an hour of my time a month.
 
 What it costs me, with these assumptions of mine: support takes one hour a month for each company, the set-up takes four hours, and my time is worth $20 an hour.
 
@@ -304,6 +305,7 @@ What it costs me, with these assumptions of mine: support takes one hour a month
 - **An order can't be edited.** A mistake is cancelled and raised again. Otherwise somebody could approve one order and find that it had become another.
 - **The tools use codes, names and order numbers, never the database's own IDs.**
 - **"Let's reorder" and "take me through the reorder" are different requests.** The first opens the form at once. The second gets the review. My evaluation prompt for the form was "Right, let's do this week's reorder", which now fits the review better, so I changed that prompt and added one for the review.
+- **The reorder form says what it leaves out.** At the client's trial, ChatGPT opened it with only the product he had just sold, though two more from that supplier were low. The form now names them, with a button to add them.
 - **Notes and evidence don't trigger a deploy.** Each run of the pipeline on `main` deploys staging and pays for the evals, so changes to these files are left out.
 - **The pipeline names every GitHub Action by its commit.** A version tag can be moved to other code, and these jobs hold a token that can deploy.
 - **Staff can't correct stock.** Changing a count can hide a loss, so a manager does it, confirms it, and it goes in the audit log.

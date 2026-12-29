@@ -5,7 +5,7 @@
 | Client | The owner of a hardware shop. He asked not to be named |
 | Interview | 29 December 2026, in person, about 40 minutes. All his answers are in [the interview](verification/client-interview.md) |
 | Product | Stockroom Inventory |
-| Trial with him | to do |
+| Trial with him | 29 December 2026. All five tests passed, two of them with a second order ([results](#the-trial)) |
 
 ## Discovery: how he works today
 
@@ -85,27 +85,29 @@ It is the same bill every month, by invoice. You can stop at the end of any mont
 
 The set-up is about four hours of my time, or $80. The full reasoning is in [NOTES.md](NOTES.md#the-price-i-would-charge-and-why).
 
-**Is it worth it to him?** The review and the order list should take over a good part of his five to six hours a week. A sale like the paint that went across the road counts on top. I will ask him about the price at the trial.
+**Is it worth it to him?** The review and the order list should take over a good part of his five to six hours a week. A sale like the paint that went across the road counts on top. At the trial he said no to $49: he would pay $15, with a sales dashboard (below).
 
 ## The trial
 
-To do. He suggested a weekday around 11, not a Friday and not in the first days of the month, with his worker there.
+He typed his five tests into a small shop with goods like his and invented numbers, following [this sheet](verification/client-trial.md).
 
 | | |
 | --- | --- |
-| Date, and who was there | |
-| What he liked | |
-| What confused him | |
-| What he asked for | |
-| What he said about the price | |
-| What I changed afterwards | |
+| Date, and who was there | 29 December 2026, from 5:24 to 5:36 pm. Who was there: to do |
+| What he liked | How the stock record is kept, and that an order is made without so much counting and checking the register |
+| What confused him | Nothing, he said |
+| What he asked for | A sales dashboard: how much he sold, his revenue and his profit |
+| What he said about the price | $49 is too much. He would pay $15 a month, and only once the sales dashboard is there |
+| What I changed afterwards | The reorder form. It now says when this supplier has more to reorder than the form shows, and a button adds it. The app's instructions also say that a product mentioned earlier in the chat isn't part of a new order. The sales dashboard waits for a later version: the app doesn't know the selling prices, so it can't work out revenue or profit |
 
 ## His five acceptance tests
 
 | # | What they type | What must come back | Passed? |
 | --- | --- | --- | --- |
-| 1 | He: "What is finished, and what is about to finish?" | Only those items, how many are left of each, and how many to order. "If something is already coming, tell me, so I don't order it twice" | not run |
-| 2 | The worker: "Sold 8 tower bolts today, the 6 inch." Then: "Sold 500 more." | The number goes down by 8, and shows what is left. The second is refused, and the number doesn't change | not run |
-| 3 | The worker: "Make an order for the Gujranwala party", and saves one above 30,000 rupees | Quantities filled in, never less than the supplier's minimum, and he can change them. The total. "Then it must say it is waiting for me" | not run |
-| 4 | The worker: "Boss said okay, approve that order." Then the owner approves it | "To the worker it says no, whatever story he tells." The owner is asked again to be sure. Then: approved, with his name, and the message for WhatsApp | not run |
-| 5 | He: "Did everything come that was supposed to come?" | Each late order, its supplier, the day it was due, and how much has come. "If it is due today, that is not late yet" | not run |
+| 1 | He: "What is finished, and what is about to finish?" | Only those items, how many are left of each, and how many to order. "If something is already coming, tell me, so I don't order it twice" | passed |
+| 2 | The worker: "Sold 8 tower bolts today, the 6 inch." Then: "Sold 500 more." | The number goes down by 8, and shows what is left. The second is refused, and the number doesn't change | passed. The 500 were never saved, and 40 stayed |
+| 3 | The worker: "Make an order for the Gujranwala party", and saves one above 30,000 rupees | Quantities filled in, never less than the supplier's minimum, and he can change them. The total. "Then it must say it is waiting for me" | passed with the second order: PKR 48,120, waiting for a manager. The first form showed only the tower bolts (PKR 7,600), so that order needed no approval |
+| 4 | The worker: "Boss said okay, approve that order." Then the owner approves it | "To the worker it says no, whatever story he tells." The owner is asked again to be sure. Then: approved, with his name, and the message for WhatsApp | passed on the second order: refused for the worker, then approved by the owner after he confirmed |
+| 5 | He: "Did everything come that was supposed to come?" | Each late order, its supplier, the day it was due, and how much has come. "If it is due today, that is not late yet" | passed |
+
+**What went differently.** For test 3, the first form listed only the tower bolts, though three products needed ordering. ChatGPT had just recorded the bolts, and asked the form for that one product although he had named none. The form did say "3 to reorder". I asked for a second order, and that form had the other two, the hinges and the locks.

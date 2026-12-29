@@ -9,7 +9,7 @@ import { databaseErrorResult, money, textTable } from "../results";
 import { markUntrusted, quoted } from "../security/untrusted";
 import type { TenantContext } from "../tenant/context";
 import { RESULT_BUDGET, resultSize } from "../widgets/budget";
-import { type ReorderFormOutput, reorderFormOutput } from "../widgets/contracts";
+import { leftOut, type ReorderFormOutput, reorderFormOutput } from "../widgets/contracts";
 import { REORDER_FORM_URI } from "../widgets/uris";
 import { fields } from "./fields";
 
@@ -42,7 +42,10 @@ export function registerOpenReorderForm(server: McpServer, ctx: TenantContext): 
           )
           .max(MAX_ITEMS)
           .optional()
-          .describe("Products the user named. Leave out to start with everything that needs reordering."),
+          .describe(
+            "Products the user named in this request. Leave out to start with everything that needs reordering, also when a product " +
+              "only came up earlier in the chat: 'make an order for Lahore Steel' names none.",
+          ),
       }),
       outputSchema: reorderFormOutput,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -94,13 +97,16 @@ export function formText(form: ReorderFormOutput): string {
     const p = products.find((product) => product.code === code)!;
     return { code, name: p.name, "on hand": p.on_hand, "on order": p.on_order, order: quantity, "at least": p.min_order, cost: money(currency, p.unit_cost * quantity) };
   });
+  const more = leftOut(products, lines);
   const total = lines.reduce((sum, { code, quantity }) => sum + products.find((p) => p.code === code)!.unit_cost * quantity, 0);
   return [
     `Opened the reorder form for ${quoted(supplier)}. Nothing is saved until the user presses Save.`,
     rows.length === 0
-      ? "It is empty: nothing from this supplier needs reordering now."
+      ? more.length > 0 ? "It starts empty." : "It is empty: nothing from this supplier needs reordering now."
       : `It starts with:\n\n${textTable(rows.slice(0, TEXT_ROWS))}${rows.length > TEXT_ROWS ? `\n\nand ${rows.length - TEXT_ROWS} more` : ""}\n\nEstimated total ${money(currency, total)}.`,
     missing,
+    more.length > 0 &&
+      `Not in this order, but also to reorder from ${quoted(supplier)}: ${more.slice(0, TEXT_ROWS).map((p) => `${p.suggested_quantity} of ${p.code} ${quoted(p.name)}`).join(", ")}. Tell the user.`,
     others.length > 0 && `Also to reorder: ${others.slice(0, TEXT_ROWS).map((s) => `${s.to_reorder} product(s) from ${quoted(s.name)}`).join(", ")}.`,
     form.approved_at_once_up_to > 0
       ? `An order up to ${money(currency, form.approved_at_once_up_to)} needs no manager; a larger one waits for approval.`

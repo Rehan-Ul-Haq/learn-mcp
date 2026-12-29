@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { type OrderOutput, orderOutput, type ReorderFormOutput, type ReorderProduct, reorderFormOutput } from "../../src/widgets/contracts";
+import { leftOut, type OrderOutput, orderOutput, type ReorderFormOutput, type ReorderProduct, reorderFormOutput } from "../../src/widgets/contracts";
 import { FieldGroup, Form, NumberField, SelectField, TextField } from "../library";
 import { OrderCard } from "../order-card/OrderCard";
 import { formatMoney, setCurrency } from "../shared/format";
@@ -49,6 +49,7 @@ function ReorderForm() {
   const problems = supplier === null ? ["choose a supplier"] : problemsWith(lines, products);
   const total = totalOf(lines, products);
   const busy = state !== "editing";
+  const more = leftOut(products, lines);
   const left = products.filter((p) => !lines.some((line) => line.code === p.code));
 
   async function choose(name: string) {
@@ -123,7 +124,7 @@ function ReorderForm() {
             {supplier !== null && (
               <>
                 <FieldGroup title="Products" note={form.more_products ? `Only the first ${products.length} products are listed. For another one, ask in the chat.` : undefined}>
-                  {lines.length === 0 && <p className="state">Nothing from this supplier needs reordering now. Add a product to order it anyway.</p>}
+                  {lines.length === 0 && more.length === 0 && <p className="state">Nothing from this supplier needs reordering now. Add a product to order it anyway.</p>}
                   {lines.map((line) => {
                     const product = products.find((p) => p.code === line.code);
                     return (
@@ -138,6 +139,15 @@ function ReorderForm() {
                       )
                     );
                   })}
+                  {more.length > 0 && (
+                    <p className="notice">
+                      {more.length === 1 ? "1 more product" : `${more.length} more products`} from this supplier {more.length === 1 ? "needs" : "need"} reordering:{" "}
+                      {more.slice(0, 5).map((p) => p.name).join(", ")}{more.length > 5 ? ` and ${more.length - 5} others` : ""}.{" "}
+                      <button type="button" onClick={() => setLines([...lines, ...more.map((p) => ({ code: p.code, quantity: String(p.suggested_quantity) }))])}>
+                        {more.length === 1 ? "Add it" : "Add them"}
+                      </button>
+                    </p>
+                  )}
                   {left.length > 0 && (
                     <SelectField
                       label="Add a product"

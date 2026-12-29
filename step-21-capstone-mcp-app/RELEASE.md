@@ -78,4 +78,6 @@ npm run smoke -- --env production
 
 ## Record
 
-Nothing is released yet.
+| Date | Version | What | Checks |
+| --- | --- | --- | --- |
+| 29 December 2026 | 0.21.0, Worker version `88b328fe` | The first release, by hand, because its secrets go up with it. The app's code is that of commit `1b7523d` | [The pipeline](https://github.com/Rehan-Ul-Haq/learn-mcp/actions/runs/52443788322) passed on that commit. The oracle and the browser check matched on staging. The smoke check passed on production. No read call as a user yet, because nobody has signed up there |

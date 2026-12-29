@@ -176,6 +176,7 @@ export const SCENARIOS: Scenario[] = [
   { label: "Stock table: low, calls fail", widget: "stock-table", input: { show: "low" }, result: ok(stock({ show: "low" })), calls: "refuse" },
   { label: "Stock table: no products", widget: "stock-table", input: {}, result: ok({ products: [], next_cursor: null, counts: { products: 0, low: 0, out: 0 }, currency: "PKR" }) },
   { label: "Reorder form: what is low", widget: "reorder-form", input: {}, result: ok(form({})) },
+  { label: "Reorder form: opened for one product, another is low too", widget: "reorder-form", input: {}, result: ok({ ...form({}), lines: [{ code: "ANC-M10", quantity: 10 }] }) },
   { label: "Reorder form: something not found, nothing low", widget: "reorder-form", input: {}, result: ok({ ...form({ supplier: "Lahore Steel Traders" }), unmatched: ["hinges"] }) },
   { label: "Reorder form: the server refuses", widget: "reorder-form", input: {}, result: ok(form({})), calls: "refuse" },
   { label: "Reorder form: no answer to Save", widget: "reorder-form", input: {}, result: ok(form({})), calls: "vanish" },
