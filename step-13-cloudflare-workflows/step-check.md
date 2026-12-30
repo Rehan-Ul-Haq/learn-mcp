@@ -4,15 +4,16 @@ Made by the work-checker skill (scripts/check.py). No AI: the same files always 
 
 **Read:** `step-13-cloudflare-workflows/README.md` (its Submission checklist); the files in `step-13-cloudflare-workflows`; git (tracked files, tags, changes); `npm run typecheck`, `npm test` and the architecture check; the live /mcp URL, called without signing in
 
-## Exceptions to look into (19)
+## Exceptions to look into (20)
 
-- [ ] NOTES.md: no `Hours:` line with numbers (layout in docs/notes-template.md)
 - [ ] NOTES.md: no `Practice:` line: step 22's scorer reads it (not graded)
 - [ ] Secrets: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it
 - [ ] Secrets: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it
 - [ ] Secrets: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it
 - [ ] Secrets: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it
 - [ ] Secrets: looks like a secret assigned in code or config: if it is real and was ever committed, rotate it, then remove it
+- [ ] Secrets: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it
+- [ ] Secrets: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it
 - [ ] Secrets: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it
 - [ ] Secrets: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it
 - [ ] Secrets: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it
@@ -47,7 +48,7 @@ Made by the work-checker skill (scripts/check.py). No AI: the same files always 
 | NOTES.md starts with the live /mcp URL | yes |
 | The URL is this step's Worker | yes |
 | A Route line (one route kept) | yes |
-| An Hours line with your hours | **no**: no `Hours:` line with numbers (layout in docs/notes-template.md) |
+| An Hours line with your hours | yes |
 | Practice answers line (`Practice: 1 B, 2 D, …`) | **no**: no `Practice:` line: step 22's scorer reads it (not graded) |
 | Reflection: what you learned | yes |
 | Reflection: what was hard and how you got past it | yes |
@@ -64,8 +65,8 @@ Made by the work-checker skill (scripts/check.py). No AI: the same files always 
 | `.cloudflare/` is not committed | yes |
 | `dist/` (build output) is not committed | yes |
 | A lockfile is committed | yes |
-| Tag step-13-done | not checked: not tagged yet: tag the commit in GitHub Desktop once the step is finished |
-| Everything is committed | not checked: 5 changed or new file(s) not committed yet (review them in GitHub Desktop) |
+| Tag step-13-done | yes |
+| Everything is committed | yes |
 
 **Secrets**
 
@@ -80,6 +81,8 @@ Made by the work-checker skill (scripts/check.py). No AI: the same files always 
 | `step-13-cloudflare-workflows/.dev.vars.example` line 54 | **no**: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it |
 | `step-13-cloudflare-workflows/.dev.vars.production` line 1 | **no**: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it |
 | `step-13-cloudflare-workflows/.dev.vars.production` line 2 | **no**: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it |
+| `step-13-cloudflare-workflows/step-check-review.md` line 13 | **no**: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it |
+| `step-13-cloudflare-workflows/step-check-review.md` line 13 | **no**: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it |
 | `step-13-cloudflare-workflows/vitest.config.ts` line 25 | **no**: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it |
 | `step-13-cloudflare-workflows/test/db-url.test.ts` line 6 | **no**: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it |
 | `step-13-cloudflare-workflows/test/db-url.test.ts` line 31 | **no**: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it |
@@ -121,7 +124,7 @@ Made by the work-checker skill (scripts/check.py). No AI: the same files always 
 | --- | --- |
 | `npm run typecheck` passes | yes |
 | `npm test` passes | yes |
-| `test` summary | yes: Test Files  36 passed (36) / Tests  587 passed (587) / Duration  476.49s (tests 95%, transform 3%, setup 1%) |
+| `test` summary | yes: Test Files  36 passed (36) / Tests  587 passed (587) / Duration  431.85s (tests 95%, transform 3%, setup 1%) |
 
 **The live server (--live)**
 
@@ -140,4 +143,4 @@ Made by the work-checker skill (scripts/check.py). No AI: the same files always 
 | `step-13-cloudflare-workflows/step-check.md` is unedited | yes |
 
 
-Seal (lets `stepcheck` confirm this report is unedited): b9227ae7aeac33d4
+Seal (lets `stepcheck` confirm this report is unedited): 57d21218a28222c0
