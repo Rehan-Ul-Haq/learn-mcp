@@ -1,6 +1,8 @@
-# Step 01 notes: a minimal remote MCP server on Cloudflare
+Live server: https://learn-mcp-step-01.sr-rehan.workers.dev/mcp
+Route: FDE Hackathon
+Hours: 3
 
-**Live MCP URL:** https://learn-mcp-step-01.sr-rehan.workers.dev/mcp
+# Step 01 notes: a minimal remote MCP server on Cloudflare
 
 A stateless remote MCP server for Stockroom with two read-only tools, `greet` and `get_time`, served over Streamable HTTP at `/mcp` from a Cloudflare Worker named `learn-mcp-step-01`. No auth yet (that comes in step 4).
 
@@ -69,3 +71,13 @@ Test prompt: *"Use the Stockroom step 01 connector to greet Ayesha."* Screenshot
 - **A new `workers.dev` subdomain needs a few minutes.** Right after my first deploy, every HTTPS connection failed during the handshake, because Cloudflare hadn't issued the certificate yet. It worked about five minutes later, with no change on my side.
 - **Read-only annotations matter in ChatGPT.** Both tools set `readOnlyHint: true`, so ChatGPT doesn't ask for confirmation before calling them.
 - **No secrets yet**, so there's no `.dev.vars` or `.dev.vars.example` in this step.
+
+## Practice
+
+Practice: not done yet
+
+## Reflection
+
+- What I learned: I learned how to create a simple MCP server and deploy it on Cloudflare as a Worker. I also learned that the Worker is stateless: any copy of it on Cloudflare can answer, so it doesn't store anything about the requests that came earlier.
+- What was hard, and how I got past it: The only hard part was deploying on Cloudflare, and I got past it with the help of Claude.
+- What I will learn next on my own: The different options Cloudflare has, and the different ways to deploy a Worker on it.
