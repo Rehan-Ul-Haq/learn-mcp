@@ -1,7 +1,7 @@
 Live server: https://learn-mcp-step-10.sr-rehan.workers.dev/mcp
 Route: FDE Hackathon
 Hours: in class 1.5 · at home 0 · total 1.5   (on my own route, "in class" means my build sessions)
-Defence video: [FILL: link to defence 3, opens without signing in]
+Defence video: not done yet
 
 # Step 10 notes: Skills over MCP
 
@@ -103,7 +103,7 @@ I signed in as Sara in Claude (shared company) and Omar in ChatGPT (enterprise c
 
 ## Practice
 
-Practice: [FILL: your 15 answers, before opening the key]
+Practice: not done yet
 
 ## Reflection
 
