@@ -2,12 +2,10 @@
 
 Made by the work-checker skill (scripts/check.py). No AI: the same files always give the same report. Saved unedited; to change it, run the check again.
 
-**Read:** `step-15-events/README.md` (its Submission checklist); the files in `step-15-events`; git (tracked files, tags, changes); the live /mcp URL, called without signing in
+**Read:** `step-15-events/README.md` (its Submission checklist); the files in `step-15-events`; git (tracked files, tags, changes); `npm run typecheck`, `npm test` and the architecture check; the live /mcp URL, called without signing in
 
-## Exceptions to look into (25)
+## Exceptions to look into (19)
 
-- [ ] Files the step asks for: `claude.png` is missing
-- [ ] Files the step asks for: `chatgpt.png` is missing
 - [ ] NOTES.md: no `Practice:` line: step 22's scorer reads it (not graded)
 - [ ] NOTES.md: no YouTube, Loom, Google Drive or Vimeo link: this step ends a milestone and needs its defence
 - [ ] Secrets: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it
@@ -24,10 +22,6 @@ Made by the work-checker skill (scripts/check.py). No AI: the same files always 
 - [ ] Secrets: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it
 - [ ] Secrets: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it
 - [ ] Secrets: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it
-- [ ] Secrets: looks like a Stripe webhook secret: if it is real and was ever committed, rotate it, then remove it
-- [ ] Secrets: looks like a Stripe webhook secret: if it is real and was ever committed, rotate it, then remove it
-- [ ] Secrets: looks like a Stripe webhook secret: if it is real and was ever committed, rotate it, then remove it
-- [ ] Secrets: looks like a Stripe webhook secret: if it is real and was ever committed, rotate it, then remove it
 - [ ] The bootcamp's stack and tenancy rules (AGENTS.md): a schema has an ID field that may let the caller choose the company or user: `step-15-events/src/auth/sso-setup.ts` line 182 (`companyId`); `step-15-events/src/tools/whoami.ts` line 21 (`companyId`); `step-15-events/src/tools/whoami.ts` line 21 (`userId`) (fine only if it isn't a tool's input)
 - [ ] The live server (--live): it answered HTTP 403, not 401: clients only start sign-in on a 401
 - [ ] The live server (--live): no `resource_metadata="…"` in the WWW-Authenticate header, so Claude and ChatGPT can't find where to sign in
@@ -42,8 +36,8 @@ Made by the work-checker skill (scripts/check.py). No AI: the same files always 
 | `cloudflare.config.ts` | yes |
 | `tsconfig.json` | yes |
 | `NOTES.md` | yes |
-| `claude.png` | **no**: `claude.png` is missing |
-| `chatgpt.png` | **no**: `chatgpt.png` is missing |
+| `claude.png` | yes |
+| `chatgpt.png` | yes |
 | `.dev.vars.example` | yes |
 
 **NOTES.md**
@@ -71,8 +65,8 @@ Made by the work-checker skill (scripts/check.py). No AI: the same files always 
 | `.cloudflare/` is not committed | yes |
 | `dist/` (build output) is not committed | yes |
 | A lockfile is committed | yes |
-| Tag step-15-done | not checked: not tagged yet: tag the commit in GitHub Desktop once the step is finished |
-| Everything is committed | not checked: 7 changed or new file(s) not committed yet (review them in GitHub Desktop) |
+| Tag step-15-done | yes |
+| Everything is committed | not checked: 1 changed or new file(s) not committed yet (review them in GitHub Desktop) |
 
 **Secrets**
 
@@ -92,10 +86,6 @@ Made by the work-checker skill (scripts/check.py). No AI: the same files always 
 | `step-15-events/test/db-url.test.ts` line 31 | **no**: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it |
 | `step-15-events/test/db-url.test.ts` line 32 | **no**: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it |
 | `step-15-events/test/db-url.test.ts` line 33 | **no**: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it |
-| `step-15-events/test/events.test.ts` line 278 | **no**: looks like a Stripe webhook secret: if it is real and was ever committed, rotate it, then remove it |
-| `step-15-events/test/events.test.ts` line 507 | **no**: looks like a Stripe webhook secret: if it is real and was ever committed, rotate it, then remove it |
-| `step-15-events/test/webhook.test.ts` line 61 | **no**: looks like a Stripe webhook secret: if it is real and was ever committed, rotate it, then remove it |
-| `step-15-events/tests/tenancy/cross-tenant.test.ts` line 475 | **no**: looks like a Stripe webhook secret: if it is real and was ever committed, rotate it, then remove it |
 
 **The bootcamp's stack and tenancy rules (AGENTS.md)**
 
@@ -126,11 +116,13 @@ Made by the work-checker skill (scripts/check.py). No AI: the same files always 
 | Only a small tenant/data module imports the database driver | yes |
 | A cross-tenant test suite is in the step | yes |
 
-**Typecheck, tests and architecture**
+**Typecheck, tests and architecture (--run)**
 
 | Check | Result |
 | --- | --- |
-| Not run | not checked: run again with --run in your project thread or the Code tab, after `npm install` |
+| `npm run typecheck` passes | yes |
+| `npm test` passes | yes |
+| `test` summary | yes: Test Files  42 passed (42) / Tests  772 passed (772) / Duration  306.74s (tests 92%, transform 5%, setup 2%) |
 
 **The live server (--live)**
 
@@ -149,4 +141,4 @@ Made by the work-checker skill (scripts/check.py). No AI: the same files always 
 | `step-15-events/step-check.md` is unedited | yes |
 
 
-Seal (lets `stepcheck` confirm this report is unedited): 0bcee15e77b56b51
+Seal (lets `stepcheck` confirm this report is unedited): e178f7033ac2e616
