@@ -1,26 +1,13 @@
-https://learn-mcp-step-04.sr-rehan.workers.dev/mcp
+Live server: https://learn-mcp-step-04.sr-rehan.workers.dev/mcp
+Route: FDE Hackathon
+Hours: 4
+Defence video: not done yet
 
 # Step 04 notes: auth, companies, SSO
 
-**Defence video:** _(add the link here after recording)_
-
-## Submission checklist (my progress)
-
-- [ ] Fork synced with the bootcamp repo
-- [ ] All step 4 code committed and pushed
-- [x] No secrets committed: `.dev.vars` is git-ignored, only `.dev.vars.example` is tracked
-- [x] Deployed to my Cloudflare account, and `/mcp` answers 401 without a token
-- [x] Works in Claude: signed in, gave consent, saved a note (2026-12-01). The rest of the tool tests are below
-- [ ] Works in ChatGPT
-- [ ] Defence recorded and linked above
-- [ ] `claude.png` and `chatgpt.png` saved in this folder
-- [x] NOTES.md starts with the live `/mcp` URL
-- [ ] Tagged `step-04-done` and pushed
-- [ ] Form submitted, or my response updated
-
 ## Testing checklist and results
 
-Live server: `https://learn-mcp-step-04.sr-rehan.workers.dev/mcp`. "What I saw" is for my own words.
+Live server: `https://learn-mcp-step-04.sr-rehan.workers.dev/mcp`. The pictures are from 30 December 2026. Claude was signed in as a second account, Omar, and ChatGPT as my first account. In both apps the connector is named `sr-rehan-5`, but it is this step's server. The sign-in page is in `claude-2.png`.
 
 ### Claude (claude.ai or Desktop)
 
@@ -29,9 +16,9 @@ Live server: `https://learn-mcp-step-04.sr-rehan.workers.dev/mcp`. "What I saw" 
 | 1 | Connect | The Stockroom sign-in page, then consent with "Published by claude.ai" | ✅ | The first try stopped at sign-in: the live server had no accounts yet (my local test accounts don't exist there). After **Create account**, consent appeared |
 | 2 | "Who am I signed in as?" | My email, my company, role `admin` | ☐ | |
 | 3 | Save a note | `create_note` saves it under `org:<myOrg>:user:<me>:note:…` | ✅ | Saved "Send updated price list to Lahore Foods". `account: "Lahore Foods"` is the **customer** the note is about, not a login account |
-| 4 | "List my notes" | Only my notes | ☐ | |
+| 4 | "List my notes" | Only my notes | ✅ | As Omar: only the note Omar had just saved (`claude.png`) |
 | 5 | Open one note | `get_note` shows the full text | ☐ | |
-| 6 | "List my company's members" | Just me, as admin | ☐ | |
+| 6 | "List my company's members" | Just me, as admin | ✅ | As Omar: one member, Omar, as admin (`claude.png`, with the email hidden) |
 | 7 | Delete a note | Claude asks for permission first, then deletes it | ☐ | |
 | 8 | Attach a note from **+**, or use `summarize_notes` | The resource and prompt work | ☐ | |
 
@@ -39,24 +26,24 @@ Live server: `https://learn-mcp-step-04.sr-rehan.workers.dev/mcp`. "What I saw" 
 
 | # | Test | Expected | Done | What I saw |
 | --- | --- | --- | --- | --- |
-| 9 | Connect with the same URL and OAuth, signing in with the **same** account | Sign-in, then consent | ☐ | |
-| 10 | Repeat tests 2–6 | The same results. "List my notes" shows the notes I saved from Claude, because notes belong to my account, not to the app | ☐ | |
+| 9 | Connect with the same URL and OAuth, signing in with the **same** account | Sign-in, then consent | ✅ | Signed in as my first account |
+| 10 | Repeat tests 2–6 | The same results. "List my notes" shows the notes I saved from Claude, because notes belong to my account, not to the app | Partly | "List my notes" showed the note I saved from Claude on 1 December (`chatgpt.png`). I didn't repeat the other tests there |
 
 ### Isolation (second account)
 
 | # | Test | Expected | Done | What I saw |
 | --- | --- | --- | --- | --- |
-| 11 | Sign up a second account (private window) | Its own personal company, as admin | ☐ | |
-| 12 | Second user: "List my notes" | None of my notes | ☐ | |
+| 11 | Sign up a second account (private window) | Its own personal company, as admin | ✅ | Omar has a company of his own, as admin |
+| 12 | Second user: "List my notes" | None of my notes | ✅ | Omar sees only his own note, and my first account sees only mine |
 | 13 | Second user: ask for my note by its ID | "No note has the ID…", the same as for an ID that doesn't exist | ☐ | |
-| 14 | Second user: "List my company's members" | Only themselves | ☐ | |
+| 14 | Second user: "List my company's members" | Only themselves | ✅ | Only Omar |
 | 15 | Remove the connector and connect again | No consent page: my **Allow** is remembered for Claude, my account and my company | ☐ | |
 | 16 | *(Optional, needs a D1 change)* Add the second user to my company as `member` | `list_company_members` gives the 403 error | ☐ | |
 | 17 | *(Optional)* Remove them from my company | Their next call is refused, "not a member" | ☐ | |
 
 ### Automated
 
-- [ ] `npm test` (89 tests in 10 files) and `npm run typecheck` pass before committing
+- [x] `npm test` (89 tests in 10 files) and `npm run typecheck` pass before committing
 
 ## Companies and roles in step 4
 
@@ -187,3 +174,13 @@ Checked on 2026-12-01, with Better Auth 1.7.29:
 - **The docs agree.** The OAuth provider docs say token exchange (RFC 8693) and other grants can only be added "through extensions"; none is built in for ID-JAG, and its SSO, MCP and OAuth provider pages don't mention ID-JAG or Enterprise-Managed Authorization.
 - **So I didn't build it.** As the prompt says, build it only once Better Auth supports it. Writing our own grant handler on top of Better Auth would mean owning security-critical token code ourselves.
 - **Who supports it today:** the MCP page lists identity providers that support EMA (Okta, Ping, Descope and others). Cloudflare's `workers-oauth-provider` (0.7.0+) has it as an experimental option. Per the book, Claude supports it through Okta only so far.
+
+## Practice
+
+Practice: not done yet
+
+## Reflection
+
+- What I learned: I learned to add authentication. Different accounts have different roles, and the data is kept separate by organization, so a user of one company can't see the data of another. The accounts and sign-in data are kept in a Cloudflare D1 database.
+- What was hard, and how I got past it: Implementing Better Auth was a little hard, for the sign-in and sign-up pages. I got past it with the help of Claude.
+- What I will learn next on my own: Row-level security.
