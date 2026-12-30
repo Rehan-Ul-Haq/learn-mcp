@@ -1,6 +1,8 @@
-# Step 03 notes: resources and prompts, the other two MCP primitives
+Live server: https://learn-mcp-step-03.sr-rehan.workers.dev/mcp
+Route: FDE Hackathon
+Hours: 3
 
-**Live MCP URL:** https://learn-mcp-step-03.sr-rehan.workers.dev/mcp
+# Step 03 notes: resources and prompts, the other two MCP primitives
 
 The step 2 notes server for Stockroom, now reachable three ways: the four notes **tools** (the model calls them), each note as a **resource** at `note://{id}` (the app or user attaches it), and one **prompt**, `summarize_notes` (the user picks it). Notes are still stored in Workers KV, and there's no auth yet (step 4).
 
@@ -45,7 +47,7 @@ In the Inspector, the **Resources** tab shows the `note://{id}` template and eac
 Prompts are still in the 2026-07-28 spec and are not deprecated, but few servers ship them, and MCP's maintainers say they have mostly fallen out of use. The reasons:
 
 1. **The user has to find and pick them.** A prompt does nothing until someone opens a slash menu or prompt picker and chooses it. Most users never look, so a good prompt goes unused.
-2. **Client support is uneven.** Whether and how a client shows MCP prompts differs from client to client, so a feature built on prompts may simply not appear for some users. I'll record what Claude and ChatGPT actually show when I deploy.
+2. **Client support is uneven.** Whether and how a client shows MCP prompts differs from client to client, so a feature built on prompts may simply not appear for some users. What Claude and ChatGPT actually show is under "Decisions" below.
 3. **The whole text lands in the conversation at once.** When picked, the prompt's messages are pasted in up front, whether or not every part is needed.
 4. **It can't fire on its own.** If a user just types "how did this week go with Karachi Foods?", the model can't reach for the prompt. The know-how in it is lost unless the user remembered to pick it.
 
@@ -96,18 +98,14 @@ The question for each feature is **who should decide when it's used**: the model
 - **Step 3 has its own KV namespace** (`learn-mcp-step-03-notes`), bound as `NOTES` like before. Step 2 stays live for grading with its own notes, and tagged notes from this step never leak into it. The binding name didn't change, so no code changed: only the `id` in `wrangler.jsonc`.
 - **Inspector warnings about `"type": ["string", "null"]` (left as is for now).** The MCP Inspector warns on four output fields: `account` (in `create_note`, `get_note` and each `list_notes` item, all from the shared summary schema in `src/notes/schemas.ts`) and `nextCursor` (in `list_notes`). They are declared with `.nullable()`, and Zod 4 turns that into a `type` list, which is legal JSON Schema and works in Claude and ChatGPT. But a client that maps schemas onto a dialect with one `type` per field (such as the OpenAPI subset behind Gemini function declarations) may reject the tool or drop the null. The portable form is `{"anyOf": [{"type": "string"}, {"type": "null"}]}`. Making the fields optional instead would change the meaning: `null` says "no account" or "no more pages", while a missing field leaves the model guessing. Input schemas use `.optional()`, so none of them are flagged. The risk is low here because these are output schemas, used to check `structuredContent`, not what the model fills in. The fix is to emit `anyOf` while keeping the field required and nullable, with a test on the generated schema, as part of step 18's cross-client testing or sooner.
 - **What Claude shows (tested 2026-12-01):** prompts appear in the **+** menu, and running `summarize_notes` adds its text to the chat as an attachment. Resources are **not** offered in the **+** menu for me to attach, even after reconnecting. Instead, Claude gives the **model** its own resource actions: in `claude.png` it "Listed resources", then "Read stockroom step 3 account note …" for the two `pricing` notes, and wrote the summary from them, citing note IDs. So in Claude a resource is something the model can browse and read, not something I attach. Asked earlier to list everything, it named only the four tools and said there were no resources, but that was before any notes existed (the step 3 namespace was empty). The MCP Inspector lists and reads all four notes. Lesson: who controls a primitive is a hint in the spec, and each client decides how to show it, so I test each one in each client and write down what I see. Tip: turn off the step 2 connector while testing step 3 (both were on in my test), so notes can't be saved to the wrong server.
+- **What ChatGPT shows (tested 2026-12-30):** neither the prompt nor the resources. `summarize_notes` isn't in the **/** menu (`chatgpt.png`), and I can't attach a note from the server. The tools work: I asked for the notes tagged `pricing`, by account, and it found the right two and cited their IDs. So the same data still reaches ChatGPT, but only because the tools are there too.
 
-## Submission checklist (my progress)
+## Practice
 
-The bootcamp's checklist is in this step's README, which I don't edit. This copy tracks my progress.
+Practice: not done yet
 
-- [ ] My fork is synced with the bootcamp repo
-- [x] All code for this step is in `step-03-resources-and-prompts/` and pushed to my fork
-- [x] No secrets are committed (this step uses none, so there is no `.dev.vars.example`)
-- [x] The server is deployed to my own Cloudflare account and the `/mcp` URL works
-- [x] It works in claude.ai or Claude Desktop (tools, the prompt, and resources read by the model)
-- [ ] It works in ChatGPT, or this file records how ChatGPT shows resources and prompts today
-- [ ] Screenshots committed: `claude.png` ✅ (the prompt run in Claude, with resources read), `chatgpt.png` ⬜, and optionally `inspector-resource.png` ⬜ (a note read in the Inspector)
-- [x] NOTES.md starts with this step's live `/mcp` URL
-- [ ] Tagged `step-03-done` and pushed
-- [ ] Submitted once through the form, or my response there updated
+## Reflection
+
+- What I learned: I learned to turn each note into a resource that can be attached. A resource is read-only. I also created a prompt, which is a set of pre-built instructions that the user can call from their client, and I added tags to the notes. The model uses tools, the app or the user attaches resources, and the user picks the prompt.
+- What was hard, and how I got past it: Nothing was hard, because I had already learned these things in an earlier course, so I completed them easily.
+- What I will learn next on my own: I will move to step 4 and learn the concepts in it.

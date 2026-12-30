@@ -1,6 +1,6 @@
 Live server: https://learn-mcp-step-02.sr-rehan.workers.dev/mcp
 Route: FDE Hackathon
-Hours: to do
+Hours: 3
 
 # Step 02 notes: designing good tools
 
