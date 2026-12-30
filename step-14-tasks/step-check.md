@@ -4,7 +4,7 @@ Made by the work-checker skill (scripts/check.py). No AI: the same files always 
 
 **Read:** `step-14-tasks/README.md` (its Submission checklist); the files in `step-14-tasks`; git (tracked files, tags, changes); `npm run typecheck`, `npm test` and the architecture check; the live /mcp URL, called without signing in
 
-## Exceptions to look into (18)
+## Exceptions to look into (19)
 
 - [ ] NOTES.md: no `Practice:` line: step 22's scorer reads it (not graded)
 - [ ] Secrets: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it
@@ -12,6 +12,7 @@ Made by the work-checker skill (scripts/check.py). No AI: the same files always 
 - [ ] Secrets: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it
 - [ ] Secrets: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it
 - [ ] Secrets: looks like a secret assigned in code or config: if it is real and was ever committed, rotate it, then remove it
+- [ ] Secrets: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it
 - [ ] Secrets: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it
 - [ ] Secrets: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it
 - [ ] Secrets: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it
@@ -63,8 +64,8 @@ Made by the work-checker skill (scripts/check.py). No AI: the same files always 
 | `.cloudflare/` is not committed | yes |
 | `dist/` (build output) is not committed | yes |
 | A lockfile is committed | yes |
-| Tag step-14-done | not checked: not tagged yet: tag the commit in GitHub Desktop once the step is finished |
-| Everything is committed | not checked: 9 changed or new file(s) not committed yet (review them in GitHub Desktop) |
+| Tag step-14-done | yes |
+| Everything is committed | yes |
 
 **Secrets**
 
@@ -79,6 +80,7 @@ Made by the work-checker skill (scripts/check.py). No AI: the same files always 
 | `step-14-tasks/.dev.vars.example` line 54 | **no**: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it |
 | `step-14-tasks/.dev.vars.production` line 1 | **no**: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it |
 | `step-14-tasks/.dev.vars.production` line 2 | **no**: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it |
+| `step-14-tasks/step-check-review.md` line 12 | **no**: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it |
 | `step-14-tasks/vitest.config.ts` line 25 | **no**: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it |
 | `step-14-tasks/test/db-url.test.ts` line 6 | **no**: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it |
 | `step-14-tasks/test/db-url.test.ts` line 31 | **no**: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it |
@@ -120,7 +122,7 @@ Made by the work-checker skill (scripts/check.py). No AI: the same files always 
 | --- | --- |
 | `npm run typecheck` passes | yes |
 | `npm test` passes | yes |
-| `test` summary | yes: Test Files  38 passed (38) / Tests  611 passed (611) / Duration  280.21s (tests 92%, transform 5%, setup 2%) |
+| `test` summary | yes: Test Files  38 passed (38) / Tests  611 passed (611) / Duration  263.27s (tests 89%, transform 8%, setup 3%) |
 
 **The live server (--live)**
 
@@ -132,5 +134,11 @@ Made by the work-checker skill (scripts/check.py). No AI: the same files always 
 | It refuses a made-up token | yes |
 | Tools behind sign-in | not checked: the checker never signs in, so test them yourself in Claude and ChatGPT (your screenshots) |
 
+**Saved checker reports**
 
-Seal (lets `stepcheck` confirm this report is unedited): 9734b24e5bc0692c
+| Check | Result |
+| --- | --- |
+| `step-14-tasks/step-check.md` is unedited | yes |
+
+
+Seal (lets `stepcheck` confirm this report is unedited): e1f97f711438c949

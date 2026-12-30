@@ -102,6 +102,6 @@ Not done yet.
 
 ## Reflection
 
-- What I learned: the Tasks feature of MCP. It sits on top of the Workflow from step 13, and it updates the status of the jobs given to it, so the AI app can follow a job without my own status tools.
+- What I learned: the Tasks feature of MCP. It comes on top of Queues and Workflows, and it updates the status of the jobs assigned to it.
 - What was hard, and how I got past it: nothing was hard.
 - What I will learn next on my own: Events.
