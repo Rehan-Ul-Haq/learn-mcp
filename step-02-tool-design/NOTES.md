@@ -1,6 +1,8 @@
-# Step 02 notes: designing good tools
+Live server: https://learn-mcp-step-02.sr-rehan.workers.dev/mcp
+Route: FDE Hackathon
+Hours: to do
 
-**Live MCP URL:** https://learn-mcp-step-02.sr-rehan.workers.dev/mcp
+# Step 02 notes: designing good tools
 
 Stockroom's account notes as four MCP tools: `list_notes`, `get_note`, `create_note` and `delete_note`. The notes are stored in Workers KV (binding `NOTES`), never in the Worker's memory. The server runs as the Worker `learn-mcp-step-02`, alongside step 01. There's no sign-in yet (that comes in step 4), so I only use made-up data.
 
@@ -57,7 +59,7 @@ I connected the server the same way as in step 01 (a custom connector in Claude 
 
 **Claude (`claude.png`).** I asked Claude to mark the Karachi Foods item done. There is no edit tool and no status field, so Claude first checked which note I meant. It then called `create_note` for a new "Done: …" note on the Karachi Foods account that cites the original note's ID, rather than deleting the original. It also explained this, and offered to delete the original only if I wanted. That's the behaviour the descriptions ask for: `create_note` says it "never changes an existing note", and `delete_note` is only for when the user asks to delete.
 
-**ChatGPT (`chatgpt.png`).** To do.
+**ChatGPT (`chatgpt.png`).** I sent prompt 2, and it saved a follow-up note for Lahore Mart. Then I asked "What follow-ups do we still have open?", and it looked the notes up instead of saving a new one. It found the same follow-up from my earlier test on 1 December too, and said that both notes seem to be about one task.
 
 ## Decisions and things I learned
 
@@ -72,17 +74,12 @@ I connected the server the same way as in step 01 (a custom connector in Claude 
 - **KV's list catches up later than a read.** Right after a delete, `get_note` already says the note is gone, but `list_notes` can still show it for up to about a minute, because KV caches list results. This is KV being eventually consistent. It's fine for notes, but it's a reason stronger stores come in later steps.
 - **No secrets yet**, so there's no `.dev.vars` or `.dev.vars.example` in this step.
 
-## Submission checklist status
+## Practice
 
-Checked on 2026-12-01. The checklist itself is in `README.md`, which belongs to the bootcamp, so I track it here instead.
+Practice: not done yet
 
-- [ ] **Fork synced with the bootcamp repo.** Not yet: the fork is 2 commits behind `panaversity/learn-mcp` (both change only the root `README.md`).
-- [x] **All step 2 code in `step-02-tool-design/` and pushed.** Pushed in "step-02 done". `NOTES.md` and `claude.png` still need committing and pushing.
-- [x] **No secrets committed.** There's no `.dev.vars` or `.env`, and a scan of the step's tracked files found no keys, tokens or connection strings. The KV namespace ID in `wrangler.jsonc` isn't a secret.
-- [x] **Deployed to my Cloudflare account, and the `/mcp` URL works.** A live check listed all four tools and ran create, read, list and delete.
-- [x] **Works in Claude.** See `claude.png`.
-- [ ] **Works in ChatGPT.** Not tested yet.
-- [ ] **`claude.png` and `chatgpt.png` committed.** `claude.png` is saved but not committed; `chatgpt.png` is missing.
-- [x] **NOTES.md starts with the live `/mcp` URL.** Not committed yet.
-- [ ] **Tagged `step-02-done` and pushed.** No tag yet. There's no `step-01-done` tag either, locally or on GitHub.
-- [ ] **Submitted through the form, or my response updated.** To do after the tag.
+## Reflection
+
+- What I learned: I learned to create four different tools, and I compared a good tool with a bad one. I improved the descriptions, and I created notes and stored them in Workers KV.
+- What was hard, and how I got past it: There was a small issue that was hard to find: Wrangler had renamed one of its settings. I got past it with the help of Claude and by reading the documentation.
+- What I will learn next on my own: I will go to step 3, see what is there, and learn it.
