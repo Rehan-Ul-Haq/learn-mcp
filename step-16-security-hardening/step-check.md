@@ -4,7 +4,7 @@ Made by the work-checker skill (scripts/check.py). No AI: the same files always 
 
 **Read:** `step-16-security-hardening/README.md` (its Submission checklist); the files in `step-16-security-hardening`; git (tracked files, tags, changes); `npm run typecheck`, `npm test` and the architecture check; the live /mcp URL, called without signing in
 
-## Exceptions to look into (21)
+## Exceptions to look into (18)
 
 - [ ] NOTES.md: no `Practice:` line: step 22's scorer reads it (not graded)
 - [ ] Secrets: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it
@@ -12,9 +12,6 @@ Made by the work-checker skill (scripts/check.py). No AI: the same files always 
 - [ ] Secrets: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it
 - [ ] Secrets: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it
 - [ ] Secrets: looks like a secret assigned in code or config: if it is real and was ever committed, rotate it, then remove it
-- [ ] Secrets: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it
-- [ ] Secrets: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it
-- [ ] Secrets: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it
 - [ ] Secrets: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it
 - [ ] Secrets: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it
 - [ ] Secrets: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it
@@ -67,8 +64,8 @@ Made by the work-checker skill (scripts/check.py). No AI: the same files always 
 | `.cloudflare/` is not committed | yes |
 | `dist/` (build output) is not committed | yes |
 | A lockfile is committed | yes |
-| Tag step-16-done | not checked: not tagged yet: tag the commit in GitHub Desktop once the step is finished |
-| Everything is committed | not checked: 8 changed or new file(s) not committed yet (review them in GitHub Desktop) |
+| Tag step-16-done | yes |
+| Everything is committed | not checked: 2 changed or new file(s) not committed yet (review them in GitHub Desktop) |
 
 **Secrets**
 
@@ -83,9 +80,6 @@ Made by the work-checker skill (scripts/check.py). No AI: the same files always 
 | `step-16-security-hardening/.dev.vars.example` line 60 | **no**: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it |
 | `step-16-security-hardening/.dev.vars.production` line 1 | **no**: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it |
 | `step-16-security-hardening/.dev.vars.production` line 2 | **no**: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it |
-| `step-16-security-hardening/step-check-review.md` line 13 | **no**: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it |
-| `step-16-security-hardening/step-check-review.md` line 13 | **no**: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it |
-| `step-16-security-hardening/step-check-review.md` line 13 | **no**: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it |
 | `step-16-security-hardening/vitest.config.ts` line 25 | **no**: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it |
 | `step-16-security-hardening/test/db-url.test.ts` line 6 | **no**: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it |
 | `step-16-security-hardening/test/db-url.test.ts` line 31 | **no**: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it |
@@ -127,7 +121,7 @@ Made by the work-checker skill (scripts/check.py). No AI: the same files always 
 | --- | --- |
 | `npm run typecheck` passes | yes |
 | `npm test` passes | yes |
-| `test` summary | yes: Test Files  49 passed (49) / Tests  866 passed (866) / Duration  404.03s (tests 94%, transform 4%, setup 2%) |
+| `test` summary | yes: Test Files  49 passed (49) / Tests  866 passed (866) / Duration  347.77s (tests 93%, transform 4%, setup 2%) |
 
 **The live server (--live)**
 
@@ -146,4 +140,4 @@ Made by the work-checker skill (scripts/check.py). No AI: the same files always 
 | `step-16-security-hardening/step-check.md` is unedited | yes |
 
 
-Seal (lets `stepcheck` confirm this report is unedited): b506b9c0d3166bf3
+Seal (lets `stepcheck` confirm this report is unedited): 910d015a9fb64544

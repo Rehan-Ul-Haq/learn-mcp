@@ -68,7 +68,7 @@ The codec adds the HMAC and the 5-minute expiry. The SDK's `bind` can't see a to
 
 ## Claude and ChatGPT support
 
-I checked the deployed server on 2026-12-22, as Sara in Claude and as Omar in ChatGPT (screenshots: `claude.png`, `claude-2.png`, `chatgpt.png`, `chatgpt-2.png`).
+I checked the deployed server on 2026-12-22, as Sara in Claude and as Omar in ChatGPT (screenshots: `claude.png`, `claude-2.png`, `chatgpt.png`, `chatgpt-2.png`). Two more pictures from my terminal show the security side: `refused-token.png` (a made-up token is refused with `invalid_token`) and `injection-test.png` (the injection test passing).
 
 | What | Claude | ChatGPT |
 | --- | --- | --- |
@@ -116,6 +116,8 @@ Because of the Claude invite, I changed two things: a declined or cancelled form
 | Injection test, run myself | `npx vitest run test/injection.test.ts` | 6 passed | 2026-12-22 |
 | Full suite before redeploying | `npm test` | 49 files, 866 passed | 2026-12-22 |
 | Redeploy | `npm run deploy` | version `43b78d16`; both secrets still there; no token: 401 | 2026-12-22 |
+| A made-up token on the live server | `curl` with `Bearer wrong-token` | refused: `invalid_token` (`refused-token.png`) | 2026-12-30 |
+| Injection test, run again for the picture | `npx vitest run test/injection.test.ts` | 6 passed (`injection-test.png`) | 2026-12-30 |
 
 ## Practice
 
