@@ -63,8 +63,8 @@ Made by the work-checker skill (scripts/check.py). No AI: the same files always 
 | `.cloudflare/` is not committed | yes |
 | `dist/` (build output) is not committed | yes |
 | A lockfile is committed | yes |
-| Tag step-12-done | not checked: not tagged yet: tag the commit in GitHub Desktop once the step is finished |
-| Everything is committed | not checked: 9 changed or new file(s) not committed yet (review them in GitHub Desktop) |
+| Tag step-12-done | yes |
+| Everything is committed | yes |
 
 **Secrets**
 
@@ -120,7 +120,7 @@ Made by the work-checker skill (scripts/check.py). No AI: the same files always 
 | --- | --- |
 | `npm run typecheck` passes | yes |
 | `npm test` passes | yes |
-| `test` summary | yes: Test Files  34 passed (34) / Tests  567 passed (567) / Duration  423.67s (tests 95%, transform 3%, setup 1%) |
+| `test` summary | yes: Test Files  34 passed (34) / Tests  567 passed (567) / Duration  438.32s (tests 95%, transform 3%, setup 1%) |
 
 **The live server (--live)**
 
@@ -139,4 +139,4 @@ Made by the work-checker skill (scripts/check.py). No AI: the same files always 
 | `step-12-queues/step-check.md` is unedited | yes |
 
 
-Seal (lets `stepcheck` confirm this report is unedited): d8c0b4b1e6815292
+Seal (lets `stepcheck` confirm this report is unedited): 606253fae342ff7b
