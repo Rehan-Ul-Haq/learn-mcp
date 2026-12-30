@@ -1,6 +1,6 @@
 Live server: https://learn-mcp-step-07.sr-rehan.workers.dev/mcp
 Route: FDE Hackathon
-Hours: to do
+Hours: 4
 
 # Step 07 notes: multi-tenancy
 
