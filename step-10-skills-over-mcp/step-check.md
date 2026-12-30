@@ -2,18 +2,18 @@
 
 Made by the work-checker skill (scripts/check.py). No AI: the same files always give the same report. Saved unedited; to change it, run the check again.
 
-**Read:** `step-10-skills-over-mcp/README.md` (its Submission checklist); the files in `step-10-skills-over-mcp`; git (tracked files, tags, changes); the live /mcp URL, called without signing in
+**Read:** `step-10-skills-over-mcp/README.md` (its Submission checklist); the files in `step-10-skills-over-mcp`; git (tracked files, tags, changes); `npm run typecheck`, `npm test` and the architecture check; the live /mcp URL, called without signing in
 
 ## Exceptions to look into (22)
 
 - [ ] NOTES.md: no `Practice:` line: step 22's scorer reads it (not graded)
 - [ ] NOTES.md: no YouTube, Loom, Google Drive or Vimeo link: this step ends a milestone and needs its defence
-- [ ] Git: no package-lock.json committed: pin versions
 - [ ] Secrets: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it
 - [ ] Secrets: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it
 - [ ] Secrets: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it
 - [ ] Secrets: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it
 - [ ] Secrets: looks like a secret assigned in code or config: if it is real and was ever committed, rotate it, then remove it
+- [ ] Secrets: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it
 - [ ] Secrets: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it
 - [ ] Secrets: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it
 - [ ] Secrets: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it
@@ -67,9 +67,9 @@ Made by the work-checker skill (scripts/check.py). No AI: the same files always 
 | `.wrangler/` is not committed | yes |
 | `.cloudflare/` is not committed | yes |
 | `dist/` (build output) is not committed | yes |
-| A lockfile is committed | **no**: no package-lock.json committed: pin versions |
-| Tag step-10-done | not checked: not tagged yet: tag the commit in GitHub Desktop once the step is finished |
-| Everything is committed | not checked: 21 changed or new file(s) not committed yet (review them in GitHub Desktop) |
+| A lockfile is committed | yes |
+| Tag step-10-done | yes |
+| Everything is committed | not checked: 1 changed or new file(s) not committed yet (review them in GitHub Desktop) |
 
 **Secrets**
 
@@ -84,6 +84,7 @@ Made by the work-checker skill (scripts/check.py). No AI: the same files always 
 | `step-10-skills-over-mcp/.dev.vars.example` line 54 | **no**: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it |
 | `step-10-skills-over-mcp/.dev.vars.production` line 1 | **no**: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it |
 | `step-10-skills-over-mcp/.dev.vars.production` line 2 | **no**: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it |
+| `step-10-skills-over-mcp/step-check-review.md` line 14 | **no**: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it |
 | `step-10-skills-over-mcp/vitest.config.ts` line 25 | **no**: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it |
 | `step-10-skills-over-mcp/test/db-url.test.ts` line 6 | **no**: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it |
 | `step-10-skills-over-mcp/test/db-url.test.ts` line 31 | **no**: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it |
@@ -119,11 +120,13 @@ Made by the work-checker skill (scripts/check.py). No AI: the same files always 
 | Only a small tenant/data module imports the database driver | **no**: 3 files import the driver: `step-10-skills-over-mcp/src/sales/create-order.ts`, `step-10-skills-over-mcp/src/db/client.ts`, `step-10-skills-over-mcp/src/db/tenant.ts` |
 | A cross-tenant test suite is in the step | yes |
 
-**Typecheck, tests and architecture**
+**Typecheck, tests and architecture (--run)**
 
 | Check | Result |
 | --- | --- |
-| Not run | not checked: run again with --run in your project thread or the Code tab, after `npm install` |
+| `npm run typecheck` passes | yes |
+| `npm test` passes | yes |
+| `test` summary | yes: Test Files  28 passed (28) / Tests  471 passed (471) / Duration  475.14s (tests 95%, transform 4%, setup 1%) |
 
 **The live server (--live)**
 
@@ -135,6 +138,11 @@ Made by the work-checker skill (scripts/check.py). No AI: the same files always 
 | It refuses a made-up token | yes |
 | Tools behind sign-in | not checked: the checker never signs in, so test them yourself in Claude and ChatGPT (your screenshots) |
 
+**Saved checker reports**
 
-Seal (lets `stepcheck` confirm this report is unedited): bd53a508f4766c16
+| Check | Result |
+| --- | --- |
+| `step-10-skills-over-mcp/step-check.md` is unedited | yes |
 
+
+Seal (lets `stepcheck` confirm this report is unedited): 9a972d3e03a1e817
