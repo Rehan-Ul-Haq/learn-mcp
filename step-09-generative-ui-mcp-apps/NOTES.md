@@ -177,7 +177,7 @@ ChatGPT showed my widget and also drew its own table and a "Next 5" card beside 
 
 ## Practice
 
-Practice: [FILL: your 15 answers, before opening the key]
+Practice: not done yet
 
 ## Reflection
 

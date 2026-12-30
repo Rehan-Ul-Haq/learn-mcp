@@ -4,15 +4,13 @@ Made by the work-checker skill (scripts/check.py). No AI: the same files always 
 
 **Read:** `step-09-generative-ui-mcp-apps/README.md` (its Submission checklist); the files in `step-09-generative-ui-mcp-apps`; git (tracked files, tags, changes); the live /mcp URL, called without signing in
 
-## Exceptions to look into (21)
+## Exceptions to look into (19)
 
 - [ ] NOTES.md: no `Practice:` line: step 22's scorer reads it (not graded)
 - [ ] Secrets: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it
 - [ ] Secrets: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it
 - [ ] Secrets: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it
-- [ ] Secrets: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it
 - [ ] Secrets: looks like a secret assigned in code or config: if it is real and was ever committed, rotate it, then remove it
-- [ ] Secrets: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it
 - [ ] Secrets: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it
 - [ ] Secrets: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it
 - [ ] Secrets: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it
@@ -66,8 +64,8 @@ Made by the work-checker skill (scripts/check.py). No AI: the same files always 
 | `.cloudflare/` is not committed | yes |
 | `dist/` (build output) is not committed | yes |
 | A lockfile is committed | yes |
-| Tag step-09-done | not checked: not tagged yet: tag the commit in GitHub Desktop once the step is finished |
-| Everything is committed | not checked: 7 changed or new file(s) not committed yet (review them in GitHub Desktop) |
+| Tag step-09-done | yes |
+| Everything is committed | not checked: 2 changed or new file(s) not committed yet (review them in GitHub Desktop) |
 
 **Secrets**
 
@@ -75,14 +73,12 @@ Made by the work-checker skill (scripts/check.py). No AI: the same files always 
 | --- | --- |
 | `step-09-generative-ui-mcp-apps/.dev.vars` line 39 | **no**: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it |
 | `step-09-generative-ui-mcp-apps/.dev.vars` line 47 | **no**: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it |
-| `step-09-generative-ui-mcp-apps/.dev.vars` line 52 | **no**: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it |
 | `step-09-generative-ui-mcp-apps/.dev.vars` line 53 | **no**: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it |
 | `step-09-generative-ui-mcp-apps/.dev.vars` line 10 | **no**: looks like a secret assigned in code or config: if it is real and was ever committed, rotate it, then remove it |
 | `step-09-generative-ui-mcp-apps/.dev.vars.example` line 53 | **no**: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it |
 | `step-09-generative-ui-mcp-apps/.dev.vars.example` line 54 | **no**: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it |
 | `step-09-generative-ui-mcp-apps/.dev.vars.production` line 1 | **no**: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it |
 | `step-09-generative-ui-mcp-apps/.dev.vars.production` line 2 | **no**: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it |
-| `step-09-generative-ui-mcp-apps/step-check-review.md` line 13 | **no**: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it |
 | `step-09-generative-ui-mcp-apps/vitest.config.ts` line 25 | **no**: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it |
 | `step-09-generative-ui-mcp-apps/test/db-url.test.ts` line 6 | **no**: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it |
 | `step-09-generative-ui-mcp-apps/test/db-url.test.ts` line 31 | **no**: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it |
@@ -141,4 +137,4 @@ Made by the work-checker skill (scripts/check.py). No AI: the same files always 
 | `step-09-generative-ui-mcp-apps/step-check.md` is unedited | yes |
 
 
-Seal (lets `stepcheck` confirm this report is unedited): e472d32f9fed8e9a
+Seal (lets `stepcheck` confirm this report is unedited): 08be411eb526a2f7
