@@ -1,51 +1,47 @@
-# Check of step 21 before commit
+# Check of step 21
 
-Checked on 29 December 2026 with the work-checker skill. Pass and fail come from the code's report, [`step-check.md`](step-check.md) (no AI in it, saved unedited). The leads in part 2 are Claude's reading: check each quote yourself before you act on it.
+Checked on 30 December 2026 with the work-checker skill. Pass and fail come from the code's report, [`step-check.md`](step-check.md) (no AI in it, saved unedited). The leads in part 2 are Claude's reading, each with its place in the files.
 
-**Where it ran:** the project thread, with `--run` and `--live`.
+**Where it ran:** the project thread, with `--run` and `--live`. The typecheck, the architecture check and all 584 tests passed.
 
 ## 1. What the code found
 
-22 exceptions, in five groups:
+18 exceptions, in four groups:
 
-- [ ] **"no `Hours:` line with numbers"**. `NOTES.md` line 4 says "Hours: to do".
-- [ ] **"this step ends a milestone and needs its defence"** and **"the capstone needs a defence and a demo video"**. `NOTES.md` lines 5 and 6 say "to do". The defence is pass or fail.
-- [ ] **"the reflection line … is missing or empty"**, three times. The three lines at the end of `NOTES.md` have no text yet.
-- [ ] **"no `Practice:` line"**. It isn't graded, but step 22 reads it.
-- [ ] **"Secrets: looks like …"**, 12 times. Seven are in `.dev.vars`, `.dev.vars.staging` and `.dev.vars.production`. Git ignores these files, and `git log --all` finds no commit of them. The other five look like invented values: `postgresql://missing:missing@127.0.0.1:9/missing` (`vitest.config.ts`, line 38) and the test strings in `test/db-url.test.ts`, such as `postgresql://neondb_owner:s3cret-Pa55word@ep-test-123…` (line 6).
-- [ ] **"a schema has an ID field that may let the caller choose the company or user"**. Likely a false alarm: in `src/tools/whoami.ts` those fields are in the `outputSchema`, and the input is `inputSchema: z.strictObject({})`.
-- [ ] **"it answered HTTP 403, not 401"** and **"no `resource_metadata`"**. Likely a false alarm: Cloudflare blocks the checker's Python client with "error code: 1010" before the server sees it. The same call with `curl` gets `HTTP/2 401` and `www-authenticate: Bearer resource_metadata="https://learn-mcp-step-21.mmrhaq.workers.dev/.well-known/oauth-protected-resource/mcp"`, without a token and with a made-up one.
+- [ ] **The defence and demo videos are missing** (2 exceptions). `NOTES.md` says "not done yet" for both. The defence is pass or fail.
+- [ ] **"no `Practice:` line"** (1). `NOTES.md` says "Practice: not done yet". It isn't graded.
+- [ ] **"Secrets: looks like …"** (12). Seven are in `.dev.vars`, `.dev.vars.staging` and `.dev.vars.production`, which git ignores; `git log --all` finds no commit of them. The other five are invented values, in `vitest.config.ts` (line 38) and `test/db-url.test.ts`.
+- [ ] **Three likely false alarms** (3). The ID fields in `src/tools/whoami.ts` are in its output; its input is empty. "HTTP 403, not 401" and "no `resource_metadata`" come from Cloudflare blocking the checker's Python client. The same call with `curl` gets `HTTP/2 401` and a `www-authenticate` header that names the resource metadata.
 
-## 2. Claude's review: leads to check yourself
+## 2. Claude's review, item by item
 
-The submission checklist, in the README's order:
-
-- [ ] **Fork synced.** Evidence missing: the bootcamp has 9 newer commits. They merge without conflicts, and don't change this step's checklist.
-- [ ] **Code in the step folder, and pushed.** Can't tell yet: the last commit is there, and new changes are waiting.
-- [ ] **No secrets committed.** See part 1.
-- [ ] **Deployed, and `/mcp` works.** Evidence found: the `curl` answers above. Nobody has signed in on production yet.
-- [ ] **Tenant isolation.** Evidence found: `it("a run for another company's order number finds nothing and stops"` (`test/reminders.test.ts`, line 204), `it("refuses a requestState replayed by a manager of another company"` (`test/confirm.test.ts`, line 163), and oracle cases O13 and O14. The company is set in one place: `SELECT set_config('app.tenant_id', $1, true)` (`src/db/tenant.ts`, line 64).
-- [ ] **Works in claude.ai.** Evidence found: `claude.png`, `claude-2.png`, `claude-3.png`.
-- [ ] **Works in ChatGPT.** Evidence found: `chatgpt.png`, `chatgpt-2.png`, `chatgpt-3.png`.
-- [ ] **Core rows and two extras, justified.** Evidence found: "How each Core row is met" and "The extras I chose" in `NOTES.md`, each extra with its need, cost and fallback.
-- [ ] **Architecture, evaluation, setup, demo script and price.** Evidence found: a section for each in `NOTES.md`.
-- [ ] **`VERIFICATION.md` for the tagged commit.** Evidence missing: "**Commit:** to do" (line 5), and levels 1 and 2 say "to do, on the commit". Levels 3 and 4 have results.
-- [ ] **`CLIENT.md`.** Evidence found: discovery notes, proposal and price. Evidence missing: demo feedback ("Trial with him | to do", line 8) and test results (five times "not run").
-- [ ] **Defence, demo video, required reading, Reflection.** Evidence missing.
-- [ ] **Screenshots show three different screens in each app.** Evidence found: ChatGPT shows the stock table, reorder form and order card. Claude shows the stock table, dashboard and order card.
+| Submission checklist | Evidence |
+| --- | --- |
+| Fork synced | Merged with the bootcamp on 29 December 2026 |
+| Code in the step folder, and pushed | The code is that of commit `8580f62`. Later commits change only documents |
+| No secrets committed | See part 1 |
+| Deployed, and `/mcp` works | Production answers 401 without a token, and passed its smoke check after the release |
+| Tenant isolation | "a run for another company's order number finds nothing and stops" (`test/reminders.test.ts`, line 204), "refuses a requestState replayed by a manager of another company" (`test/confirm.test.ts`, line 163), and oracle cases O13 and O14. The company is set in one place, `src/db/tenant.ts`, line 64 |
+| Works in Claude and in ChatGPT | `claude.png`, `chatgpt.png`, and the client's trial, which used both |
+| Three screens in each app | ChatGPT: stock table, reorder form and order card. Claude: stock table, dashboard and order card |
+| Core rows and two extras | "How each Core row is met" and "The extras I chose" in `NOTES.md` |
+| Architecture, evaluation, setup, demo script and price | A section for each in `NOTES.md` |
+| `VERIFICATION.md` | All four levels, for commit `8580f62` |
+| `CLIENT.md` | Interview, proposal, price, the trial of 29 December 2026, and his five tests, all passed |
+| Required reading, with a price per result | `NOTES.md`: "$20 for each monthly stock and reorder report, checked by me" |
+| Reflection | Three lines at the end of `NOTES.md` |
+| Defence and demo video | **Missing** |
 
 Other leads:
 
-- [ ] **Unfinished markers.** `NOTES.md` line 312: "What I changed or refused in the proposals, and why: to do." The defence also asks for one change you made. Line 276: "Its yearly price: to do".
-- [ ] **Two misses in the app runs.** `NOTES.md`: "✗ no dashboard call in the log" (ChatGPT, `dash-1`). Claude, for `reorder-1`: "opened the dashboard and two order cards, not the form". Check: can you explain them if asked?
-- [ ] **Does the Workflow earn its place while email is off?** `NOTES.md`: "With email off, it only shows that the waiting, the timing and the recording work." The interview supports the need. Check: be ready to defend it.
+- [ ] **Two misses in the app runs**, both recorded in `NOTES.md`: ChatGPT didn't open the dashboard for `dash-1`, and Claude opened the dashboard instead of the form for `reorder-1`.
+- [ ] **The reminders while email is off.** They only show in the app. `NOTES.md` says so under "Known limits".
+- [ ] **The business answers on the release.** 11 of 14 matched. `VERIFICATION.md` traces the other three to one sale recorded after the answers were worked out.
 
 ## 3. Not checked
 
-The tools behind sign-in on production, what the videos will show, and a fresh clone with an empty database.
+The tools behind sign-in on production, where nobody has signed up yet, and a fresh clone with an empty database.
 
-## 4. Your decisions
+## 4. Decisions still open
 
-- [ ] When to hold the client's trial, and with whom.
-- [ ] The price of $49 a month and $99 for set-up.
-- [ ] What you changed or refused in Claude's proposals.
+- [ ] When to record the defence and the demo video.

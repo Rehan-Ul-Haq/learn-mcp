@@ -4,15 +4,11 @@ Made by the work-checker skill (scripts/check.py). No AI: the same files always 
 
 **Read:** `step-21-capstone-mcp-app/README.md` (its Submission checklist); the files in `step-21-capstone-mcp-app`; git (tracked files, tags, changes); `npm run typecheck`, `npm test` and the architecture check; the live /mcp URL, called without signing in
 
-## Exceptions to look into (22)
+## Exceptions to look into (18)
 
-- [ ] NOTES.md: no `Hours:` line with numbers (layout in docs/notes-template.md)
 - [ ] NOTES.md: no `Practice:` line: step 22's scorer reads it (not graded)
 - [ ] NOTES.md: no YouTube, Loom, Google Drive or Vimeo link: this step ends a milestone and needs its defence
 - [ ] NOTES.md: the capstone needs a defence and a demo video
-- [ ] NOTES.md: the reflection line on what you learned is missing or empty
-- [ ] NOTES.md: the reflection line on what was hard and how you got past it is missing or empty
-- [ ] NOTES.md: the reflection line on what you will learn next on your own is missing or empty
 - [ ] Secrets: looks like an Anthropic API key: if it is real and was ever committed, rotate it, then remove it
 - [ ] Secrets: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it
 - [ ] Secrets: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it
@@ -52,13 +48,13 @@ Made by the work-checker skill (scripts/check.py). No AI: the same files always 
 | NOTES.md starts with the live /mcp URL | yes |
 | The URL is this step's Worker | yes |
 | A Route line (one route kept) | yes |
-| An Hours line with your hours | **no**: no `Hours:` line with numbers (layout in docs/notes-template.md) |
+| An Hours line with your hours | yes |
 | Practice answers line (`Practice: 1 B, 2 D, …`) | **no**: no `Practice:` line: step 22's scorer reads it (not graded) |
 | A defence video link | **no**: no YouTube, Loom, Google Drive or Vimeo link: this step ends a milestone and needs its defence |
 | Two video links (defence and demo) | **no**: the capstone needs a defence and a demo video |
-| Reflection: what you learned | **no**: the reflection line on what you learned is missing or empty |
-| Reflection: what was hard and how you got past it | **no**: the reflection line on what was hard and how you got past it is missing or empty |
-| Reflection: what you will learn next on your own | **no**: the reflection line on what you will learn next on your own is missing or empty |
+| Reflection: what you learned | yes |
+| Reflection: what was hard and how you got past it | yes |
+| Reflection: what you will learn next on your own | yes |
 
 **Git**
 
@@ -71,7 +67,7 @@ Made by the work-checker skill (scripts/check.py). No AI: the same files always 
 | `.cloudflare/` is not committed | yes |
 | `dist/` (build output) is not committed | yes |
 | A lockfile is committed | yes |
-| Tag step-21-done | not checked: not tagged yet: tag the commit in GitHub Desktop once the step is finished |
+| Tag step-21-done | yes |
 | Everything is committed | not checked: 2 changed or new file(s) not committed yet (review them in GitHub Desktop) |
 
 **Secrets**
@@ -128,7 +124,7 @@ Made by the work-checker skill (scripts/check.py). No AI: the same files always 
 | --- | --- |
 | `npm run typecheck` passes | yes |
 | `npm test` passes | yes |
-| `test` summary | yes: Test Files  41 passed (41) / Tests  580 passed (580) / Duration  249.96s (tests 92%, transform 5%, setup 2%) |
+| `test` summary | yes: Test Files  41 passed (41) / Tests  584 passed (584) / Duration  212.99s (tests 92%, transform 6%, setup 2%) |
 | The architecture check passes | yes |
 
 **The live server (--live)**
@@ -141,5 +137,11 @@ Made by the work-checker skill (scripts/check.py). No AI: the same files always 
 | It refuses a made-up token | yes |
 | Tools behind sign-in | not checked: the checker never signs in, so test them yourself in Claude and ChatGPT (your screenshots) |
 
+**Saved checker reports**
 
-Seal (lets `stepcheck` confirm this report is unedited): 126c05dfc9847266
+| Check | Result |
+| --- | --- |
+| `step-21-capstone-mcp-app/step-check.md` is unedited | yes |
+
+
+Seal (lets `stepcheck` confirm this report is unedited): 70ee0ad1522990b3
