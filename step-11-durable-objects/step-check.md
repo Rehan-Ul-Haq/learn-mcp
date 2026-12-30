@@ -2,18 +2,11 @@
 
 Made by the work-checker skill (scripts/check.py). No AI: the same files always give the same report. Saved unedited; to change it, run the check again.
 
-**Read:** `step-11-durable-objects/README.md` (its Submission checklist); the files in `step-11-durable-objects`; git (tracked files, tags, changes); `npm run typecheck`, `npm test` and the architecture check
+**Read:** `step-11-durable-objects/README.md` (its Submission checklist); the files in `step-11-durable-objects`; git (tracked files, tags, changes); `npm run typecheck`, `npm test` and the architecture check; the live /mcp URL, called without signing in
 
-## Exceptions to look into (25)
+## Exceptions to look into (19)
 
-- [ ] Files the step asks for: `claude.png` is missing
-- [ ] Files the step asks for: `chatgpt.png` is missing
-- [ ] NOTES.md: no `Route:` line, or more than one route left in it (layout in docs/notes-template.md)
-- [ ] NOTES.md: no `Hours:` line with numbers (layout in docs/notes-template.md)
 - [ ] NOTES.md: no `Practice:` line: step 22's scorer reads it (not graded)
-- [ ] NOTES.md: the reflection line on what you learned is missing or empty
-- [ ] NOTES.md: the reflection line on what was hard and how you got past it is missing or empty
-- [ ] NOTES.md: the reflection line on what you will learn next on your own is missing or empty
 - [ ] Secrets: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it
 - [ ] Secrets: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it
 - [ ] Secrets: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it
@@ -28,9 +21,10 @@ Made by the work-checker skill (scripts/check.py). No AI: the same files always 
 - [ ] Secrets: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it
 - [ ] Secrets: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it
 - [ ] Secrets: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it
-- [ ] Secrets: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it
 - [ ] The bootcamp's stack and tenancy rules (AGENTS.md): a schema has an ID field that may let the caller choose the company or user: `step-11-durable-objects/src/auth/sso-setup.ts` line 182 (`companyId`); `step-11-durable-objects/src/tools/whoami.ts` line 21 (`companyId`); `step-11-durable-objects/src/tools/whoami.ts` line 21 (`userId`) (fine only if it isn't a tool's input)
 - [ ] The bootcamp's stack and tenancy rules (AGENTS.md): 3 files import the driver: `step-11-durable-objects/src/sales/create-order.ts`, `step-11-durable-objects/src/db/client.ts`, `step-11-durable-objects/src/db/tenant.ts`
+- [ ] The live server (--live): it answered HTTP 403, not 401: clients only start sign-in on a 401
+- [ ] The live server (--live): no `resource_metadata="…"` in the WWW-Authenticate header, so Claude and ChatGPT can't find where to sign in
 
 ## What the code checked
 
@@ -42,8 +36,8 @@ Made by the work-checker skill (scripts/check.py). No AI: the same files always 
 | `cloudflare.config.ts` | yes |
 | `tsconfig.json` | yes |
 | `NOTES.md` | yes |
-| `claude.png` | **no**: `claude.png` is missing |
-| `chatgpt.png` | **no**: `chatgpt.png` is missing |
+| `claude.png` | yes |
+| `chatgpt.png` | yes |
 | `.dev.vars.example` | yes |
 
 **NOTES.md**
@@ -52,12 +46,12 @@ Made by the work-checker skill (scripts/check.py). No AI: the same files always 
 | --- | --- |
 | NOTES.md starts with the live /mcp URL | yes |
 | The URL is this step's Worker | yes |
-| A Route line (one route kept) | **no**: no `Route:` line, or more than one route left in it (layout in docs/notes-template.md) |
-| An Hours line with your hours | **no**: no `Hours:` line with numbers (layout in docs/notes-template.md) |
+| A Route line (one route kept) | yes |
+| An Hours line with your hours | yes |
 | Practice answers line (`Practice: 1 B, 2 D, …`) | **no**: no `Practice:` line: step 22's scorer reads it (not graded) |
-| Reflection: what you learned | **no**: the reflection line on what you learned is missing or empty |
-| Reflection: what was hard and how you got past it | **no**: the reflection line on what was hard and how you got past it is missing or empty |
-| Reflection: what you will learn next on your own | **no**: the reflection line on what you will learn next on your own is missing or empty |
+| Reflection: what you learned | yes |
+| Reflection: what was hard and how you got past it | yes |
+| Reflection: what you will learn next on your own | yes |
 
 **Git**
 
@@ -70,8 +64,8 @@ Made by the work-checker skill (scripts/check.py). No AI: the same files always 
 | `.cloudflare/` is not committed | yes |
 | `dist/` (build output) is not committed | yes |
 | A lockfile is committed | yes |
-| Tag step-11-done | not checked: not tagged yet: tag the commit in GitHub Desktop once the step is finished |
-| Everything is committed | not checked: 21 changed or new file(s) not committed yet (review them in GitHub Desktop) |
+| Tag step-11-done | yes |
+| Everything is committed | yes |
 
 **Secrets**
 
@@ -86,7 +80,6 @@ Made by the work-checker skill (scripts/check.py). No AI: the same files always 
 | `step-11-durable-objects/.dev.vars.example` line 54 | **no**: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it |
 | `step-11-durable-objects/.dev.vars.production` line 1 | **no**: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it |
 | `step-11-durable-objects/.dev.vars.production` line 2 | **no**: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it |
-| `step-11-durable-objects/step-check-review.md` line 18 | **no**: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it |
 | `step-11-durable-objects/vitest.config.ts` line 25 | **no**: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it |
 | `step-11-durable-objects/test/db-url.test.ts` line 6 | **no**: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it |
 | `step-11-durable-objects/test/db-url.test.ts` line 31 | **no**: looks like a Postgres connection string with a password: if it is real and was ever committed, rotate it, then remove it |
@@ -128,7 +121,17 @@ Made by the work-checker skill (scripts/check.py). No AI: the same files always 
 | --- | --- |
 | `npm run typecheck` passes | yes |
 | `npm test` passes | yes |
-| `test` summary | yes: Test Files  31 passed (31) / Tests  506 passed (506) / Duration  440.85s (tests 95%, transform 3%, setup 2%) |
+| `test` summary | yes: Test Files  31 passed (31) / Tests  507 passed (507) / Duration  496.68s (tests 93%, transform 5%, setup 2%) |
+
+**The live server (--live)**
+
+| Check | Result |
+| --- | --- |
+| The live server refuses a call without sign-in | yes |
+| It answers 401 without a token | **no**: it answered HTTP 403, not 401: clients only start sign-in on a 401 |
+| The 401 names its resource metadata (WWW-Authenticate) | **no**: no `resource_metadata="…"` in the WWW-Authenticate header, so Claude and ChatGPT can't find where to sign in |
+| It refuses a made-up token | yes |
+| Tools behind sign-in | not checked: the checker never signs in, so test them yourself in Claude and ChatGPT (your screenshots) |
 
 **Saved checker reports**
 
@@ -137,4 +140,4 @@ Made by the work-checker skill (scripts/check.py). No AI: the same files always 
 | `step-11-durable-objects/step-check.md` is unedited | yes |
 
 
-Seal (lets `stepcheck` confirm this report is unedited): af611294e44c5d47
+Seal (lets `stepcheck` confirm this report is unedited): 5866776fb8859f4f
